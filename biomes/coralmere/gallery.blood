@@ -61,33 +61,17 @@ pub fn isle(number: u32) -> Island {
     // Of the first large ones in a corner of the sea of its own.
     let k: i64 = 0
     while k < 200 {
-        let a = island((hash(number.to_i64(), k, 31) % 401).to_i64() - 200, (hash(number.to_i64(), k, 32) % 401).to_i64() - 200)
+        let a = island((kit.hash(number.to_i64(), k, 31) % 401).to_i64() - 200, (kit.hash(number.to_i64(), k, 32) % 401).to_i64() - 200)
         if a.r > 27.0 && a.wet > 0.4 { return a }
         k += 1
     }
     island(0, 0)
 }
 
-/// A flat heap of sand to stand something on.
-priv fn mound(r: f32, lod: u32) -> Mesh {
-    let m = Mesh.new(1, lod)
-    let cols: u64 = 40
-    let rows: [(f32, f32); 7] = [(0.01, 0.0), (0.5, 0.0), (0.8, -0.01), (0.93, -0.05), (1.0, -0.14), (0.86, -0.27), (0.02, -0.36)]
-    for (far, y) in rows {
-        for i in 0..cols {
-            let d = around(-i.to_f32() / cols.to_f32() * std.f32.TAU)
-            let bend = 1.0 + 0.07 * noise3(d.scale(1.6), 9)
-            m.dots.push(Dot { pos: v3(d.x * far * r * bend, y * r, d.z * far * r * bend), color: v3(0.0, 0.0, 1.0), kind: GROUND, sky: 1.0 + y * 1.4 })
-        }
-    }
-    m.weave(0, cols, 7, true)
-    m
-}
-
 /// Version `number` of an asset, standing at the origin.
-pub fn grow(kind: u32, number: u32, lod: u32) -> Mesh {
+pub fn grow(kind: u32, number: u32, lod: u32) -> kit.Mesh24 {
     match kind {
-        0 => mound(number.to_f32() / 100.0, lod),
+        0 => kit.mound24(number.to_f32() / 100.0, lod, kit.Dot { pos: math.Vec3.ZERO, color: kit.v3(0.0, 0.0, 1.0), kind: GROUND }),
         TREE => coral_tree(number, true, lod),
         SMALL_TREE => coral_tree(number, false, lod),
         TABLE => table_coral(number, lod),
@@ -105,6 +89,6 @@ pub fn grow(kind: u32, number: u32, lod: u32) -> Mesh {
         ARCH => rock_arch(number, lod),
         SHORE_CORAL => shore_coral(number, lod),
         KELP => ribbon_kelp(number, lod),
-        _ => Mesh.new(number, lod),
+        _ => kit.Mesh24.new(number, lod),
     }
 }

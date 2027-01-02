@@ -65,10 +65,10 @@ pub fn grow(kind: u32, number: u32, lod: u32) -> Cloud {
         12 => return carved_nest(seed, lod),
         _ => {},
     }
-    let c = Cloud.new(if kind == 7 { seed } else { hash(number.to_i64(), 1, WORLD) })
+    let c = Cloud.new(if kind == 7 { seed } else { kit.hash(number.to_i64(), 1, WORLD) })
     c.lod = lod
     // What grows out of the ground is as large as in the forest: plants by [[niches]], stones by `Tile.plant`.
-    let roll = rnd(number.to_i64(), 2, WORLD)
+    let roll = kit.rnd(number.to_i64(), 2, WORLD)
     match kind {
         0 => clod(mut c, number.to_f32() / 100.0),
         16 => crystals(mut c, math.Vec3.ZERO, sized(CRYSTALS, roll)),
@@ -77,29 +77,29 @@ pub fn grow(kind: u32, number: u32, lod: u32) -> Cloud {
         19 => {
             // A piece of dead wood carries them.
             let l = Limb.new()
-            for i in 0..=5 { l.to(v3(0.03 * i.to_f32(), 0.34 * i.to_f32() - 0.2, 0.0), 0.34 - 0.02 * i.to_f32()) }
+            for i in 0..=5 { l.to(kit.v3(0.03 * i.to_f32(), 0.34 * i.to_f32() - 0.2, 0.0), 0.34 - 0.02 * i.to_f32()) }
             wrap_limb(mut c, l, Bark { seed, rough: 0.8, moss: 0.8 })
-            shelves(mut c, v3(0.07, 0.75, 0.0).add(FRONT.scale(0.28)), FRONT, 0.27 + 0.15 * roll)
+            shelves(mut c, kit.v3(0.07, 0.75, 0.0).add(FRONT.scale(0.28)), FRONT, 0.27 + 0.15 * roll)
         },
         20 => {
             hang(mut c, sized(VINES, roll))
         },
-        1 => caps(mut c, v3(0.0, 0.03, 0.0), sized(CAPS, roll), 8),
+        1 => caps(mut c, kit.v3(0.0, 0.03, 0.0), sized(CAPS, roll), 8),
         2 => {
-            fern_carved(mut c, v3(0.0, -0.03, 0.0), sized(FERNS, roll))
+            fern_carved(mut c, kit.v3(0.0, -0.03, 0.0), sized(FERNS, roll))
             for q in 0..c.clay.dots.len() { c.clay.dots[q].pos.y = std.f32.max(c.clay.dots[q].pos.y, 0.02 + 0.06 * c.clay.dots[q].v) }
         },
         3 => tuft(mut c, math.Vec3.ZERO, 1.0, 0.0, 0.0),
         4 => {
             let size = 0.22 + 1.18 * roll * roll
-            boulder_carved(mut c, v3(0.0, -0.25 * size, 0.0), size, hash(number.to_i64(), 77, WORLD))
+            boulder_carved(mut c, kit.v3(0.0, -0.25 * size, 0.0), size, kit.hash(number.to_i64(), 77, WORLD))
         },
         5 => {
             let size = 0.05 + 0.22 * roll * roll * roll
-            pebble(mut c, v3(0.0, -0.1 * size, 0.0), size, hash(number.to_i64(), 78, WORLD))
+            pebble(mut c, kit.v3(0.0, -0.1 * size, 0.0), size, kit.hash(number.to_i64(), 78, WORLD))
         },
         7 => grow_umbrella(mut c, seed),
-        13 => weave_nest(mut c, v3(0.0, 0.45, 0.0), 2.35, 1.15),
+        13 => weave_nest(mut c, kit.v3(0.0, 0.45, 0.0), 2.35, 1.15),
         _ => {},
     }
     c
@@ -107,7 +107,7 @@ pub fn grow(kind: u32, number: u32, lod: u32) -> Cloud {
 
 /// The size of a plant as [[Tile.sprouts]] chooses it.
 priv fn sized(plant: u32, roll: f32) -> f32 {
-    for n in niches() { if n.plant == plant { return mix(n.small, n.large, roll * roll) } }
+    for n in niches() { if n.plant == plant { return kit.mix(n.small, n.large, roll * roll) } }
     1.0
 }
 
@@ -119,21 +119,21 @@ priv fn hang(mut c: Cloud, size: f32) {
     let sheet = Sheet { f: [], h: [], some: true, room: [] }
     for j in 0..edge {
         for i in 0..edge {
-            let p = v3((i.to_f32() - 1.0) * step - mid, 0.0, (j.to_f32() - 1.0) * step - mid)
-            sheet.f.push(wide * clod_edge(unit3(p), 0.0) - p.length())
+            let p = kit.v3((i.to_f32() - 1.0) * step - mid, 0.0, (j.to_f32() - 1.0) * step - mid)
+            sheet.f.push(wide * clod_edge(kit.unit3(p), 0.0) - p.length())
             sheet.h.push(0.0)
             sheet.room.push(6.0)
         }
     }
     let t = Tile { cells, edge, level: 0, size: 2.0 * mid, step, ox: 0.0, oz: 0.0, sheets: [sheet], brooks: [], lamps: [], glows: [], props: [] }
-    let heart = v3(mid, 0.0, mid)
+    let heart = kit.v3(mid, 0.0, mid)
     t.trail(mut c, 0, heart.add(FRONT.scale(wide * clod_edge(FRONT, 0.0) - 0.6)), size)
     for q in 0..c.clay.dots.len() { c.clay.dots[q].pos = c.clay.dots[q].pos.sub(heart) }
     clod(mut c, wide)
 }
 
 /// How far out the edge of a [[clod]] lies in a direction, `down` below its top, for one of radius 1.
-priv fn clod_edge(d: math.Vec3, down: f32) -> f32 { 1.0 + 0.16 * noise3(d.scale(1.6).add(v3(0.0, down * 3.0, 0.0)), 611) + 0.10 * noise3(d.scale(5.0).add(v3(0.0, down * 5.0, 0.0)), 612) }
+priv fn clod_edge(d: math.Vec3, down: f32) -> f32 { 1.0 + 0.16 * kit.noise3(d.scale(1.6).add(kit.v3(0.0, down * 3.0, 0.0)), 611) + 0.10 * kit.noise3(d.scale(5.0).add(kit.v3(0.0, down * 5.0, 0.0)), 612) }
 
 /// A flat piece of mossy ground, `r` metres from its middle to its edge, on a cone of rock.
 priv fn clod(mut c: Cloud, r: f32) {
@@ -144,10 +144,10 @@ priv fn clod(mut c: Cloud, r: f32) {
     for j in 0..9 {
         let (far, down, moss) = rings[j]
         for i in 0..cols {
-            let d = around(-(i.to_f32() + 0.5 * (j % 2).to_f32()) / cols.to_f32() * std.f32.TAU)
+            let d = kit.around(-(i.to_f32() + 0.5 * (j % 2).to_f32()) / cols.to_f32() * std.f32.TAU)
             let k = clod_edge(d, down)
-            let deep = down * r * (1.0 + 0.5 * noise3(d.scale(2.4).add(v3(0.0, down, 0.0)), 613))
-            c.clay.dots.push(Dot { pos: v3(d.x * r * far * k, -deep, d.z * r * far * k), color: paint(0.24, 0.26, 0.29).lerp(paint(0.12, 0.16, 0.22), sat(down * 1.6)), kind: ROCK, moss, sky: 1.0 - 0.6 * sat(down * 1.4) })
+            let deep = down * r * (1.0 + 0.5 * kit.noise3(d.scale(2.4).add(kit.v3(0.0, down, 0.0)), 613))
+            c.clay.dots.push(Dot { pos: kit.v3(d.x * r * far * k, -deep, d.z * r * far * k), color: kit.paint(0.24, 0.26, 0.29).lerp(kit.paint(0.12, 0.16, 0.22), kit.sat(down * 1.6)), kind: ROCK, moss, sky: 1.0 - 0.6 * kit.sat(down * 1.4) })
         }
     }
     c.clay.weave(from, cols, 9, true)
@@ -175,9 +175,9 @@ pub struct Isle {
 pub fn find_isle(number: u32, wet: bool) -> Isle {
     for t in 0..4000i64 {
         let h = number.to_i64()
-        let x = std.f64.floor((rnd(h, t, WORLD + 51).to_f64() - 0.5) * 4000.0) * STEP
-        let z = std.f64.floor((rnd(h, t, WORLD + 52).to_f64() - 0.5) * 4000.0) * STEP
-        let k = (hash(h, t, WORLD + 53) % 4).to_u64()
+        let x = std.f64.floor((kit.rnd(h, t, WORLD + 51).to_f64() - 0.5) * 4000.0) * STEP
+        let z = std.f64.floor((kit.rnd(h, t, WORLD + 52).to_f64() - 0.5) * 4000.0) * STEP
+        let k = (kit.hash(h, t, WORLD + 53) % 4).to_u64()
         if inside(k, x, z) < 1.0 || shore(k, x, z) < 1.0 { continue }
         let a = isle_at(k, x, z)
         if a.count < 40 { continue }

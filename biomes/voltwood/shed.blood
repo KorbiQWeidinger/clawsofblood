@@ -10,7 +10,7 @@ priv fn carried(x: f64, z: f64, from: f64, age: f32) -> math.Vec3 {
     let s = (std.f64.rem_euclid((x * 0.86 + z * 0.51) * 0.085 - from * 1.05, std.f64.TAU)).to_f32()
     let along = 0.62 * age + 0.50 * (std.f32.sin(1.05 * age - s) + std.f32.sin(s))
     let swing = 0.50 * std.f32.sin(age * 1.9 + s)
-    v3(0.86 * along - 0.51 * swing, 0.0, 0.51 * along + 0.86 * swing)
+    kit.v3(0.86 * along - 0.51 * swing, 0.0, 0.51 * along + 0.86 * swing)
 }
 
 /// Writes where the loose leaf of a tree is at time `t`, seen from the camera, its size, its three turns and its tint.
@@ -22,11 +22,11 @@ pub fn shed(mut out: [f32], cam: (f64, f64, f64), p: Prop, t: f64) -> u32 {
     let turn = t / every + p.beat.to_f64() * 7.0
     let n = std.f64.floor(turn).to_i64()
     let age = ((turn - std.f64.floor(turn)) * every).to_f32()
-    let id = hash((p.x * 8.0).to_i64(), (p.z * 8.0).to_i64(), 71)
-    let a = rnd(n, 1, id) * std.f32.TAU
+    let id = kit.hash((p.x * 8.0).to_i64(), (p.z * 8.0).to_i64(), 71)
+    let a = kit.rnd(n, 1, id) * std.f32.TAU
     let tall = p.shape < PARASOL
-    let far = p.size * (if tall { mix(5.0, 11.0, rnd(n, 2, id)) } else { mix(2.0, 5.5, rnd(n, 2, id)) })
-    let high = p.size * (if tall { mix(10.0, 22.0, rnd(n, 3, id)) } else { mix(4.0, 8.0, rnd(n, 3, id)) })
+    let far = p.size * (if tall { kit.mix(5.0, 11.0, kit.rnd(n, 2, id)) } else { kit.mix(2.0, 5.5, kit.rnd(n, 2, id)) })
+    let high = p.size * (if tall { kit.mix(10.0, 22.0, kit.rnd(n, 3, id)) } else { kit.mix(4.0, 8.0, kit.rnd(n, 3, id)) })
     let x = p.x + (std.f32.cos(a) * far).to_f64()
     let z = p.z + (std.f32.sin(a) * far).to_f64()
     let from = t - age.to_f64()
@@ -46,15 +46,15 @@ pub fn shed(mut out: [f32], cam: (f64, f64, f64), p: Prop, t: f64) -> u32 {
     if !sure { falls = (high + 26.0) / SINKS }
     if age > falls + 6.0 { return 0 }
     let down = std.f32.min(age, falls)
-    let calm = step01(falls, falls - 1.2, age)
+    let calm = kit.step01(falls, falls - 1.2, age)
     let d = carried(x, z, from, down)
     out[0] = (x + d.x.to_f64() - cam.0).to_f32()
     out[1] = ((p.y + high - down * SINKS + 0.10 * std.f32.sin(down * 3.8) * calm + 0.05).to_f64() - cam.1).to_f32()
     out[2] = (z + d.z.to_f64() - cam.2).to_f32()
-    out[3] = mix(0.30, 0.52, rnd(n, 4, id)) * step01(0.0, 0.3, age) * step01(falls + 6.0, falls + 4.5, age) * step01(every.to_f32(), every.to_f32() - 1.0, age)
-    out[4] = rnd(n, 5, id) * std.f32.TAU + 0.8 * down
+    out[3] = kit.mix(0.30, 0.52, kit.rnd(n, 4, id)) * kit.step01(0.0, 0.3, age) * kit.step01(falls + 6.0, falls + 4.5, age) * kit.step01(every.to_f32(), every.to_f32() - 1.0, age)
+    out[4] = kit.rnd(n, 5, id) * std.f32.TAU + 0.8 * down
     out[5] = calm * 0.75 * std.f32.sin(down * 1.9 + 1.0)
     out[6] = calm * 0.65 * std.f32.cos(down * 2.6)
-    out[7] = rnd(n, 6, id)
+    out[7] = kit.rnd(n, 6, id)
     1
 }

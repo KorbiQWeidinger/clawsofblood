@@ -51,7 +51,7 @@ declare namespace Echo {
     alloc<A>(bytes: number): At<A>;
     order(k: string, door: Form['door'], ask: number[], rank: number): Form;
     drop(form: Form): void;
-    /** The numbers of the last picture's camera, see `look` in view.blood. */
+    /** The numbers of the last picture's camera, see `look28` in biomes/kit/view28.blood. */
     uni(): Float32Array;
     draw(w: number, h: number): void;
     /** How far away the closest large crystals or the closest spring are, and on which side, or null when none is near. */

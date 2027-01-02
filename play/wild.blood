@@ -60,15 +60,15 @@ const FORGETS: f32 = 110.0
 pub fn lives_in(i: i64, j: i64, stretch: u64) -> u32 {
     let time = (stretch % 1000003).to_u32()
     let s = voltwood.WORLD + 7001 + time * 8
-    if voltwood.hash(i, j, s) % 100 >= habitat_at(middle(i), middle(j)).flown() { return 0 }
-    voltwood.hash(i, j, s + 1) % 2147483646 + 1
+    if kit.hash(i, j, s) % 100 >= habitat_at(middle(i), middle(j)).flown() { return 0 }
+    kit.hash(i, j, s + 1) % 2147483646 + 1
 }
 
 /// The same for those without wings.
 pub fn crawls_in(i: i64, j: i64, stretch: u64) -> u32 {
     let s = voltwood.WORLD + 7001 + (stretch % 1000003).to_u32() * 8
-    if voltwood.hash(i, j, s + 2) % 100 >= habitat_at(middle(i), middle(j)).walked() { return 0 }
-    voltwood.hash(i, j, s + 3) % 2147483646 + 1
+    if kit.hash(i, j, s + 2) % 100 >= habitat_at(middle(i), middle(j)).walked() { return 0 }
+    kit.hash(i, j, s + 3) % 2147483646 + 1
 }
 priv fn middle(i: i64) -> f64 { (i.to_f64() + 0.5) * SQUARE }
 
@@ -210,7 +210,7 @@ pub fn friends(a: Wild, b: Wild) -> bool { a.family != 0 && a.family == b.family
 /// anybody else.
 pub fn settle(seed: u32, home: (f64, f64), wide: f32, level: u32) -> Wild {
     let part: [f32; 7] = [0.0; 7]
-    for k in 0..7 { part[k] = voltwood.rnd(seed.to_i64(), 2, voltwood.WORLD + 7700 + k.to_u32()) }
+    for k in 0..7 { part[k] = kit.rnd(seed.to_i64(), 2, voltwood.WORLD + 7700 + k.to_u32()) }
     let (s, c) = std.f32.sin_cos(part[0] * std.f32.TAU)
     let far = wide * (0.35 + 0.65 * part[1])
     let x = home.0 + (c * far).to_f64()
@@ -740,7 +740,7 @@ priv fn Flock.newcomer(mut f: Flock, g: Guest, beat: u64) -> bool {
     let i: u64 = 0
     while i < f.all.len() { if f.all[i].came && f.all[i].mind.idle() && apart(f.all[i].bird, g.bird) > FORGETS { let _ = try f.all.swap_remove(i) } else { i += 1 } }
     for k in 0..12u32 {
-        let seed = voltwood.hash(beat.to_i64(), k.to_i64(), voltwood.WORLD + 7711) % 2147483646 + 1
+        let seed = kit.hash(beat.to_i64(), k.to_i64(), voltwood.WORLD + 7711) % 2147483646 + 1
         let level = level_of(seed, seed, f.near)
         if !bold(seed) || f.won.contains(seed) || f.too_strong(Fighter { who: seed, level }) { continue }
         for foot in 0..2u64 {
@@ -988,6 +988,8 @@ pub fn Flock.haunt(mut f: Flock, o: Other) {
     w.limbs = o.limbs
     w.pilot.keep = o.bird.y.to_f32()
     w.me.most = o.me.most
+    w.me.lost = o.me.lost
+    w.me.wound = o.me.wound
     w.me.health = std.num.max(1, o.me.health)
     w.me.since = o.me.since
     w.me.met = o.me.met

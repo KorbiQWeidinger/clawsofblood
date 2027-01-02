@@ -30,7 +30,7 @@ priv fn blob(x: f32, z: f32, cx: f32, cz: f32, rx: f32, rz: f32) -> f32 {
 priv fn beam(x: f32, z: f32, ax: f32, az: f32, bx: f32, bz: f32, r: f32) -> f32 {
     let dx = bx - ax
     let dz = bz - az
-    let t = sat(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))
+    let t = kit.sat(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))
     let ex = x - ax - dx * t
     let ez = z - az - dz * t
     r - std.f32.sqrt(ex * ex + ez * ez)
@@ -41,11 +41,11 @@ pub fn glade(x: f64, z: f64) -> f32 {
     if x.abs() > 170.0 || (z + 45.0).abs() > 170.0 { return 0.0 }
     let dx = x.to_f32()
     let dz = z.to_f32() + 45.0
-    step01(150.0, 95.0, std.f32.sqrt(dx * dx + dz * dz))
+    kit.step01(150.0, 95.0, std.f32.sqrt(dx * dx + dz * dz))
 }
 
 /// How far the land has broken up into islands at a place, 0 around the start to 1 far out.
-pub fn open(x: f64, z: f64) -> f32 { step01(300.0, 520.0, std.f64.sqrt(x * x + z * z).to_f32()) }
+pub fn open(x: f64, z: f64) -> f32 { kit.step01(300.0, 520.0, std.f64.sqrt(x * x + z * z).to_f32()) }
 
 priv fn larger(a: f32, b: f32) -> f32 { std.f32.max(a, b) }
 
@@ -65,29 +65,29 @@ priv fn laid_out(k: u64, x: f32, z: f32) -> f32 {
 /// How many metres inside an island of layer `k` a place is. Below zero is open air.
 pub fn inside(k: u64, x: f64, z: f64) -> f32 {
     let s = WORLD + k.to_u32() * 977
-    let rough = noise2(x / 8.5, z / 8.5, s + 5) * 1.6
+    let rough = kit.noise2(x / 8.5, z / 8.5, s + 5) * 1.6
     let g = glade(x, z)
     let wild: f32 = -30.0
     if g < 1.0 {
         // Around the start the land is nearly one piece; further out it breaks up into islands in open mist.
         let far = open(x, z)
         let (wave, lift, tall): (f64, f32, f32) = match k {
-            0 => (105.0, mix(7.0, -3.0, far), 46.0),
-            1 => (62.0, mix(-3.0, -5.0, far), 27.0),
-            2 => (80.0, mix(-9.0, -11.0, far), 36.0),
-            _ => (70.0, mix(-14.0, -12.0, far), 32.0),
+            0 => (105.0, kit.mix(7.0, -3.0, far), 46.0),
+            1 => (62.0, kit.mix(-3.0, -5.0, far), 27.0),
+            2 => (80.0, kit.mix(-9.0, -11.0, far), 36.0),
+            _ => (70.0, kit.mix(-14.0, -12.0, far), 32.0),
         }
-        wild = fbm(x / wave, z / wave, 3, s) * tall + lift
+        wild = kit.fbm(x / wave, z / wave, 3, s) * tall + lift
         if k == 0 || k == 2 {
             // Thin crests of a second noise become stone bridges between the islands.
-            let r = fbm(x / 74.0 + 31.0, z / 74.0 - 17.0, 2, s + 3).abs() * 34.0
-            let some = noise2(x / 130.0, z / 130.0, s + 4) * 9.0
+            let r = kit.fbm(x / 74.0 + 31.0, z / 74.0 - 17.0, 2, s + 3).abs() * 34.0
+            let some = kit.noise2(x / 130.0, z / 130.0, s + 4) * 9.0
             // Far out a bridge only spans a narrow gap; it never runs on alone through the open mist.
             let lone = far * 0.6 * std.f32.max(0.0, -wild - 9.0)
             wild = std.f32.max(wild, 3.4 - r + std.f32.min(0.0, some) - lone)
         }
     }
-    let f = if g > 0.0 { mix(wild, laid_out(k, x.to_f32(), z.to_f32()) + noise2(x / 11.0, z / 11.0, s + 7) * 1.6, g) } else { wild }
+    let f = if g > 0.0 { kit.mix(wild, laid_out(k, x.to_f32(), z.to_f32()) + kit.noise2(x / 11.0, z / 11.0, s + 7) * 1.6, g) } else { wild }
     // Toward another biome the lowest islands grow together into firm ground, and there are no others.
     let alone = 1.0 - border.own(border.VOLTWOOD, x, z)
     if alone > 0.0 { f += alone * (if k == 0 { 95.0 } else { -95.0 }) }
@@ -169,7 +169,7 @@ pub fn Brook.wet(b: Brook, x: f64, z: f64) -> f32 {
     let dx = (x - b.x).to_f32()
     let dz = (z - b.z).to_f32()
     let far = std.f32.sqrt(dx * dx + dz * dz)
-    let pool = b.r * (1.0 + 0.22 * noise2(x / 2.6, z / 2.6, WORLD + 720)) - far
+    let pool = b.r * (1.0 + 0.22 * kit.noise2(x / 2.6, z / 2.6, WORLD + 720)) - far
     // The stream runs on past the lip, so that its bed is open there.
     let sx = (b.lx - b.x).to_f32()
     let sz = (b.lz - b.z).to_f32()
@@ -177,7 +177,7 @@ pub fn Brook.wet(b: Brook, x: f64, z: f64) -> f32 {
     let ux = sx / long
     let uz = sz / long
     let along = std.f32.clamp(dx * ux + dz * uz, 0.0, long + 1.6)
-    let off = b.bend * std.f32.sin(sat(along / long) * std.f32.TAU) 
+    let off = b.bend * std.f32.sin(kit.sat(along / long) * std.f32.TAU) 
     let qx = dx - ux * along + uz * off
     let qz = dz - uz * along - ux * off
     let bed = b.width * 0.5 + 0.35 - std.f32.sqrt(qx * qx + qz * qz)
@@ -187,7 +187,7 @@ pub fn Brook.wet(b: Brook, x: f64, z: f64) -> f32 {
 /// Whether solid ground closes in the whole of a brook, up to its lip.
 priv fn Brook.held(b: Brook) -> bool {
     for i in 0..8 {
-        let d = around(i.to_f32() / 8.0 * std.f32.TAU).scale(b.r * 1.15 + 1.2)
+        let d = kit.around(i.to_f32() / 8.0 * std.f32.TAU).scale(b.r * 1.15 + 1.2)
         if inside(b.layer, b.x + d.x.to_f64(), b.z + d.z.to_f64()) < 0.4 { return false }
     }
     // The edge it falls from is not one that the rule of width takes away.
@@ -295,11 +295,11 @@ pub fn brooks_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Brook> {
         for i in i0..=i1 {
             for k in 0..LAYERS {
                 let s = WORLD + 700 + k.to_u32() * 13
-                if rnd(i, j, s) > 0.62 { continue }
-                let x = (i.to_f64() + rnd(i, j, s + 1).to_f64()) * SPRING
-                let z = (j.to_f64() + rnd(i, j, s + 2).to_f64()) * SPRING
+                if kit.rnd(i, j, s) > 0.62 { continue }
+                let x = (i.to_f64() + kit.rnd(i, j, s + 1).to_f64()) * SPRING
+                let z = (j.to_f64() + kit.rnd(i, j, s + 2).to_f64()) * SPRING
                 if glade(x, z) > 0.4 || inside(k, x, z).abs() > 9.0 { continue }
-                spring(mut out, r, k, x, z, 0.8 + 1.0 * rnd(i, j, s + 3), 1.1 * (rnd(i, j, s + 4) - 0.5))
+                spring(mut out, r, k, x, z, 0.8 + 1.0 * kit.rnd(i, j, s + 3), 1.1 * (kit.rnd(i, j, s + 4) - 0.5))
             }
         }
     }
@@ -335,7 +335,7 @@ pub fn wetness(brooks: Vec<Brook>, k: u64, x: f64, z: f64) -> f32 {
         // The pools in front of where a visit starts.
         let lx = x.to_f32()
         let lz = z.to_f32()
-        let rough = 0.5 * noise2(x / 1.9, z / 1.9, WORLD + 721)
+        let rough = 0.5 * kit.noise2(x / 1.9, z / 1.9, WORLD + 721)
         w = std.f32.max(w, std.f32.max(blob(lx, lz, 2.4, -8.6, 7.4, 4.6), blob(lx, lz, -4.2, -13.0, 4.0, 2.0)) + 0.5 + rough)
     }
     w
@@ -350,53 +350,53 @@ pub const WATER: f32 = 0.12
 /// So water never stands anywhere else, and its banks always close it in.
 pub fn top(k: u64, x: f64, z: f64, f: f32, brooks: Vec<Brook>, step: f32) -> f32 {
     let s = WORLD + 300 + k.to_u32() * 53
-    let h = fbm(x / 27.0, z / 27.0, 2, s) * 1.9 + 0.30 + noise2(x / 6.1, z / 6.1, s + 3) * 0.32
+    let h = kit.fbm(x / 27.0, z / 27.0, 2, s) * 1.9 + 0.30 + kit.noise2(x / 6.1, z / 6.1, s + 3) * 0.32
     // Slabs with sharp edges, and roughness, only where the mesh is fine enough to carry them.
-    if step < 1.5 { h += step01(-0.05, 0.08, noise2(x / 2.3, z / 2.3, s + 4)) * 0.20 - 0.10 }
-    if step < 0.6 { h += noise2(x / 0.9, z / 0.9, s + 5) * 0.11 - 0.17 * sat(1.0 - noise2(x / 1.9 + 5.0, z / 1.9, s + 8).abs() * 5.0) }
-    if step < 0.2 { h += noise2(x / 0.33, z / 0.33, s + 6) * 0.03 }
+    if step < 1.5 { h += kit.step01(-0.05, 0.08, kit.noise2(x / 2.3, z / 2.3, s + 4)) * 0.20 - 0.10 }
+    if step < 0.6 { h += kit.noise2(x / 0.9, z / 0.9, s + 5) * 0.11 - 0.17 * kit.sat(1.0 - kit.noise2(x / 1.9 + 5.0, z / 1.9, s + 8).abs() * 5.0) }
+    if step < 0.2 { h += kit.noise2(x / 0.33, z / 0.33, s + 6) * 0.03 }
     // The land swells away from the edges of the larger islands.
-    h += step01(8.0, 30.0, f) * 1.6
+    h += kit.step01(8.0, 30.0, f) * 1.6
     if k == 0 && x * x + z * z < 1200.0 {
         // Low land around the first pools, rising to the great tree.
         let lx = x.to_f32()
         let lz = z.to_f32()
-        let calm = (h - 0.30) * 0.35 + 0.22 + 0.55 * step01(4.0, 12.0, 14.0 - std.f32.sqrt((lx + 9.5) * (lx + 9.5) + (lz + 9.5) * (lz + 9.5)))
-        h = mix(h, calm, step01(34.0, 20.0, std.f32.sqrt(lx * lx + lz * lz)))
+        let calm = (h - 0.30) * 0.35 + 0.22 + 0.55 * kit.step01(4.0, 12.0, 14.0 - std.f32.sqrt((lx + 9.5) * (lx + 9.5) + (lz + 9.5) * (lz + 9.5)))
+        h = kit.mix(h, calm, kit.step01(34.0, 20.0, std.f32.sqrt(lx * lx + lz * lz)))
     }
     h -= 0.24 * std.f32.exp(-std.f32.max(f, 0.0) / 0.35)
     // Along the edge of an island whole blocks have sunk, so its rim is broken into steps instead of one level line.
-    if step < 1.5 { h -= 0.75 * step01(3.2, 1.4, f) * step01(0.50, 0.62, facet(x, z, 4.5, s + 20)) }
+    if step < 1.5 { h -= 0.75 * kit.step01(3.2, 1.4, f) * kit.step01(0.50, 0.62, facet(x, z, 4.5, s + 20)) }
     let own = border.own(border.VOLTWOOD, x, z)
-    if own < 1.0 { return mix(border.ground(x, z), base(k) - WATER + std.f32.max(h + WATER, 0.1), own) }
+    if own < 1.0 { return kit.mix(border.ground(x, z), base(k) - WATER + std.f32.max(h + WATER, 0.1), own) }
     // Dry ground always stays a little above the water's level.
     let over = h + WATER - 0.10
     let dry = 0.10 + (if over > 0.3 { over } else { 0.3 * std.f32.exp((over - 0.3) / 0.3) })
     // Far away brooks are narrower than a cell and are left out.
     let w = if step > 2.5 { -30.0 } else { wetness(brooks, k, x, z) }
-    if w > 0.0 { return base(k) - WATER - 0.05 - 0.55 * step01(0.0, 1.8, w) * step01(-0.5, 2.5, f) }
-    base(k) - WATER + mix(0.03 + 0.07 * step01(0.0, 0.5, -w), dry, step01(0.0, 3.4, -w))
+    if w > 0.0 { return base(k) - WATER - 0.05 - 0.55 * kit.step01(0.0, 1.8, w) * kit.step01(-0.5, 2.5, f) }
+    base(k) - WATER + kit.mix(0.03 + 0.07 * kit.step01(0.0, 0.5, -w), dry, kit.step01(0.0, 3.4, -w))
 }
 
 /// How close a place is to a golden vein in the ground: the sign changes at the vein. In metres, roughly.
 pub fn seam(x: f64, z: f64) -> f32 {
-    let wx = x + (noise2(x / 1.7, z / 1.7, WORLD + 811) * 0.55 + noise2(x / 0.6, z / 0.6, WORLD + 812) * 0.20).to_f64()
-    let wz = z + (noise2(x / 1.7 + 9.0, z / 1.7, WORLD + 813) * 0.55 + noise2(x / 0.6 + 9.0, z / 0.6, WORLD + 814) * 0.20).to_f64()
-    (noise2(wx / 13.0 + 0.23, wz / 13.0 + 0.41, WORLD + 810) + 0.05) * 9.0
+    let wx = x + (kit.noise2(x / 1.7, z / 1.7, WORLD + 811) * 0.55 + kit.noise2(x / 0.6, z / 0.6, WORLD + 812) * 0.20).to_f64()
+    let wz = z + (kit.noise2(x / 1.7 + 9.0, z / 1.7, WORLD + 813) * 0.55 + kit.noise2(x / 0.6 + 9.0, z / 0.6, WORLD + 814) * 0.20).to_f64()
+    (kit.noise2(wx / 13.0 + 0.23, wz / 13.0 + 0.41, WORLD + 810) + 0.05) * 9.0
 }
 
 /// Like [[seam]], for thinner veins that branch from the main ones.
 pub fn side_seam(x: f64, z: f64) -> f32 {
-    let wx = x + (noise2(x / 1.1, z / 1.1, WORLD + 815) * 0.42 + noise2(x / 0.4, z / 0.4, WORLD + 816) * 0.13).to_f64()
-    let wz = z + (noise2(x / 1.1 + 9.0, z / 1.1, WORLD + 817) * 0.42 + noise2(x / 0.4 + 9.0, z / 0.4, WORLD + 818) * 0.13).to_f64()
-    noise2(wx / 4.6, wz / 4.6, WORLD + 819) * 3.0
+    let wx = x + (kit.noise2(x / 1.1, z / 1.1, WORLD + 815) * 0.42 + kit.noise2(x / 0.4, z / 0.4, WORLD + 816) * 0.13).to_f64()
+    let wz = z + (kit.noise2(x / 1.1 + 9.0, z / 1.1, WORLD + 817) * 0.42 + kit.noise2(x / 0.4 + 9.0, z / 0.4, WORLD + 818) * 0.13).to_f64()
+    kit.noise2(wx / 4.6, wz / 4.6, WORLD + 819) * 3.0
 }
 
 /// How alive the golden veins are at a place, 0 to 1.
 pub fn seam_life(x: f64, z: f64) -> f32 {
     let g = glade(x, z)
-    let wild = step01(0.24, 0.42, noise2(x / 41.0, z / 41.0, WORLD + 820))
-    let near = step01(26.0, 14.0, std.f64.sqrt(x * x + (z + 6.0) * (z + 6.0)).to_f32())
+    let wild = kit.step01(0.24, 0.42, kit.noise2(x / 41.0, z / 41.0, WORLD + 820))
+    let near = kit.step01(26.0, 14.0, std.f64.sqrt(x * x + (z + 6.0) * (z + 6.0)).to_f32())
     std.f32.max(wild * (1.0 - 0.8 * g), near)
 }
 

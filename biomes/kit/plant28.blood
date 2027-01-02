@@ -1,0 +1,82 @@
+/// Parts of small plants, and where their colonies are, as Cinderscar and Echospire share them.
+namespace kit
+
+/// A narrow leaf that bends outward, from `foot` along `out`, `long` metres.
+pub fn Mesh28.blade(mut m: Mesh28, kind: u8, foot: math.Vec3, out: math.Vec3, long: f32, wide: f32, droop: f32, low: math.Vec3, high: math.Vec3, bits: u64) {
+    let side = v3(-out.z, 0.0, out.x).scale(wide)
+    let last = (0u64, 0u64)
+    for j in 0..=bits {
+        let t = j.to_f32() / bits.to_f32()
+        let p = foot.add(out.scale(long * (0.25 * t + droop * t * t))).add(v3(0.0, long * (t - droop * 0.55 * t * t), 0.0))
+        let one = Corner28 { pos: p, nor: unit3(out.scale(0.5).add(math.Vec3.Y)), color: low.lerp(high, t), kind, sky: mix(0.5, 1.0, t), sway: t, v: t }
+        if j == bits {
+            let tip = m.dot(one)
+            m.leaf(last.0, last.1, tip)
+            return
+        }
+        let w = side.scale(1.0 - 0.45 * t)
+        let a = m.dot(Corner28 { pos: p.sub(w), u: -1.0, ..one })
+        let b = m.dot(Corner28 { pos: p.add(w), u: 1.0, ..one })
+        if j > 0 {
+            m.leaf(last.0, last.1, b)
+            m.leaf(last.0, b, a)
+        }
+        last = (a, b)
+    }
+}
+
+/// How one kind of grass looks.
+@derive(Copy)
+pub struct Tuft28 {
+    pub kind: u8
+    /// At least so many blades, and up to how many more.
+    pub many: u64
+    pub more: f32
+    /// Their length in metres and how far they droop, each from the least to the most, and how far apart they stand.
+    pub tall: (f32, f32)
+    pub droop: (f32, f32)
+    pub apart: f32
+    /// Close by every blade is drawn, `near` wide, from afar one of `every`, `far` wide.
+    pub every: u64
+    pub near: f32
+    pub far: f32
+    /// The colour at its foot, and two between which its tips are.
+    pub low: math.Vec3
+    pub high: math.Vec3
+    pub other: math.Vec3
+}
+
+/// A tuft of blades.
+pub fn Tuft28.grow(g: Tuft28, seed: u32, lod: u64) -> Mesh28 {
+    let m = Mesh28.new(lod)
+    let d = Dice.new(seed)
+    let n = g.many + (d.unit() * g.more).to_u64()
+    let tall = d.range(g.tall.0, g.tall.1)
+    let tone = d.unit()
+    for i in 0..n {
+        let a = i.to_f32() * 2.39996 + d.range(-0.4, 0.4)
+        let long = tall * d.range(0.6, 1.15)
+        let droop = d.range(g.droop.0, g.droop.1)
+        let foot = around(a).scale(d.range(0.0, g.apart))
+        if lod > 0 && i % g.every != 0 { continue }
+        m.blade(g.kind, foot, around(a), long, if lod > 0 { g.far } else { g.near }, droop, g.low, g.high.lerp(g.other, tone), if lod > 0 { 1 } else { 2 })
+    }
+    m
+}
+
+/// How near a place is to the heart of a colony, 0 to 1. The hearts lie on a grid of `cell` metres, at most one in each field and
+/// one in a `share` of them. A colony is `wide.0` metres wide to each side, and up to `wide.1` more.
+pub fn heart28(x: f64, z: f64, cell: f64, share: f32, seed: u32, wide: (f32, f32)) -> f32 {
+    let i0 = std.f64.floor(x / cell).to_i64()
+    let j0 = std.f64.floor(z / cell).to_i64()
+    let best: f32 = 0.0
+    for j in j0 - 1..=j0 + 1 {
+        for i in i0 - 1..=i0 + 1 {
+            if rnd(i, j, seed) > share { continue }
+            let dx = (x - (i.to_f64() + rnd(i, j, seed + 1).to_f64()) * cell).to_f32()
+            let dz = (z - (j.to_f64() + rnd(i, j, seed + 2).to_f64()) * cell).to_f32()
+            best = std.f32.max(best, 1.0 - std.f32.sqrt(dx * dx + dz * dz) / (wide.0 + wide.1 * rnd(i, j, seed + 3)))
+        }
+    }
+    best
+}

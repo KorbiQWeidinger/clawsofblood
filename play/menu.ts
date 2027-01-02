@@ -50,7 +50,7 @@ const Menu = (() => {
     /** The face of a number in one form, whoever has it. */
     form: (img: HTMLImageElement, form: number, seed: number) => drawn(form).into(img, seed),
   };
-  // His face in the drop at the top right, in the form he has.
+  // He stands in the drop at the top right, in the form he has.
   const mirror = faces.face(); button.append(mirror); Rings.me(button);
   const portrait = () => faces.into(mirror, Collection.worn());
   const colours = async () => {

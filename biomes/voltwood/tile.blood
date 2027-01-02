@@ -123,7 +123,7 @@ pub fn Tile.survey(tx: i32, tz: i32, level: u32, cells: u64) -> Tile {
         for i in std.f64.floor((ox - 12.0) / COLONY).to_i64()..=std.f64.floor((ox + size.to_f64() + 12.0) / COLONY).to_i64() {
             let c = match colony(i, j) { .Some(c) => c, .None => continue }
             let caps = table[c.kind].plant == CAPS
-            let cold = rnd((hash(i, j, WORLD + 770) | 1).to_i64(), 2, WORLD + 700) < 0.22
+            let cold = kit.rnd((kit.hash(i, j, WORLD + 770) | 1).to_i64(), 2, WORLD + 700) < 0.22
             glows.push(Lamp { x: (c.x - ox).to_f32(), y: 0.0, z: (c.z - oz).to_f32(), volt: if !caps { 0.30 } else if cold { 0.60 } else { 0.0 }, gold: if caps && !cold { 0.58 } else { 0.0 }, reach: c.r + 1.2, shade: 0.0, dark: 0.0 })
         }
     }
@@ -161,13 +161,13 @@ pub fn read(t: Tile, v: Vec<f32>, lx: f32, lz: f32) -> f32 {
     let u = fx - i.to_f32()
     let w = fz - j.to_f32()
     let at = j * t.edge + i
-    mix(mix(v[at], v[at + 1], u), mix(v[at + t.edge], v[at + t.edge + 1], u), w)
+    kit.mix(kit.mix(v[at], v[at + 1], u), kit.mix(v[at + t.edge], v[at + t.edge + 1], u), w)
 }
 
 pub fn Tile.normal(t: Tile, k: u64, lx: f32, lz: f32) -> math.Vec3 {
     let e = t.step * 0.8
     let h = t.sheets[k].h
-    unit3(v3(read(t, h, lx - e, lz) - read(t, h, lx + e, lz), 2.0 * e, read(t, h, lx, lz - e) - read(t, h, lx, lz + e)))
+    kit.unit3(kit.v3(read(t, h, lx - e, lz) - read(t, h, lx + e, lz), 2.0 * e, read(t, h, lx, lz - e) - read(t, h, lx, lz + e)))
 }
 
 /// The light of the colonies on the ground at a place: blue and gold.
@@ -176,7 +176,7 @@ pub fn Tile.glow(t: Tile, x: f32, z: f32) -> (f32, f32) {
     for a in t.glows {
         let q = ((x - a.x) * (x - a.x) + (z - a.z) * (z - a.z)) / (a.reach * a.reach)
         if q < 6.76 {
-            let e = 1.0 / (1.0 + q) * step01(2.6, 1.4, std.f32.sqrt(q))
+            let e = 1.0 / (1.0 + q) * kit.step01(2.6, 1.4, std.f32.sqrt(q))
             volt += a.volt * e
             gold += a.gold * e
         }
@@ -195,12 +195,12 @@ pub fn Tile.light(t: Tile, k: u64, p: math.Vec3) -> Lit {
         let dy = p.y - a.y
         if d < r * r {
             let q = std.f32.sqrt(d + dy * dy) / a.reach
-            let e = 1.0 / (1.0 + q * q * 1.6) * step01(2.6, 1.4, q)
+            let e = 1.0 / (1.0 + q * q * 1.6) * kit.step01(2.6, 1.4, q)
             l.volt += a.volt * e
             l.gold += a.gold * e
         }
         if d < a.shade * a.shade && dy < 6.0 && dy > -4.0 {
-            let s = a.dark * step01(1.0, 0.2, d / (a.shade * a.shade))
+            let s = a.dark * kit.step01(1.0, 0.2, d / (a.shade * a.shade))
             l.sky *= 1.0 - s
         }
     }
@@ -209,7 +209,7 @@ pub fn Tile.light(t: Tile, k: u64, p: math.Vec3) -> Lit {
         if !t.sheets[q].some { continue }
         let f = read(t, t.sheets[q].f, p.x, p.z)
         if f > -5.0 {
-            let s = step01(-5.0, 3.0, f)
+            let s = kit.step01(-5.0, 3.0, f)
             l.sky *= 1.0 - 0.55 * s
         }
     }
@@ -217,7 +217,7 @@ pub fn Tile.light(t: Tile, k: u64, p: math.Vec3) -> Lit {
 }
 
 /// How mossy a place is, 0 to 1.
-pub fn mossy(x: f64, z: f64) -> f32 { step01(-0.30, 0.22, fbm(x / 6.4, z / 6.4, 3, WORLD + 401)) }
+pub fn mossy(x: f64, z: f64) -> f32 { kit.step01(-0.30, 0.22, kit.fbm(x / 6.4, z / 6.4, 3, WORLD + 401)) }
 
 /// The main golden vein, or the thinner ones that branch from it.
 priv fn vein(kin: bool, x: f64, z: f64) -> f32 { if kin { side_seam(x, z) } else { seam(x, z) } }
@@ -242,16 +242,16 @@ pub fn Tile.gild(t: Tile, mut c: Cloud, kin: bool) {
             let h = next[i + 1]
             let x0 = i.to_f32() * d
             let ends: Vec<math.Vec3> = []
-            if differ(a, b) { ends.push(v3(x0 + d * a / (a - b), 0.0, z0)) }
-            if differ(e, h) { ends.push(v3(x0 + d * e / (e - h), 0.0, z0 + d)) }
-            if differ(a, e) { ends.push(v3(x0, 0.0, z0 + d * a / (a - e))) }
-            if differ(b, h) { ends.push(v3(x0 + d, 0.0, z0 + d * b / (b - h))) }
+            if differ(a, b) { ends.push(kit.v3(x0 + d * a / (a - b), 0.0, z0)) }
+            if differ(e, h) { ends.push(kit.v3(x0 + d * e / (e - h), 0.0, z0 + d)) }
+            if differ(a, e) { ends.push(kit.v3(x0, 0.0, z0 + d * a / (a - e))) }
+            if differ(b, h) { ends.push(kit.v3(x0 + d, 0.0, z0 + d * b / (b - h))) }
             if ends.len() < 2 { continue }
             let p = ends[0]
             let q = ends[1]
             let wx = t.ox + p.x.to_f64()
             let wz = t.oz + p.z.to_f64()
-            let life = seam_life(wx, wz) * (if kin { 0.75 * step01(2.6, 1.6, seam(wx, wz).abs()) } else { 1.0 })
+            let life = seam_life(wx, wz) * (if kin { 0.75 * kit.step01(2.6, 1.6, seam(wx, wz).abs()) } else { 1.0 })
             if life < 0.06 { continue }
             for k in 0..LAYERS {
                 if !t.sheets[k].some { continue }
@@ -260,8 +260,8 @@ pub fn Tile.gild(t: Tile, mut c: Cloud, kin: bool) {
                 let hp = std.f32.max(read(t, t.sheets[k].h, p.x, p.z), base(k) - WATER - 0.03) + 0.012
                 let hq = std.f32.max(read(t, t.sheets[k].h, q.x, q.z), base(k) - WATER - 0.03) + 0.012
                 let along = std.f64.rem_euclid((wx + wz * 0.7) / 23.0, 1.0).to_f32()
-                let bite = 0.35 + 0.65 * sat(0.5 + noise2(wx / 2.1, wz / 2.1, WORLD + 830))
-                c.veins.push(Particle { pos: v3(p.x, hp, p.z), width: (0.012 + 0.026 * bite) * step01(0.05, 0.40, life) * (if kin { 0.7 } else { 1.0 }) * std.f32.max(1.0, t.step / 0.33), tip: v3(q.x - p.x, hq - hp, q.z - p.z).scale(1.15), color: paint(1.0, 0.70, 0.30), volt: along, gold: 1.0, sway: life * bite })
+                let bite = 0.35 + 0.65 * kit.sat(0.5 + kit.noise2(wx / 2.1, wz / 2.1, WORLD + 830))
+                c.veins.push(Particle { pos: kit.v3(p.x, hp, p.z), width: (0.012 + 0.026 * bite) * kit.step01(0.05, 0.40, life) * (if kin { 0.7 } else { 1.0 }) * std.f32.max(1.0, t.step / 0.33), tip: kit.v3(q.x - p.x, hq - hp, q.z - p.z).scale(1.15), color: kit.paint(1.0, 0.70, 0.30), volt: along, gold: 1.0, sway: life * bite })
             }
         }
         row = next

@@ -1,162 +1,34 @@
-/// Wood: limbs along a path, and the trees made of them. The way it is wrapped began as Cinderscar's.
+/// Wood: the trees of Echospire, each a recipe over the parts in biomes/kit/limb28.blood.
 namespace echospire
 
-/// A piece of wood along a line of points, each with its thickness.
-pub struct Limb {
-    pub p: Vec<math.Vec3>
-    pub r: Vec<f32>
-}
+/// Pale bark. `fold` is how deep its folds are.
+priv fn bark(seed: u32, fold: f32) -> kit.Bark28 { kit.Bark28 { kind: BARK, seed, fold, low: kit.paint(0.70, 0.60, 0.50), high: kit.paint(0.92, 0.84, 0.72), mid: 0.50, torn: kit.paint(0.62, 0.48, 0.34), round: 7, trunk: 3, bough: 1 } }
 
-pub fn Limb.new() -> Limb { Limb { p: [], r: [] } }
-pub fn Limb.to(mut l: Limb, p: math.Vec3, r: f32) {
-    l.p.push(p)
-    l.r.push(r)
-}
-
-/// The place and the thickness at `t`, from 0 to 1, on a smooth curve through the points.
-pub fn Limb.at(l: Limb, t: f32) -> (math.Vec3, f32) {
-    let n = l.p.len() - 1
-    let s = sat(t) * n.to_f32()
-    let i = std.num.min(s.to_u64(), n - 1)
-    let f = s - i.to_f32()
-    let a = l.p[if i == 0 { 0 } else { i - 1 }]
-    let b = l.p[i]
-    let c = l.p[i + 1]
-    let d = l.p[std.num.min(i + 2, n)]
-    let f2 = f * f
-    let f3 = f2 * f
-    let p = a.scale(-0.5 * f3 + f2 - 0.5 * f).add(b.scale(1.5 * f3 - 2.5 * f2 + 1.0)).add(c.scale(-1.5 * f3 + 2.0 * f2 + 0.5 * f)).add(d.scale(0.5 * f3 - 0.5 * f2))
-    (p, mix(l.r[i], l.r[i + 1], f))
-}
-
-/// How a skin of bark looks: its seed and how deep its folds are.
-@derive(Copy)
-pub struct Bark {
-    pub seed: u32
-    pub fold: f32
-}
-
-/// Wraps bark around a limb. Simpler forms keep every second corner of the one before, so that the wood keeps its shape.
-/// `ends` closes its far end like broken wood.
-pub fn wrap(mut m: Mesh, l: Limb, b: Bark, ends: bool) {
-    let most: f32 = 0.0
-    for r in l.r { most = std.f32.max(most, r) }
-    let half: u64 = [1u64, 2, 4, 8][m.lod]
-    let full: u64 = if most > 0.45 { 16 } else if most > 0.18 { 7 } else { 4 }
-    let cols = std.num.max(full / half, 3)
-    let rows = std.num.max((l.p.len() - 1) * (if most > 0.45 { 3 } else { 1 }) / half, 2) + 1
-    let s = Skin.new()
-    let side = math.Vec3.X
-    let off = v3((b.seed % 89).to_f32(), 0.0, (b.seed % 97).to_f32())
-    for j in 0..rows {
-        let t = j.to_f32() / (rows - 1).to_f32()
-        let (p, r) = l.at(t)
-        let (q, _) = l.at(t + 0.02)
-        let (o, _) = l.at(t - 0.02)
-        let way = unit3(q.sub(o))
-        // Carried along the path, so that the wood does not twist by itself.
-        side = unit3(side.sub(way.scale(side.dot(way))).add(v3(0.0, 0.0, 1.0e-4)))
-        let up = side.cross(way)
-        for i in 0..cols {
-            let a = i.to_f32() / cols.to_f32() * std.f32.TAU
-            let (sn, cs) = std.f32.sin_cos(a)
-            let d = side.scale(cs).add(up.scale(sn))
-            // Folds wind around the trunk like ropes.
-            let turn = a * 3.0 + t * 7.0
-            let rope = std.f32.sin(turn) * 0.6 + std.f32.sin(a * 5.0 - t * 4.0 + 1.3) * 0.4
-            let lump = 1.0 + b.fold * (0.24 * rope + 0.42 * noise3(p.add(d.scale(r)).scale(0.9 / std.f32.max(most, 0.25)).add(off), 31))
-            let pos = p.add(d.scale(r * lump))
-            let color = paint(0.70, 0.60, 0.50).lerp(paint(0.92, 0.84, 0.72), sat(0.50 + 0.5 * rope))
-            s.dots.push(Corner { pos, color, kind: BARK, sky: sat(0.62 + 0.38 * rope) * mix(0.55, 1.0, step01(0.0, 1.4, pos.y)), u: cs, v: t })
-        }
-    }
-    s.weave(0, cols, rows)
-    if ends {
-        let (p, r) = l.at(1.0)
-        let (o, _) = l.at(0.96)
-        let tip = s.dots.len()
-        s.dots.push(Corner { pos: p.add(unit3(p.sub(o)).scale(r * 0.35)), color: paint(0.62, 0.48, 0.34), kind: BARK })
-        let from = (rows - 1) * cols
-        for i in 0..cols { s.face(from + i, tip, from + (i + 1) % cols) }
-    }
-    s.bake(mut m, if most > 0.18 { 0.55 } else { -0.2 })
-}
-
-/// A spray of leaves: a small bent card whose leaflets the shader cuts out.
-priv fn frond(mut m: Mesh, at: math.Vec3, way: math.Vec3, up: math.Vec3, size: f32, tone: f32, sky: f32) {
-    let across = unit3(way.cross(up)).scale(size * 0.40)
-    let color = paint(0.20, 0.25, 0.10).lerp(paint(0.50, 0.51, 0.22), tone)
-    let one = Corner { pos: at, nor: up, color, kind: LEAF, sky, sway: 0.35 }
-    let far = at.add(way.scale(size)).add(up.scale(-0.18 * size))
-    let a = m.dot(Corner { pos: at.sub(across), u: -1.0, ..one })
-    let b = m.dot(Corner { pos: at.add(across), u: 1.0, ..one })
-    let c = m.dot(Corner { pos: far.sub(across), u: -1.0, v: 1.0, sway: 1.0, ..one })
-    let d = m.dot(Corner { pos: far.add(across), u: 1.0, v: 1.0, sway: 1.0, ..one })
-    m.leaf(a, b, d)
-    m.leaf(a, d, c)
-}
-
-/// A flat cushion of leaves, `r` metres wide to each side, as they stand in the crown of a dragon tree.
-priv fn cushion(mut m: Mesh, mut d: Dice, at: math.Vec3, r: f32, many: u64) {
-    let less = [1u64, 3, 7, 13][m.lod]
-    let grow = [1.0f32, 1.55, 2.2, 2.9][m.lod]
-    for i in 0..many {
-        let a = d.range(0.0, std.f32.TAU)
-        let t = std.f32.sqrt(d.unit())
-        let y = d.range(-0.10, 0.12)
-        let tone = d.unit()
-        let turn = d.range(-0.7, 0.7)
-        let lift = d.range(-0.15, 0.35)
-        let size = d.range(0.17, 0.27) * (0.8 + 2.2 * r)
-        if i % less != 0 { continue }
-        let out = around(a)
-        let p = at.add(out.scale(r * t)).add(v3(0.0, r * 0.62 * (1.0 - t * t) - 0.10 * r + y * r, 0.0))
-        let way = unit3(around(a + turn).add(v3(0.0, lift - 0.25 * t, 0.0)))
-        let up = unit3(v3(out.x * t * 0.55, 1.0, out.z * t * 0.55).sub(way.scale(way.y)))
-        frond(mut m, p.sub(way.scale(0.4 * size * grow)), way, up, size * grow, tone * (0.5 + 0.5 * t), mix(0.55, 1.0, sat(t * 0.6 + y * 3.0 + 0.3)))
-    }
-}
-
-/// Roots that run off from the foot of a trunk into the ground.
-priv fn roots(mut m: Mesh, mut d: Dice, r0: f32, n: u64, far: f32) {
-    let turn = d.range(0.0, std.f32.TAU)
-    for i in 0..n {
-        let a = turn + (i.to_f32() + d.range(-0.25, 0.25)) / n.to_f32() * std.f32.TAU
-        let long = r0 * far * d.range(0.7, 1.3)
-        let bend = d.range(-0.6, 0.6)
-        let wave = d.range(0.0, 6.0)
-        let w = r0 * d.range(0.34, 0.52)
-        let l = Limb.new()
-        for k in 0..=5 {
-            let t = k.to_f32() / 5.0
-            let y = r0 * 1.25 * std.f32.pow(1.0 - t, 2.2) + 0.10 * std.f32.sin(wave + t * 8.0) * t - 0.75 * t * t + 0.06
-            l.to(around(a + bend * t).scale(r0 * 0.25 + long * t).add(v3(0.0, y, 0.0)), w * (1.0 - 0.80 * t))
-        }
-        wrap(mut m, l, Bark { seed: d.bits(), fold: 0.5 }, false)
-    }
-}
+/// Green leaves in high cushions of many small sprays.
+priv fn crown() -> kit.Crown28 { kit.Crown28 { kind: LEAF, low: kit.paint(0.20, 0.25, 0.10), high: kit.paint(0.50, 0.51, 0.22), less: [1, 3, 7, 13], grow: [1.0, 1.55, 2.2, 2.9], small: 0.17, large: 0.27, base: 0.8, more: 2.2, dome: 0.62, sink: 0.10 } }
 
 /// The height of a dragon tree with a seed.
-pub fn tall_of(seed: u32, small: bool) -> f32 { if small { 2.6 + 1.3 * rnd(seed.to_i64(), 5, 9) } else { 6.4 + 2.6 * rnd(seed.to_i64(), 5, 9) } }
+pub fn tall_of(seed: u32, small: bool) -> f32 { if small { 2.6 + 1.3 * kit.rnd(seed.to_i64(), 5, 9) } else { 6.4 + 2.6 * kit.rnd(seed.to_i64(), 5, 9) } }
 
 /// A dragon tree: a fat pale trunk full of water, whose boughs fork again and again up to one flat green roof.
-pub fn dragon_tree(seed: u32, lod: u64, tall: f32) -> Mesh {
-    let m = Mesh.new(lod)
-    let d = Dice.new(seed)
+pub fn dragon_tree(seed: u32, lod: u64, tall: f32) -> kit.Mesh28 {
+    let m = kit.Mesh28.new(lod)
+    let d = kit.Dice.new(seed)
     let k = tall / 7.0
+    let leaves = crown()
     let r0 = 0.92 * k * d.range(0.88, 1.18)
     let lean = d.range(0.0, std.f32.TAU)
     let reach = d.range(0.2, 0.8) * k
     let up = tall * d.range(0.44, 0.52)
-    let trunk = Limb.new()
+    let trunk = kit.Limb28.new()
     // Thickest a little above the ground, narrow where the boughs begin.
     for i in 0..=5 {
         let t = i.to_f32() / 5.0
-        let belly = 1.0 + 0.30 * std.f32.exp(-t * 9.0) - 0.50 * step01(0.25, 1.0, t)
-        trunk.to(around(lean).scale(reach * t * t).add(v3(0.0, -0.5 * k + (up + 0.5 * k) * t, 0.0)), r0 * belly)
+        let belly = 1.0 + 0.30 * std.f32.exp(-t * 9.0) - 0.50 * kit.step01(0.25, 1.0, t)
+        trunk.to(kit.around(lean).scale(reach * t * t).add(kit.v3(0.0, -0.5 * k + (up + 0.5 * k) * t, 0.0)), r0 * belly)
     }
-    wrap(mut m, trunk, Bark { seed, fold: 0.55 }, false)
-    roots(mut m, mut d, r0, 8, 2.1)
+    trunk.wrap(mut m, bark(seed, 0.55), false)
+    for (l, s) in kit.roots28(mut d, r0, 8, 2.1) { l.wrap(mut m, bark(s, 0.5), false) }
     let (top, thick) = trunk.at(1.0)
     let n = 6 + (d.unit() * 2.0).to_u64()
     let turn = d.range(0.0, std.f32.TAU)
@@ -165,30 +37,30 @@ pub fn dragon_tree(seed: u32, lod: u64, tall: f32) -> Mesh {
         let a = turn + (i.to_f32() + d.range(-0.18, 0.18)) / n.to_f32() * std.f32.TAU
         let far = wide * d.range(0.44, 0.60)
         let high = tall * d.range(0.90, 0.98)
-        let b = Limb.new()
+        let b = kit.Limb28.new()
         for q in 0..=4 {
             let t = q.to_f32() / 4.0
             let bow = 0.10 * std.f32.sin(t * 5.0 + i.to_f32())
-            b.to(top.add(around(a + bow).scale(thick * 0.30 + far * t)).add(v3(0.0, -0.10 * k + (high - top.y) * std.f32.pow(t, 0.8), 0.0)), thick * mix(0.80, 0.27, t))
+            b.to(top.add(kit.around(a + bow).scale(thick * 0.30 + far * t)).add(kit.v3(0.0, -0.10 * k + (high - top.y) * std.f32.pow(t, 0.8), 0.0)), thick * kit.mix(0.80, 0.27, t))
         }
-        wrap(mut m, b, Bark { seed: seed + 7 + i.to_u32(), fold: 0.45 }, false)
+        b.wrap(mut m, bark(seed + 7 + i.to_u32(), 0.45), false)
         // Each bough forks twice more just below the roof.
         for q in 0..3 {
             let (o, w) = b.at(0.50 + 0.22 * q.to_f32())
             let e = a + (q.to_f32() - 1.0) * 0.75 + d.range(-0.2, 0.2)
             let long = wide * d.range(0.24, 0.40)
-            let tip = v3(o.x, 0.0, o.z).add(around(e).scale(long)).add(v3(0.0, tall * d.range(0.97, 1.04), 0.0))
-            let twig = Limb.new()
+            let tip = kit.v3(o.x, 0.0, o.z).add(kit.around(e).scale(long)).add(kit.v3(0.0, tall * d.range(0.97, 1.04), 0.0))
+            let twig = kit.Limb28.new()
             twig.to(o, w * 0.8)
-            twig.to(o.lerp(tip, 0.55).add(v3(0.0, -0.02 * tall, 0.0)), w * 0.55)
+            twig.to(o.lerp(tip, 0.55).add(kit.v3(0.0, -0.02 * tall, 0.0)), w * 0.55)
             twig.to(tip, 0.05 * k)
-            if lod < 3 { wrap(mut m, twig, Bark { seed: seed + 40, fold: 0.3 }, false) }
+            if lod < 3 { twig.wrap(mut m, bark(seed + 40, 0.3), false) }
             // The roof sinks toward its rim.
             let out = std.f32.sqrt(tip.x * tip.x + tip.z * tip.z) / wide
             let far = tall * d.range(0.17, 0.23)
-            cushion(mut m, mut d, v3(tip.x, tall * (1.10 - 0.17 * out * out), tip.z), far, 26)
+            m.cushion(mut d, leaves, kit.v3(tip.x, tall * (1.10 - 0.17 * out * out), tip.z), far, 26)
         }
     }
-    cushion(mut m, mut d, v3(top.x, tall * 1.10, top.z), tall * 0.34, 46)
+    m.cushion(mut d, leaves, kit.v3(top.x, tall * 1.10, top.z), tall * 0.34, 46)
     m
 }
