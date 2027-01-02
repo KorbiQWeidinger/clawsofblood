@@ -4,7 +4,7 @@
 // his form and his attack, and to look at how he stands. Whatever is being tried is pressed.
 
 /** By species: the form that is tried with attacks, and that with dashes. */
-const FORM = [2, 5, 8, 9], SMALL = [0, 3, 7, 9], FAMILIES = ['hoozap', 'puddrake', 'slizzle', 'joltlynx'];
+const FORM = [2, 5, 8, 9, 12, 15, 20, 21, 25, 28], SMALL = [0, 3, 7, 9, 12, 15, 18, 21, 24, 27], FAMILIES = ['hoozap', 'puddrake', 'slizzle', 'joltlynx', 'coralray', 'magmole', 'flurrup', 'preysicle', 'pebbleat', 'scorpyst'];
 const LEVEL = 45, LAND = [-1300, 5, 85, 0], SEA = [900, 3, 0, 1.57], KEYS = [['KeyQ'], ['KeyE'], ['KeyQ', 'KeyQ'], ['KeyQ', 'KeyQ', 'KeyE']];
 
 /**

@@ -10,7 +10,7 @@
     const read = reader(x as unknown as BloodModule), text = (id: number) => read((at, n) => x.pebbleat_moves_shader(id, at, n)), program = (id: number) => programOf(gl, text(id), text(id + 1));
     const rocks = program(0), land = program(2), stones = program(10), cracks = program(12), lights = program(20), rock = program(24), NAMES = ['pebbleat', 'ramolith'], none = gl.createVertexArray();
     /** What each attack sounds like, by its number in book.blood. */
-    const CRIES: Record<number, string> = { 80: 'magmole.toss', 83: 'magmole.quake', 128: 'ram.charge', 129: 'ram.ring', 130: 'ram.hammer', 131: 'ram.step', 132: 'ram.fall' };
+    const CRIES: Record<number, string> = { 128: 'ram.charge', 129: 'ram.ring', 130: 'ram.hammer', 131: 'ram.step', 132: 'ram.fall', 133: 'magmole.toss', 134: 'magmole.quake' };
     // `id` is the number in show.blood, for attacks the one in the book.
     const LIST = [{ id: 0, key: 'rest', name: 'Rest' }, { id: 1, key: 'walk', name: 'Walk and run' }, { id: 2, key: 'climb', name: 'Climb' }, { id: 3, key: 'water', name: 'At the water' }];
     for (let i = 0, id = 0; (id = x.pebbleat_moves_number(i)); i++) LIST.push({ id, key: read((at, n) => x.pebbleat_moves_book(i, 1, at, n)), name: read((at, n) => x.pebbleat_moves_book(i, 0, at, n)) });

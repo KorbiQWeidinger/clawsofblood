@@ -1,0 +1,380 @@
+/// How Magmole moves in the game, and what its attacks do. Its own rules are in creatures/magmole/moves; feet.blood tells it what
+/// the world is like and makes it leap, dash and come back, as all who stay on the ground. It walks on the top of lava and
+/// never goes into water.
+///
+/// Its attacks are the four types by numbers, see [[mole_facts]]: nothing here hurts anybody. Heat Wave and Eruption are the
+/// fire snakes' own, and their plug plans and draws them; here is only what the mole's body does for them.
+///
+/// The mole's book counts its place from its soles, the game from the middle of a body. So the frame stands [[STANDS]] high and
+/// the pose lowers the mesh, whose origin is between the paws, by as much.
+namespace play
+
+/// How high the middle of a mole is above its soles, in metres.
+const STANDS: f32 = 0.55
+/// How fast a mole falls, in metres a second each second, as everybody in feet.blood.
+const MOLE_FALLS: f32 = 9.8
+/// From a step down deeper than this he falls, in metres.
+const MOLE_EDGE: f32 = 0.8
+/// How often he feels his way, in seconds.
+const MOLE_FEELS: f32 = 0.08
+/// When Burrow comes up again by its book, in seconds. Mirrored in creatures/magmole/moves/burrow.blood.
+const MOLE_BURSTS: f32 = 1.28
+/// Until then his shell keeps him where he lies, in seconds. Mirrored in basalt_shell.blood there.
+const MOLE_OPENS: f32 = 3.2
+/// How far ahead a Quake strikes where nobody is, in metres.
+const QUAKES_AHEAD: f32 = 5.0
+
+/// Its own state in the limbs of the game: its body, what it has felt of its way, and how it holds itself.
+@derive(Copy)
+pub struct Magmole {
+    body: magmole_moves.Mole = magmole_moves.Mole {}
+    near: magmole_moves.Near = magmole_moves.Near {}
+    felt: f32 = 0.0
+    clock: f32 = 0.0
+    joints: [f32; 36] = [0.0; 36]
+}
+
+/// Its row in the one list, see kin.blood.
+pub fn magmole() -> Kin {
+    Kin {
+        facts: mole_facts, frame: mole_frame, plan: plan_mole, way_of: Limbs.way_of_mole, leaves: leaves_mole, shader: mole_shader, reaches: reaches_mole
+        gait: .Some(Gait { mirror: Limbs.mirror_mole, hover: Limbs.hover_mole, step: Limbs.step_mole, follow: Limbs.follow_mole, joints: mole_joints })
+        ..plain(MOLES)
+    }
+}
+
+/// Its shaders: stones and cracks, the fires, the two it comes into the world with and the one it leaves it with, which are the owls'.
+fn mole_shader(n: u32) -> str {
+    if n < 4 { magmole_moves.shader(n) } else if n < 6 { magmole_moves.shader(n + 6) } else if n < 8 { hoozap_moves.birth_shader(n - 6) } else if n == 8 { hoozap_moves.death_shader() } else { "" }
+}
+
+fn mole_frame(form: u32) -> Option<hoozap_moves.Body> {
+    let f = form_of(form)
+    .Some(hoozap_moves.Body { unit: f.unit, ankle: STANDS, sole: 0.0, stands: STANDS, large: f.large })
+}
+
+/// The facts of its own attacks: its book, and the numbers of the type of each one, by which the game says whom it hits.
+pub fn mole_facts(kind: u32) -> rules.Facts {
+    let f = magmole_moves.facts(kind)
+    match kind {
+        magmole_moves.ROCK_TOSS => rules.Facts { fast: 19.0, ..f },
+        // It is all under the ground when the dash sets off.
+        magmole_moves.BURROW => rules.Facts { windup: 0.55, fast: 15.0, wide: 1.45, vanishes: true, ..f },
+        magmole_moves.BASALT_SHELL => rules.Facts { reach: 1.0, after: rules.After { guards: MOLE_OPENS - f.windup, through: 0.2 }, ..f },
+        // It strikes when the crack has arrived.
+        magmole_moves.QUAKE => rules.Facts { windup: 1.0, wide: 0.95, tall: 1.4, ..f },
+        _ => f,
+    }
+}
+
+/// What runs over the ground reaches nobody above it, see [[Kin.reaches]].
+fn reaches_mole(kind: u32, _b: hoozap_moves.Bird, low: bool) -> bool { kind != magmole_moves.QUAKE || low }
+
+/// The yaw of the mole's book for a yaw of the game, and the other way round.
+fn mole_turn(yaw: f32) -> f32 { magmole_moves.round_turn(std.f32.PI - yaw) }
+
+/// What the land is like at a place, for a mole of form `of` whose feet are at height `y`.
+priv fn mole_felt(mut floor: Floor, wood: Wood, x: f64, y: f32, z: f64, of: rules.Form) -> rules.Spot {
+    let l = floor.lies(wood.above, x, y + 0.2, z, of)
+    if !l.some { return rules.Spot { height: y, solid: true } }
+    let wet = l.water > l.ground
+    rules.Spot { height: l.ground, kind: l.kind, depth: if wet { l.water - l.ground } else { 0.0 }, solid: wood.taken(x, std.f32.max(l.top(), y) + 0.35, z, 0.6, 0.35) }
+}
+
+/// The body of form `which`, as it is before it has moved.
+priv fn Limbs.mole_is(mut m: Limbs, which: u32) {
+    if m.form != which { m = Limbs { form: which, climbs: m.climbs } }
+}
+
+/// Takes over from its feet where it is.
+priv fn Limbs.mole_on(mut m: Limbs) {
+    let f = m.feet
+    let s = m.own.magmole.body
+    s.x = f.x
+    s.y = f.y
+    s.z = f.z
+    s.yaw = mole_turn(f.yaw)
+    s.speed = f.speed
+    m.own.magmole.body = s
+}
+
+/// A dash moves its feet, see [[Limbs.rides]]. That counts from the soles in the rules of the forms, which have them at 0 for a
+/// mole, so one that leaps is set down by the height of its middle.
+priv fn Limbs.mole_rides(mut m: Limbs, a: hoozap_moves.Attack) -> bool {
+    let y = m.feet.y
+    if !m.rides(a) { return false }
+    if leaps_with(a) { m.feet.y = if a.time < a.of.windup { y } else { std.f64.max(m.feet.y - STANDS.to_f64(), under(m.feet.x, m.feet.y, m.feet.z).to_f64()) } }
+    true
+}
+
+/// Seconds since an attack began, as the mole's book counts them. A Burrow takes longer the further it leads, there always the same.
+priv fn mole_time(a: hoozap_moves.Attack) -> f32 {
+    if a.kind != magmole_moves.BURROW { return a.time }
+    let .Some(d) = dash_of(a.kind) else { return a.time }
+    if a.time <= d.starts { return a.time }
+    if a.time >= d.ends(a) { return MOLE_BURSTS + a.time - d.ends(a) }
+    d.starts + (MOLE_BURSTS - d.starts) * (a.time - d.starts) / d.takes(a)
+}
+
+/// Lets it hold itself by what it does. The pose is its book's, lowered as [[STANDS]] says.
+priv fn Limbs.mole_holds(mut m: Limbs, a: hoozap_moves.Attack, dt: f32) {
+    m.own.magmole.clock = (m.own.magmole.clock + dt) % 1000.0
+    let mine = rules.family_of_attack(a.kind) == MOLES || magmole_moves.shared(a.kind)
+    let now = if mine { magmole_moves.Attack { kind: a.kind, time: mole_time(a) } } else { magmole_moves.Attack {} }
+    let j = magmole_moves.pose_of(m.own.magmole.body, now, m.own.magmole.clock)
+    // See rig/rig.blood: how far all of him is lowered.
+    j[20] = STANDS
+    m.own.magmole.joints = j
+}
+
+/// Moves it by `dt` seconds, see [[Limbs.step]].
+fn Limbs.step_mole(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack, wish: hoozap_moves.Wish, mut floor: Floor, wood: Wood, dt: f32) {
+    m.mole_is(b.form)
+    let of = form_of(b.form)
+    let mine = rules.family_of_attack(a.kind) == MOLES || magmole_moves.shared(a.kind)
+    let shut = a.kind == magmole_moves.BASALT_SHELL && a.time < MOLE_OPENS
+    let (here, w) = m.sets_out(mut b, if shut { hoozap_moves.Wish { go: 0.0, flap: 0.0, ..wish } } else { wish }, false, mut floor, wood, dt)
+    let k = m.quick(b)
+    if a.mark != m.mark && dash_of(a.kind) is .Some(_) && a.time < a.of.busy {
+        m.mark = a.mark
+        m.leapt(a)
+    }
+    if m.mole_rides(a) {
+        m.mole_on()
+        m.own.magmole.body.spin = 0.0
+        m.own.magmole.felt = 0.0
+    } else {
+        // While his attack holds him he goes nowhere by himself, and turns to where it goes until it strikes.
+        let busy = mine && a.time < a.of.busy
+        if busy {
+            w.go = 0.0
+            if a.time < a.of.windup && (a.of.place == hoozap_moves.SHOT || a.of.place == hoozap_moves.BLOW) && level(a.way) > 0.1 { m.feet.yaw += around(m.feet.yaw, std.f32.atan2(a.way.x, -a.way.z)) * hoozap_moves.ease(13.0, dt) }
+        }
+        m.mole_on()
+        if m.feet.leaps { m.mole_flies(mut b, mut floor, wood, dt * k) } else { m.mole_walks(rules.Wish { aim: mole_turn(w.aim), go: w.go }, here, of, mut floor, wood, dt * k) }
+    }
+    // The ground makes its leaps cheap again.
+    if !m.feet.leaps && !m.rides(a) { m.leaps = 0 }
+    m.arrives(mut b, here, mut floor, wood, dt)
+    // It may have been thrown out of something, or pushed.
+    m.mole_on()
+    let body = m.own.magmole.body
+    b.bank = 0.0
+    b.lean = 0.0
+    b.spin = body.spin
+    b.slope = body.rise
+    b.pace = body.pace
+    m.mole_holds(a, dt)
+}
+
+/// Over the ground and the lava, by its own book.
+priv fn Limbs.mole_walks(mut m: Limbs, w: rules.Wish, here: Lie, of: rules.Form, mut floor: Floor, wood: Wood, dt: f32) {
+    // Pushed over an edge, or over the mist: he falls.
+    if !here.some || m.feet.y.to_f32() - here.ground > MOLE_EDGE {
+        m.feet.leaps = true
+        m.feet.rise = 0.0
+        return
+    }
+    let s = m.own.magmole.body
+    let y = s.y.to_f32()
+    m.own.magmole.felt -= dt
+    if m.own.magmole.felt <= 0.0 {
+        m.own.magmole.near = magmole_moves.Near.of(s, { x, z => mole_felt(mut floor, wood, x, y, z, of) })
+        m.own.magmole.felt = MOLE_FEELS
+    }
+    let near = m.own.magmole.near
+    near.ground = here.ground
+    let (x, z) = (s.x, s.z)
+    s.step(w, near, dt)
+    // Until he feels again he remembers how much of the free way he has used up.
+    let went = std.f64.sqrt((s.x - x) * (s.x - x) + (s.z - z) * (s.z - z)).to_f32()
+    for i in 0..3u64 { m.own.magmole.near.free[i] = std.f32.max(0.0, m.own.magmole.near.free[i] - went) }
+    m.own.magmole.body = s
+    m.feet = Feet { x: s.x, y: s.y, z: s.z, yaw: mole_turn(s.yaw), speed: s.speed }
+}
+
+/// Through the air: after a leap of the flap button, off an edge, or thrown.
+priv fn Limbs.mole_flies(mut m: Limbs, mut b: hoozap_moves.Bird, mut floor: Floor, wood: Wood, dt: f32) {
+    let f = m.feet
+    let (s, c) = std.f32.sin_cos(f.yaw)
+    let (x, z) = (f.x + (s * f.speed * dt).to_f64(), f.z - (c * f.speed * dt).to_f64())
+    if !wood.taken(x, f.y.to_f32() + 0.35, z, 0.6, 0.35) {
+        f.x = x
+        f.z = z
+    }
+    let was = f.y.to_f32()
+    f.y += (f.rise * dt).to_f64()
+    f.rise = std.f32.max(f.rise - MOLE_FALLS * dt, -26.0)
+    if f.rise <= 0.0 {
+        let l = floor.lies(wood.above, f.x, was + 0.2, f.z, form_of(b.form))
+        if l.some && f.y.to_f32() <= l.top() && was >= l.top() - MOLE_EDGE {
+            b.fell = -f.rise
+            f.y = l.top().to_f64()
+            f.leaps = false
+            f.rise = 0.0
+            m.own.magmole.felt = 0.0
+        }
+    }
+    m.feet = f
+    m.mole_on()
+    m.own.magmole.body.spin = 0.0
+    let v = m.own.magmole.body
+    v.settle(magmole_moves.Near { ground: v.y.to_f32() }, dt)
+    m.own.magmole.body = v
+}
+
+/// Lets its body go on moving while something else says where it is, see [[Limbs.mirror]].
+fn Limbs.mirror_mole(mut m: Limbs, b: hoozap_moves.Bird, a: hoozap_moves.Attack, dt: f32) {
+    m.mole_is(b.form)
+    let s = m.own.magmole.body
+    let yaw = mole_turn(b.yaw)
+    let spin = if dt > 0.0 { std.f32.clamp(magmole_moves.round_turn(yaw - s.yaw) / dt, -magmole_moves.NIMBLE, magmole_moves.NIMBLE) } else { 0.0 }
+    s.spin += (spin - s.spin) * hoozap_moves.ease(9.0, dt)
+    s.x = b.x
+    s.y = b.y - b.body().stand().to_f64()
+    s.z = b.z
+    s.yaw = yaw
+    s.speed = b.speed / (b.swift / SWIFT)
+    s.rise = b.slope
+    s.still = if s.speed > 0.1 || s.spin.abs() > 0.2 { 0.0 } else { s.still + dt }
+    s.pace += s.speed * dt / s.stride()
+    s.pace -= std.f32.floor(s.pace)
+    m.own.magmole.body = s
+    m.mole_holds(a, dt)
+}
+
+/// Somebody else's, see [[Limbs.follow]].
+fn Limbs.follow_mole(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack, dt: f32) -> bool {
+    m.feet = Feet { x: b.x, y: b.y - b.body().stand().to_f64(), z: b.z, yaw: b.yaw }
+    if m.form != b.form || !m.mole_rides(a) {
+        m.mirror_mole(b, a, dt)
+        return false
+    }
+    m.stands(mut b)
+    m.mole_on()
+    m.own.magmole.body.spin = 0.0
+    m.mole_holds(a, dt)
+    true
+}
+
+/// It walks on the spot, see [[Limbs.hover]].
+fn Limbs.hover_mole(mut m: Limbs, b: hoozap_moves.Bird, go: f32, dt: f32) {
+    m.mirror_mole(hoozap_moves.Bird { on: .Ground, climb: 0.0, swift: SWIFT, speed: form_of(b.form).run * go, ..b }, hoozap_moves.Attack {}, dt)
+}
+
+fn mole_joints(m: Limbs) -> [f32; 36] { m.own.magmole.joints }
+
+// ---- Its attacks ----
+
+/// Which way a dash of its takes and how far, or which part of a shot's way is free, see [[Limbs.way_of]].
+fn Limbs.way_of_mole(m: Limbs, mut p: hoozap_moves.Plan, b: hoozap_moves.Bird, mut floor: Floor, wood: Wood, lives: [hoozap_moves.Life]) -> Option<(u64, f32)> {
+    if p.of.place == hoozap_moves.SHOT { return .Some(low_way(p, b, wood, lives)) }
+    if p.of.place != hoozap_moves.DASH { return .Some(free_way(p, b, wood)) }
+    let f = Feet { x: b.x, y: b.y - b.body().stand().to_f64(), z: b.z }
+    m.lunge(mut p, b, if m.feet.leaps { .None } else { .Some(m.open_way(f, mut floor, wood, std.f32.atan2(p.ways[0].x, -p.ways[0].z), p.far, form_of(b.form), false)) }, wood)
+}
+
+/// Plans one of its own attacks, see [[plan]]. The two of the fire snakes are planned by them.
+fn plan_mole(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hoozap_moves.Wish, lives: [hoozap_moves.Life], kept: u32) -> hoozap_moves.Plan {
+    let of = facts(kind)
+    if of.place == hoozap_moves.DASH { return dash_over(a, kind, b, wish, lives, kept) }
+    let p = a.find(kind, of, b, lives, kept)
+    if of.place == hoozap_moves.BLOW && p.aimed == 0 {
+        // It strikes the ground a little ahead, where nobody is.
+        let way = p.ways[0]
+        p.far = QUAKES_AHEAD
+        p.goal = [b.x + (way.x * p.far).to_f64(), b.y, b.z + (way.z * p.far).to_f64()]
+        p.goal[1] = under(p.goal[0], b.y + 1.0, p.goal[2]).to_f64() + STANDS.to_f64()
+    }
+    p
+}
+
+/// Where the block of a Rock Toss leaves it: over its left paw.
+fn leaves_mole(a: hoozap_moves.Attack) -> [f64; 3] {
+    let flat = std.f32.max(level(a.way), 0.001)
+    [a.from[0] + (a.way.x / flat).to_f64(), a.from[1], a.from[2] + (a.way.z / flat).to_f64()]
+}
+
+// ---- What the page draws ----
+
+/// Numbers of one attack in [[stones_of_moles]]: how many lines of fire and of stones it has, the height of its owner's eye
+/// above the ground it began on, its owner's form, then 144 numbers of fires and 144 of stones, see `Light` of the fire snakes.
+pub const MOLTEN_ONE: u64 = 292
+
+/// The attack as the mole's own book knows it, for how it looks. `at` is where its owner stands.
+priv fn molten(a: hoozap_moves.Attack, b: hoozap_moves.Bird, mut fires: slizzle_moves.Lights, mut stones: slizzle_moves.Lights) {
+    let stand = (if frame_of(a.form) is .Some(f) { f.stand() } else { 0.0 }).to_f64()
+    let from = [a.from[0], a.from[1] - stand, a.from[2]]
+    let yaw = std.f32.atan2(a.way.x, a.way.z)
+    let m = magmole_moves.Mole { x: b.x, y: b.y - b.body().stand().to_f64(), z: b.z, yaw: mole_turn(b.yaw) }
+    let s = magmole_moves.Attack { kind: a.kind, mark: (a.mark % 65536).to_u32(), time: mole_time(a), from, yaw, high: m.y, many: 1 }
+    if a.kind == magmole_moves.BURROW {
+        s.yaw = std.f32.atan2(a.way.x, a.way.z)
+        s.far = a.far * level(a.way)
+    }
+    if a.kind == magmole_moves.ROCK_TOSS || a.kind == magmole_moves.QUAKE {
+        let at = if a.kind == magmole_moves.QUAKE { struck_at(a) } else { a.now }
+        // A block that goes past does so where everybody can see it.
+        if a.kind == magmole_moves.ROCK_TOSS && a.missed && !a.walled { at = [at[0] + (std.f32.cos(yaw) * CLEARS * 0.5).to_f64(), at[1] + 0.6, at[2] - (std.f32.sin(yaw) * CLEARS * 0.5).to_f64()] }
+        s.at[0] = at
+        s.feet[0] = under(at[0], at[1] + 0.5, at[2]).to_f64()
+        // The block arrives when the rules of a shot say, whatever the book makes of its way.
+        let leaves = facts(a.kind).windup
+        if a.kind == magmole_moves.ROCK_TOSS && s.time > leaves {
+            let (due, book) = (lands(a, 0), s.toss_lands())
+            s.time = if a.time < due { leaves + (a.time - leaves) * (book - leaves) / std.f32.max(due - leaves, 0.01) } else { book + a.time - due }
+        }
+    }
+    s.show(m, mut fires, mut stones)
+}
+
+/// Counts the places of the lights in `l` from `eye`.
+priv fn mole_seen(mut l: slizzle_moves.Lights, eye: [f32; 3]) {
+    for i in 0..slizzle_moves.LIGHTS {
+        let o = i * slizzle_moves.LIGHT
+        let what = l.all[o]
+        for k in 0..3u64 {
+            l.all[o + 4 + k] -= eye[k]
+            // A crack, a mound and a track also end somewhere.
+            if what == magmole_moves.CRACK || what == magmole_moves.MOUND || what == slizzle_moves.TRACK { l.all[o + 8 + k] -= eye[k] }
+        }
+    }
+}
+
+priv fn melting(a: hoozap_moves.Attack, b: hoozap_moves.Bird, c: hoozap_moves.Camera, who: u32, mut all: Vec<f32>, mut whose: Vec<u32>) {
+    // The fires of the two attacks it shares are drawn by the fire snakes' plug.
+    if rules.family_of_attack(a.kind) != MOLES || a.time > a.of.lasts { return }
+    let (fires, stones) = (slizzle_moves.Lights {}, slizzle_moves.Lights {})
+    molten(a, b, mut fires, mut stones)
+    if fires.n == 0 && stones.n == 0 { return }
+    // Heights count from the ground it began on, which is where its flying pieces come to lie.
+    let ground = a.from[1] - (if frame_of(a.form) is .Some(f) { f.stand().to_f64() } else { 0.0 })
+    let eye = [c.x.to_f32(), ground.to_f32(), c.z.to_f32()]
+    mole_seen(mut fires, eye)
+    mole_seen(mut stones, eye)
+    for v in [fires.n.to_f32(), stones.n.to_f32(), (c.y - ground).to_f32(), a.form.to_f32()] { all.push(v) }
+    for v in fires.all { all.push(v) }
+    for v in stones.all { all.push(v) }
+    whose.push(who)
+}
+
+/// Writes the stones and fires of every mole's own attacks, as [[waters]] does with the dragons' water.
+@export("play_molten")
+pub fn stones_of_moles(id: u64, flock: u64, people: u64, mine: u32, mut out: [f32], mut whose: [u32]) -> u32 {
+    let .Some((c, b, s)) = std.hot.try_with_box<Flight, (hoozap_moves.Camera, hoozap_moves.Bird, hoozap_moves.Strikes)>(id) { f => (f.camera, f.bird, f.strikes) } else { return 0 }
+    let all: Vec<f32> = []
+    let looks: Vec<u32> = []
+    for a in [s.now, s.past[0], s.past[1]] { melting(a, b, c, mine, mut all, mut looks) }
+    let _ = std.hot.try_with_box<Others, bool>(people) { q =>
+        for o in q.all { for a in [o.attack, o.past[0], o.past[1]] { melting(a, o.bird, c, o.look, mut all, mut looks) } }
+        true
+    }
+    let _ = std.hot.try_with_box<Flock, bool>(flock) { f =>
+        for w in f.all { melting(w.attack, w.bird, c, w.seed, mut all, mut looks) }
+        true
+    }
+    let n = std.num.min(looks.len(), std.num.min(out.len() / MOLTEN_ONE, whose.len()))
+    for i in 0..n * MOLTEN_ONE { out[i] = all[i] }
+    for i in 0..n { whose[i] = looks[i] }
+    n.to_u32()
+}

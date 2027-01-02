@@ -448,13 +448,16 @@ pub fn wave(a: hoozap_moves.Attack) -> puddrake_moves.Attack {
     let k = puddrake_moves.facts(a.kind)
     let stage = stage_of(a.form)
     let f = puddrake_moves.form(stage)
-    let soles = a.from[1] - (f.unit * f.soles).to_f64()
+    // Whoever borrows one stands as high as his own form does, and it leaves him a little ahead of his middle.
+    let own = family_of(a.form) == DRAGONS
+    let owner = form_of(a.form)
+    let soles = a.from[1] - (owner.unit * owner.soles).to_f64()
     let flat = std.f32.max(std.f32.sqrt(a.way.x * a.way.x + a.way.z * a.way.z), 0.001)
     let over = math.Vec3.new(a.way.x / flat, 0.0, a.way.z / flat)
     let d = puddrake_moves.Dragon { form: stage, x: a.from[0], y: soles, z: a.from[2], yaw: std.f32.atan2(a.way.x, -a.way.z) }
     let out = puddrake_moves.Attack {
         kind: a.kind, facts: puddrake_moves.Course { hurt: k.hurt, parts: k.parts, reach: k.reach, windup: k.windup, busy: k.busy, lasts: k.lasts }, mark: a.mark
-        time: a.time, before: a.before, from: d.mouth(), ground: soles, way: a.way, far: a.far, aimed: a.aimed, finds: a.finds & 7, unit: f.unit
+        time: a.time, before: a.before, from: if own { d.mouth() } else { [a.from[0] + (over.x * 1.5 * owner.unit).to_f64(), a.from[1], a.from[2] + (over.z * 1.5 * owner.unit).to_f64()] }, ground: soles, way: a.way, far: a.far, aimed: a.aimed, finds: a.finds & 7, unit: f.unit
     }
     match a.kind {
         puddrake_moves.WAVE_DASH => {
