@@ -72,17 +72,19 @@ const Controls = (canvas: HTMLCanvasElement) => {
   // pulled down, and one that starts to the side turns the view until it is lifted. Either way it attacks with a tap and with a
   // quick flick up, and two on the right half zoom when they are pinched. Times are those of the
   // touches themselves: after a slow frame they arrive late, and a flick would seem slow.
-  /** What a finger is for. One that is `done` does nothing more until it is lifted. */
-  type Role = 'steer' | 'right' | 'view' | 'a' | 'b' | 'done';
+  /** What a finger is for. One that pinches with the sticks does nothing else until it is lifted, and `none` is one too many. */
+  type Role = 'steer' | 'right' | 'view' | 'a' | 'b' | 'pinch' | 'none';
   type Thumb = { role: Role; x0: number; y0: number; x: number; y: number; since: number; flicked: boolean; looks: boolean; rests: number };
   const thumbs = new Map<number, Thumb>(), stick = { x: 0, y: 0 }, view = { x: 0, y: 0 }, REACH = 52, PULL = 38, SIDE = 18, WAIT = 70, CALM = .2, FLICK = 260, TAP = 190;
   const taken = (role: Role) => [...thumbs.values()].some(o => o.role === role);
-  /** The two that pinch: both on the right half and neither on a button. */
-  const pair = () => { const all = [...thumbs.values()].filter(o => o.role === 'right' || o.role === 'view' || o.role === 'done'); return all.length > 1 ? all.slice(0, 2) : null; };
-  const pinched = () => { const p = pair(); if (!p) return 0; const [a, b] = p; return Math.hypot(a.x0 + a.x - b.x0 - b.x, a.y0 - a.y - b.y0 + b.y); };
+  /** Those that can pinch: on the right half and not on a button. */
+  const righties = () => [...thumbs.values()].filter(o => o.role === 'right' || o.role === 'view' || o.role === 'pinch');
+  const pinched = () => { const [a, b] = righties(); return a && b ? Math.hypot(a.x0 + a.x - b.x0 - b.x, a.y0 - a.y - b.y0 + b.y) : 0; };
   const role = (x: number, y: number): Role => {
     const button = Sticks.on ? Sticks.button(x, y) : null; if (button) return button;
-    if (x < innerWidth * .5 && !taken('steer')) return 'steer'; return Sticks.on ? 'view' : 'right';
+    if (x < innerWidth * .5 && !taken('steer')) return 'steer'; if (!Sticks.on) return 'right';
+    // Whoever misses a button while he turns the view does not mean to pinch.
+    return x < innerWidth * .5 || Math.hypot(view.x, view.y) > .12 || taken('pinch') && righties().length > 1 ? 'none' : 'view';
   };
   /** Moves the stick under a thumb. Its middle follows a thumb that wanders off, so that turning back is always quick. */
   const tilt = (o: Thumb, to: typeof stick) => {
@@ -101,10 +103,10 @@ const Controls = (canvas: HTMLCanvasElement) => {
       if (o.role === 'steer') tilt(o, stick); else if (o.role === 'view') tilt(o, view); else if (o.role === 'a' || o.role === 'b') Sticks.press(o.role, true);
     }
     // Neither of two that pinch does anything else, also not when the other one is lifted first.
-    for (const o of pair() ?? []) { o.flicked = o.looks = true; if (o.role === 'view') { ends(o); o.role = 'done'; } }
+    if (pinched()) for (const o of righties()) { o.flicked = o.looks = true; if (o.role === 'view') { ends(o); o.role = 'pinch'; } }
   }, { passive: false });
   canvas.addEventListener('touchmove', e => {
-    e.preventDefault(); const wide = pinched();
+    e.preventDefault(); const wide = pinched(); if (thumbs.size) used('touch');
     for (const t of e.changedTouches) {
       const o = thumbs.get(t.identifier); if (!o) continue; const x = o.x, y = o.y; o.x = t.clientX - o.x0; o.y = o.y0 - t.clientY;
       if (o.role === 'steer') tilt(o, stick);
@@ -144,7 +146,9 @@ const Controls = (canvas: HTMLCanvasElement) => {
       const w = { turn: on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), climb: on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'), flap: on('Space'), dive: on('ShiftLeft', 'ShiftRight'), lookX: look.x, lookY: look.y, zoom: look.zoom, attack: 0 };
       look.x = look.y = 0; look.zoom = 1;
       w.turn += bent(stick.x); w.climb += bent(stick.y); w.lookX += bent(view.x) * TURNS[0] * dt; w.lookY += bent(view.y) * TURNS[1] * dt;
-      for (const t of thumbs.values()) if (t.role === 'a') w.flap = 1; else if (t.role === 'b') w.dive = 1; else if (t.role === 'right') {
+      for (const t of thumbs.values()) if (t.role === 'a') w.flap = 1; else if (t.role === 'b') w.dive = 1;
+        // Pushed up and then held still, it was no flick.
+        else if (t.role === 'view') { if (!t.looks && performance.now() - t.since > FLICK + 90) { t.looks = true; tilt(t, view); } } else if (t.role === 'right') {
         if (t.looks) continue; t.rests += Math.min(dt, .05);
         if (t.y < -PULL) w.dive = 1;
         // On the ground it waits longer, counted in frames that were drawn, so that looking around does not make him leap.

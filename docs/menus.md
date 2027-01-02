@@ -77,7 +77,7 @@ The drops of blood are `play/rings.ts`, how one fills, sways and drips is `engin
 
 `play/sticks.ts` shows them, `play/controls.ts` says what they do (Korbi, 2 January 2027). They work like a controller: the left stick steers, the right one turns the camera, A flies or leaps, B dives.
 
-- **Round, never drops.** A and B curve around the top left of the right stick. The sticks rest faintly at the bottom corners and come under the thumb wherever it lands on its half. The bottom centre stays free; on an upright phone everything stands 100 points higher.
+- **Round, never drops.** A and B curve around the top left of the right stick. The sticks rest faintly at the bottom corners and come under the thumb wherever it lands on its half. The bottom centre stays free; on an upright phone they stand above the lowest 100 points.
 - **`Controls.taps`** says whether a tap and a flick up attack, beside the sticks and without them.
 - Without the switch `Touch controls` nothing is on the screen, and the right thumb does it all: hold, pull down, slide to the side.
 - **On a phone the four drops stand in one row** at the top right, 38 points wide, and all of one size.
