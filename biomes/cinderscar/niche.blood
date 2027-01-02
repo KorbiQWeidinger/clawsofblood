@@ -2,30 +2,14 @@
 /// dry ground, thorn beside dead wood and in the lee of walls, and rubble at the foot of what it broke off from.
 namespace cinderscar
 
-/// The hearts of lily colonies lie on this grid, at most one in each field.
-priv const COLONY: f64 = 11.0
-
 /// How near a place is to the heart of a colony of fire lilies, 0 to 1. A colony is about two metres wide.
-pub fn lilies(x: f64, z: f64) -> f32 {
-    let i0 = std.f64.floor(x / COLONY).to_i64()
-    let j0 = std.f64.floor(z / COLONY).to_i64()
-    let best: f32 = 0.0
-    for j in j0 - 1..=j0 + 1 {
-        for i in i0 - 1..=i0 + 1 {
-            if kit.rnd(i, j, WORLD + 400) > 0.72 { continue }
-            let dx = (x - (i.to_f64() + kit.rnd(i, j, WORLD + 401).to_f64()) * COLONY).to_f32()
-            let dz = (z - (j.to_f64() + kit.rnd(i, j, WORLD + 402).to_f64()) * COLONY).to_f32()
-            best = std.f32.max(best, 1.0 - std.f32.sqrt(dx * dx + dz * dz) / (1.6 + 1.3 * kit.rnd(i, j, WORLD + 403)))
-        }
-    }
-    best
-}
+pub fn lilies(x: f64, z: f64) -> f32 { kit.heart28(x, z, 11.0, 0.72, WORLD + 400, (1.6, 1.3)) }
 
 /// Whether grass grows at a place: in patches, with bare stone between them.
 pub fn grassy(x: f64, z: f64) -> f32 { kit.step01(0.02, 0.32, kit.fbm(x / 17.0, z / 17.0, 2, WORLD + 410)) }
 
 /// Sets the small things on one column. `above` is how far the columns around it rise over it, all together.
-pub fn Field.sprout(f: Field, mut m: Mesh, q: i64, r: i64, c: Column, x0: f64, z0: f64, level: u32, above: f32, open: f32, lit: f32) {
+pub fn Field.sprout(f: Field, mut m: kit.Mesh28, q: i64, r: i64, c: Column, x0: f64, z0: f64, level: u32, above: f32, open: f32, lit: f32) {
     let s = WORLD + 430
     let lod: u64 = if level == 0 { 0 } else { 1 }
     // Near the rim, where the joints hold a little soil.

@@ -2,27 +2,11 @@
 /// river, slabs and stones below what they broke off from, and shards near larger crystals.
 namespace echospire
 
-/// The hearts of colonies lie on this grid, at most one in each field.
-priv const COLONY: f64 = 7.6
-
 /// How near a place is to the heart of a colony of sage, 0 to 1.
-pub fn colony(x: f64, z: f64) -> f32 {
-    let i0 = std.f64.floor(x / COLONY).to_i64()
-    let j0 = std.f64.floor(z / COLONY).to_i64()
-    let best: f32 = 0.0
-    for j in j0 - 1..=j0 + 1 {
-        for i in i0 - 1..=i0 + 1 {
-            if kit.rnd(i, j, WORLD + 500) > 0.74 { continue }
-            let dx = (x - (i.to_f64() + kit.rnd(i, j, WORLD + 501).to_f64()) * COLONY).to_f32()
-            let dz = (z - (j.to_f64() + kit.rnd(i, j, WORLD + 502).to_f64()) * COLONY).to_f32()
-            best = std.f32.max(best, 1.0 - std.f32.sqrt(dx * dx + dz * dz) / (1.7 + 2.7 * kit.rnd(i, j, WORLD + 503)))
-        }
-    }
-    best
-}
+pub fn colony(x: f64, z: f64) -> f32 { kit.heart28(x, z, 7.6, 0.74, WORLD + 500, (1.7, 2.7)) }
 
 /// Sets the small things on a square. They are looked for on a grid of their own, so every level of detail finds the same.
-pub fn sprout(mut m: Mesh, r: Relief, x0: f64, z0: f64, wide: f64, level: u32, round: f64) {
+pub fn sprout(mut m: kit.Mesh28, r: Relief, x0: f64, z0: f64, wide: f64, level: u32, round: f64) {
     let s = WORLD + 530
     let grid: f64 = 1.15
     let lod: u64 = level.to_u64()

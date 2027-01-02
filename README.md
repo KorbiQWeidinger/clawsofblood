@@ -82,7 +82,7 @@ never `/claws.png`.
   `book.blood` lists his attacks with their type, level and numbers. `attack.blood` holds what all of them share and the rules of the first four, each later one has its own file; `bolt.blood` and `bolt.ts` their light, `target.blood` the crystals to practise on.
   A new move for the page needs one arm in `part` in `show.blood` and one line in `LIST` in `moves.ts`.
 - `biomes/border/`, `biomes/world.sh` and `biomes/lands.ts`: how the biomes make one world in the game, see `docs/worlds.md`, "The one world". `biomes/sixth.sh` proves the list of what a new one needs.
-- `biomes/kit/`: the maths all biomes share: vectors, numbers that follow from a place, dice and noise.
+- `biomes/kit/`: the maths all biomes share: vectors, numbers that follow from a place, dice and noise. Its files ending in 28 are what Cinderscar and Echospire share: triangles, parts of trees, plants and stones, and the camera.
 - `biomes/<name>/`: one package per biome and the page of its endless land, drawn by its `host.ts`. `biomes/voltwood/parts/` shows each plant, tree and
   rock alone or six versions side by side. A version is a number: `?fern=4821` always grows the same fern with the forest's own code.
   What there is to see is listed in `gallery.blood`; a new plant needs one line in `ASSETS` and one in `grow` there, and then also stands in the index.

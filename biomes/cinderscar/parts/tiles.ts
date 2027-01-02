@@ -30,7 +30,7 @@
     draw(key, w, h, whole, time) {
       const { world, assets, grow, shown } = made, { cam } = world, [word, number] = key.split(':'), asset = assets.find(a => a.word === word); if (!asset) return;
       const p = grow(asset, +number, whole || asset.how !== 'shape' ? 0 : 1), tilt = asset.how === 'land' ? .5 : .24;
-      // The opening angle depends on the shape of the picture, see `look` in view.blood.
+      // The opening angle depends on the shape of the picture, see `look28` in biomes/kit/view28.blood.
       const tan = .52 * Math.min(1.5, Math.max(1, 1.25 * h / w)), { far, mid } = frame(p, tilt, tan, tan * w / h);
       cam.yaw = FRONT + Math.sin(time * .45 + asset.id * 1.7) * .35; cam.pitch = -tilt; cam.x = -Math.sin(cam.yaw) * Math.cos(tilt) * far; cam.y = 60 + mid + Math.sin(tilt) * far; cam.z = Math.cos(cam.yaw) * Math.cos(tilt) * far;
       shown.splice(0, 9, { p, x: 0, y: 60, z: 0 }); world.clock = time;

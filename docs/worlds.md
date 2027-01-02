@@ -125,6 +125,7 @@ Voltwood is the exception. Its islands hang over each other, so `play/land.blood
 - Few, large, painted triangles. `carve.blood` finds worn edges, creases and moss from the shape itself.
 - Trunks swell into roots, and each tree and stone brings its own heap of soil and moss, so nothing looks set down.
 - Trees and stones are shared shapes, drawn many times with another turn and size.
+- **A tree is a short recipe over shared parts.** Limbs, bark, roots and cushions of leaves for the trees of Cinderscar and Echospire are in `biomes/kit/limb28.blood`; each tree brings its own numbers and colours in its biome's `wood.blood`. What differs only by a number is passed in, what differs in its formula stays with the biome. Names end in 28 because a corner of these two biomes has 28 bytes.
 - **Four forms for the distance.** Leaving something out must use up the same random numbers as drawing it (save and restore `c.state`), or the outline changes. One form fades into the next over half a second.
 - Each thing is also in `gallery.blood`: one line in `ASSETS` and one arm in `grow`. The index then shows it with a tile and an entry, and the page of parts in numbered versions, made by the same code as in the forest.
 

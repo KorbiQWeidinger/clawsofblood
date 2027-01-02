@@ -1,0 +1,204 @@
+/// Triangles of 28 bytes a corner, as Cinderscar and Echospire hand them to the graphics card, and skins that find their own
+/// edges. What a kind of surface is and what its numbers mean is each biome's own, see its mesh.blood. Names of this family end
+/// in 28: the corners of other biomes have another form.
+namespace kit
+
+/// Words a corner takes: place, colour, normal and kind, light, and its place on its own surface.
+pub const CORNER28: u64 = 7
+
+@derive(Copy)
+pub struct Corner28 {
+    pub pos: math.Vec3
+    pub nor: math.Vec3 = math.Vec3.Y
+    pub color: math.Vec3 = math.Vec3.ZERO
+    pub kind: u8 = 0
+    /// How open it is to the sky.
+    pub sky: f32 = 1.0
+    /// How much light it gets from what shines around it, and how much from the sun.
+    pub glow: f32 = 0.0
+    pub sun: f32 = 1.0
+    /// How far the wind moves it.
+    pub sway: f32 = 0.0
+    /// How brightly it shines by itself.
+    pub shine: f32 = 0.0
+    /// Its place on its surface, from -1 to 1 across and from 0 to 1 along.
+    pub u: f32 = 0.0
+    pub v: f32 = 0.0
+}
+
+pub struct Mesh28 {
+    pub corners: Vec<Corner28>
+    pub solid: Vec<u32>
+    /// Triangles that are seen from both sides and have cut edges.
+    pub leaves: Vec<u32>
+    /// What is drawn after them: lava, or what one sees through.
+    pub clear: Vec<u32>
+    /// How far away it is made for: 0 close, 3 at the horizon.
+    pub lod: u64
+}
+
+pub fn Mesh28.new(lod: u64) -> Mesh28 { Mesh28 { corners: Vec.with_capacity(8192), solid: Vec.with_capacity(24_576), leaves: [], clear: [], lod } }
+
+/// Adds a corner and returns its number.
+pub fn Mesh28.dot(mut m: Mesh28, c: Corner28) -> u64 {
+    m.corners.push(c)
+    m.corners.len() - 1
+}
+
+pub fn Mesh28.tri(mut m: Mesh28, a: u64, b: u64, c: u64) {
+    m.solid.push(a.to_u32())
+    m.solid.push(b.to_u32())
+    m.solid.push(c.to_u32())
+}
+
+pub fn Mesh28.leaf(mut m: Mesh28, a: u64, b: u64, c: u64) {
+    m.leaves.push(a.to_u32())
+    m.leaves.push(b.to_u32())
+    m.leaves.push(c.to_u32())
+}
+
+/// Writes the corners into `out` and the triangles into `index`: solid, leaves, clear. `counts` gets the number of corners,
+/// the lengths of the three lists, then the lowest and the highest point as float bits. Of kinds from `raw` on the colour is no
+/// colour but three numbers, and stays as it is. Returns 0 when a buffer is too small.
+pub fn Mesh28.pack(m: Mesh28, raw: u8, mut out: [u32], mut index: [u32], mut counts: [u32]) -> u32 {
+    if m.corners.len() * CORNER28 > out.len() || m.solid.len() + m.leaves.len() + m.clear.len() > index.len() || counts.len() < 6 { return 0 }
+    let lo: f32 = 1.0e9
+    let hi: f32 = -1.0e9
+    let at: u64 = 0
+    for c in m.corners {
+        out[at] = std.f32.to_bits(c.pos.x)
+        out[at + 1] = std.f32.to_bits(c.pos.y)
+        out[at + 2] = std.f32.to_bits(c.pos.z)
+        // Colours are stored as square roots, so dark ones keep their steps.
+        let k = if c.kind >= raw { c.color } else { v3(std.f32.sqrt(sat(c.color.x)), std.f32.sqrt(sat(c.color.y)), std.f32.sqrt(sat(c.color.z))) }
+        out[at + 3] = byte(k.x) | (byte(k.y) << 8) | (byte(k.z) << 16) | (byte(c.sky) << 24)
+        out[at + 4] = sbyte(c.nor.x) | (sbyte(c.nor.y) << 8) | (sbyte(c.nor.z) << 16) | (c.kind.to_u32() << 24)
+        out[at + 5] = byte(c.glow) | (byte(c.sun) << 8) | (byte(c.sway) << 16) | (byte(c.shine) << 24)
+        // The upper half stays free for the page, which writes there which piece the corner belongs to.
+        out[at + 6] = sbyte(c.u) | (sbyte(c.v) << 8)
+        at += CORNER28
+        lo = std.f32.min(lo, c.pos.y)
+        hi = std.f32.max(hi, c.pos.y)
+    }
+    let n: u64 = 0
+    for i in m.solid { index[n] = i; n += 1 }
+    for i in m.leaves { index[n] = i; n += 1 }
+    for i in m.clear { index[n] = i; n += 1 }
+    counts[0] = m.corners.len().to_u32()
+    counts[1] = m.solid.len().to_u32()
+    counts[2] = m.leaves.len().to_u32()
+    counts[3] = m.clear.len().to_u32()
+    counts[4] = std.f32.to_bits(lo)
+    counts[5] = std.f32.to_bits(hi)
+    1
+}
+
+/// Joins another mesh, turned around y by `turn`, in `size`, at `at`, lit like the ground it stands on.
+pub fn Mesh28.join(mut m: Mesh28, o: Mesh28, at: math.Vec3, turn: f32, size: f32, sky: f32, glow: f32, sun: f32) {
+    let (s, c) = std.f32.sin_cos(turn)
+    let from = m.corners.len().to_u32()
+    for q in o.corners {
+        let k = q
+        k.pos = v3(q.pos.x * c + q.pos.z * s, q.pos.y, q.pos.z * c - q.pos.x * s).scale(size).add(at)
+        k.nor = v3(q.nor.x * c + q.nor.z * s, q.nor.y, q.nor.z * c - q.nor.x * s)
+        k.sky = q.sky * sky
+        k.glow = std.f32.max(q.glow, glow)
+        k.sun = q.sun * sun
+        m.corners.push(k)
+    }
+    for i in o.solid { m.solid.push(i + from) }
+    for i in o.leaves { m.leaves.push(i + from) }
+    for i in o.clear { m.clear.push(i + from) }
+}
+
+/// A closed surface that is being laid. [[Skin28.bake]] finds its edges and hollows from its shape.
+pub struct Skin28 {
+    pub dots: Vec<Corner28>
+    pub faces: Vec<u32>
+}
+
+pub fn Skin28.new() -> Skin28 { Skin28 { dots: [], faces: [] } }
+
+pub fn Skin28.face(mut s: Skin28, a: u64, b: u64, c: u64) {
+    s.faces.push(a.to_u32())
+    s.faces.push(b.to_u32())
+    s.faces.push(c.to_u32())
+}
+
+/// Joins `rows` rows of `cols` dots, the first of them at `from`, all the way round. Rows go up, dots turn from x to z.
+pub fn Skin28.weave(mut s: Skin28, from: u64, cols: u64, rows: u64) {
+    for j in 0..rows - 1 {
+        for i in 0..cols {
+            let a = from + j * cols + i
+            let b = from + j * cols + (i + 1) % cols
+            let c = a + cols
+            let d = b + cols
+            if s.dots[a].pos.distance_sq(s.dots[d].pos) < s.dots[b].pos.distance_sq(s.dots[c].pos) {
+                s.face(a, c, d)
+                s.face(a, d, b)
+            } else {
+                s.face(a, c, b)
+                s.face(b, c, d)
+            }
+        }
+    }
+}
+
+/// Hands the surface over to a mesh. Faces that meet at a sharper angle than `crease`, a cosine, keep an edge between them.
+pub fn Skin28.bake(s: Skin28, mut m: Mesh28, crease: f32) {
+    let n = s.dots.len()
+    let nf = s.faces.len() / 3
+    let first: Vec<u64> = Vec.filled(n + 1, 0)
+    for i in s.faces { first[i.to_u64() + 1] += 1 }
+    for i in 0..n { first[i + 1] += first[i] }
+    let next: Vec<u64> = Vec.with_capacity(n)
+    for i in 0..n { next.push(first[i]) }
+    let meets: Vec<u64> = Vec.filled(nf * 3, 0)
+    let flat: Vec<math.Vec3> = Vec.with_capacity(nf)
+    let way: Vec<math.Vec3> = Vec.with_capacity(nf)
+    for f in 0..nf {
+        let a = s.dots[s.faces[f * 3].to_u64()].pos
+        let x = s.dots[s.faces[f * 3 + 1].to_u64()].pos.sub(a).cross(s.dots[s.faces[f * 3 + 2].to_u64()].pos.sub(a))
+        flat.push(x)
+        way.push(unit3(x))
+        for k in 0..3 {
+            let d = s.faces[f * 3 + k].to_u64()
+            meets[next[d]] = f
+            next[d] += 1
+        }
+    }
+    let base = m.solid.len()
+    for _ in 0..nf * 3 { m.solid.push(0) }
+    for d in 0..n {
+        if first[d] == first[d + 1] { continue }
+        let mean = math.Vec3.ZERO
+        let sum = math.Vec3.ZERO
+        let reach: f32 = 0.0
+        for q in first[d]..first[d + 1] {
+            mean = mean.add(flat[meets[q]])
+            for k in 0..3 {
+                let e = s.dots[s.faces[meets[q] * 3 + k].to_u64()].pos.sub(s.dots[d].pos)
+                sum = sum.add(e)
+                reach += e.length()
+            }
+        }
+        // Dark where the surface folds inward.
+        let bulge = -sum.dot(unit3(mean)) / std.f32.max(reach, 1.0e-4)
+        let from = m.corners.len()
+        for q in first[d]..first[d + 1] {
+            let f = meets[q]
+            let all = math.Vec3.ZERO
+            for r in first[d]..first[d + 1] { if way[meets[r]].dot(way[f]) >= crease { all = all.add(flat[meets[r]]) } }
+            let nor = if all.length_sq() < 1.0e-14 { math.Vec3.Y } else { all.scale(1.0 / all.length()) }
+            let which = m.corners.len()
+            for w in from..m.corners.len() { if m.corners[w].nor.dot(nor) > 0.997 { which = w } }
+            if which == m.corners.len() {
+                let c = s.dots[d]
+                c.nor = nor
+                c.sky = sat(c.sky * (1.0 - 1.8 * std.f32.max(0.0, -bulge)))
+                m.corners.push(c)
+            }
+            for k in 0..3 { if s.faces[f * 3 + k].to_u64() == d { m.solid[base + f * 3 + k] = which.to_u32() } }
+        }
+    }
+}

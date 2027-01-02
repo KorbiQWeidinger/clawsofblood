@@ -60,11 +60,6 @@ vec3 wind(vec3 rel){
 }
 """
 
-const FULL_VS: str = """
-out vec2 uv;
-void main(){ vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.); uv=p*.5+.5; gl_Position=vec4(p,1.,1.); }
-"""
-
 // The sky is painted once, all around, into a picture. What has to be sharp is worked out for each pixel in SKY_FS.
 const HEAVEN_FS: str = """
 uniform sampler3D uGrain;
@@ -149,25 +144,6 @@ void main(){
 }
 """
 
-// Where each piece stands is looked up. Every corner carries the number of its piece, and a piece knows where its places
-// begin, so one call draws many pieces, each many times.
-const FIND: str = """
-layout(location=0) in vec3 aPos;
-layout(location=1) in vec4 aCol;
-layout(location=2) in vec3 aNor;
-layout(location=3) in uint aKind;
-layout(location=4) in vec4 aMisc;
-layout(location=5) in vec2 aUv;
-layout(location=6) in uint aSlot;
-uniform highp sampler2D uStands; uniform int uPass;
-vec4 aPlace, aTurn;
-void find(){
-  int slot=int(aSlot), i=(int(texelFetch(uStands,ivec2(slot&255,slot>>8),0)[uPass])+gl_InstanceID)*2;
-  ivec2 at=ivec2(i&255,8+(i>>8)); aPlace=texelFetch(uStands,at,0); aTurn=texelFetch(uStands,at+ivec2(1,0),0);
-}
-vec3 stand(vec3 v){ return vec3(v.x*aTurn.x+v.z*aTurn.y,v.y,v.z*aTurn.x-v.x*aTurn.y); }
-"""
-
 /// The kinds of surface: 0 the head of a column, 1 its side, 2 bark, 3 obsidian, 4 stone, 5 ash, 6 leaf, 7 petal,
 /// 8 blade of grass, 9 berry, 10 lava, 11 falling lava. Mirrored from mesh.blood.
 const SOLID_VS: str = """
@@ -195,11 +171,6 @@ void main(){
   vP=p; vW=shape?aPos:p+EYE; vN=stand(aNor); vCol=vec4(aCol.rgb*aCol.rgb,aCol.a); vMisc=aMisc; vUv=aUv; vKind=aKind; vAir=air(p);
   gl_Position=VP()*vec4(p,1.);
 }
-"""
-
-const FADING: str = """
-flat in float vFade;
-void fading(){ float h=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); if(vFade>0.?h>=vFade:h<1.+vFade) discard; }
 """
 
 const SOLID_FS: str = """
@@ -371,19 +342,6 @@ void main(){
 }
 """
 
-const SMOKE_VS: str = """
-layout(location=0) in vec4 aA;
-layout(location=1) in vec4 aB;
-out vec2 vUv; out vec3 vP; flat out vec4 vB; flat out float vR;
-void main(){
-  vec2 q=vec2(float(gl_VertexID&1),float(gl_VertexID>>1))*2.-1.;
-  vP=aA.xyz+(RIGHT*q.x+UP*q.y)*aA.w; vUv=q; vB=aB; vR=aA.w;
-  // Too close, a puff would fill the whole view: let it go thin.
-  vB.x*=smoothstep(.3,1.3,length(aA.xyz)/aA.w);
-  gl_Position=vB.x<.004?vec4(2.,2.,2.,1.):VP()*vec4(vP,1.);
-}
-"""
-
 const SMOKE_FS: str = """
 uniform sampler3D uGrain; uniform sampler2D uDepth; uniform vec2 uScale;
 in vec2 vUv; in vec3 vP; flat in vec4 vB; flat in float vR; out vec4 o;
@@ -397,23 +355,6 @@ void main(){
   vec3 c=vec3(.052,.034,.046)*(.45+.55*sat(N.y*.5+.5))+SUNLIGHT*.045*sat(dot(N,SUN)*.6+.4)+LAVA*vB.z*vB.z*(.75-.45*N.y)*.85;
   vec4 f=air(vP); c=mix(c,f.rgb,f.a*.7);
   o=vec4(squeeze(c)*a,a);
-}
-"""
-
-// Lays the smoke, drawn small, over the picture, without letting it bleed over edges.
-const DRAPE_FS: str = """
-uniform sampler2D tex; uniform sampler2D uDepth; uniform vec2 uScale;
-in vec2 uv; out vec4 o;
-void main(){
-  vec2 size=vec2(textureSize(tex,0)), p=uv*size-.5, b=floor(p), f=p-b;
-  float here=depthOf(texelFetch(uDepth,ivec2(gl_FragCoord.xy),0).r); vec4 sum=vec4(0.); float all=0.;
-  ivec2 most=textureSize(uDepth,0)-1, top=ivec2(size)-1;
-  for(int i=0;i<4;i++){
-    ivec2 q=clamp(ivec2(b)+ivec2(i&1,i>>1),ivec2(0),top); vec2 e=mix(1.-f,f,vec2(i&1,i>>1));
-    float there=depthOf(texelFetch(uDepth,min(ivec2((vec2(q)+.5)*uScale),most),0).r), w=(e.x*e.y+.02)/(.02+abs(there-here)/(min(here,there)+1.));
-    sum+=w*texelFetch(tex,q,0); all+=w;
-  }
-  o=sum/all;
 }
 """
 
@@ -433,15 +374,6 @@ void main(){
 }
 """
 
-const MOTE_FS: str = """
-uniform sampler2D uDepth;
-in vec3 vC; in vec2 vUv; in float vZ; out vec4 o;
-void main(){
-  float d=dot(vUv,vUv); if(d>1.||depthOf(texelFetch(uDepth,ivec2(gl_FragCoord.xy),0).r)<vZ) discard;
-  float a=(1.-d)*(1.-d); o=vec4(vC*a,0.);
-}
-"""
-
 const DOWN_FS: str = """
 precision highp float;
 in vec2 uv; out vec4 o; uniform sampler2D tex; uniform vec2 px; uniform float first;
@@ -450,16 +382,6 @@ void main(){
   vec3 c=g(vec2(0))*.25+(g(vec2(-1,-1))+g(vec2(1,-1))+g(vec2(-1,1))+g(vec2(1,1)))*.125+(g(vec2(-2,0))+g(vec2(2,0))+g(vec2(0,-2))+g(vec2(0,2)))*.0625;
   if(first>.5) c*=smoothstep(.35,1.6,max(c.r,max(c.g,c.b)));
   o=vec4(c,1.);
-}
-"""
-
-const UP_FS: str = """
-precision highp float;
-in vec2 uv; out vec4 o; uniform sampler2D tex; uniform vec2 px; uniform float gain;
-void main(){
-  vec3 c=vec3(0);
-  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++) c+=float((2-abs(x))*(2-abs(y)))/16.*texture(tex,uv+vec2(x,y)*px*1.2).rgb;
-  o=vec4(c*gain,1.);
 }
 """
 
@@ -492,24 +414,24 @@ pub fn shader(id: u32) -> str {
     let (body, paint, alone) = (border.mixed(border.CINDERSCAR, false), border.mixed(border.CINDERSCAR, true), border.apart(border.CINDERSCAR))
     let full = "$head$COMMON\n"
     match id {
-        0 => "$full$FULL_VS",
+        0 => "$full${kit.FULL_VS28}",
         1 => "$full$HEAVEN_FS",
         2 => "$full$alone${border.disc(border.CINDERSCAR)}$SKYLOOK\n${border.ends(border.CINDERSCAR)}$SKY_FS",
-        3 => "$full$body$FIND\n$SOLID_VS",
+        3 => "$full$body${kit.FIND28}\n$SOLID_VS",
         4 => "$full$paint$SKYLOOK\n$SOLID_FS",
-        5 => "$head#define FADE\n$COMMON\n$paint$SKYLOOK\n$FADING\n$SOLID_FS",
+        5 => "$head#define FADE\n$COMMON\n$paint$SKYLOOK\n${kit.FADING28}\n$SOLID_FS",
         6 => "$head#define LEAF\n$COMMON\n$paint$SOLID_FS",
-        7 => "$head#define LEAF\n#define FADE\n$COMMON\n$paint$FADING\n$SOLID_FS",
-        8 => "$full$body$FIND\n$MELT_VS",
+        7 => "$head#define LEAF\n#define FADE\n$COMMON\n$paint${kit.FADING28}\n$SOLID_FS",
+        8 => "$full$body${kit.FIND28}\n$MELT_VS",
         9 => "$full$paint$MELT_FS",
-        10 => "$head#define FADE\n$COMMON\n$paint$FADING\n$MELT_FS",
-        11 => "$full$body$SMOKE_VS",
+        10 => "$head#define FADE\n$COMMON\n$paint${kit.FADING28}\n$MELT_FS",
+        11 => "$full$body${kit.PUFF_VS28}",
         12 => "$full$paint$SMOKE_FS",
-        13 => "$full$DRAPE_FS",
+        13 => "$full${kit.DRAPE_FS28}",
         14 => "$full$alone$MOTE_VS",
-        15 => "$full$MOTE_FS",
+        15 => "$full${kit.MOTE_FS28}",
         16 => "$head$DOWN_FS",
-        17 => "$head$UP_FS",
+        17 => "$head${kit.UP_FS28}",
         18 => "$full$GRADE_FS",
         19 => "$head#define CLEAR\n$COMMON\n$GRADE_FS",
         _ => "",
