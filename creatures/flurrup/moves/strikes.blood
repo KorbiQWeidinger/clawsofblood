@@ -1,14 +1,12 @@
-/// The rules its attacks share, and how they go together. Whom an attack can hit, what chance it has and how the dice fall is
-/// Hoozap's, from creatures/hoozap/moves, so everybody in a fight goes by the same rules.
+/// What its attacks share: how one begins and aims, goes on and ends, and how they go together. Whom each one hits says
+/// engine/fight by the numbers of its type.
 ///
 /// Every device has to come to the same result, however many frames it draws. So places follow from the time since the attack
-/// began, what is hit is found along the whole way and not at single places, and damage is in whole numbers.
+/// began.
 namespace flurrup_moves
 
 /// How far to the side it finds a target, as the cosine of the angle.
 const SIGHT: f32 = 0.65
-/// How many a howl or a lunge can hit.
-const CROWD: u64 = 16
 
 @derive(Copy)
 pub struct Attack {
@@ -23,17 +21,12 @@ pub struct Attack {
     pub ground: f64 = 0.0
     pub way: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: -1.0 }
     pub far: f32 = 0.0
-    /// Whom it is aimed at, 0 for nobody, and which of its parts find their target, one bit each.
+    /// Whom it is aimed at, 0 for nobody.
     pub aimed: u32 = 0
-    pub finds: u32 = 0
     /// How far a lunge came before something stopped it.
     pub stopped: f32 = 1000.0
-    /// Which form it comes from, and how much it takes, in parts of `hurt`.
+    /// Which form it comes from.
     pub form: u32 = 0
-    pub might: f32 = 1.0
-    /// Who had their turn already, and how many they are. A `Life` only remembers the last attack that struck it, and two can overlap.
-    whom: [u32; 16] = [0; 16]
-    many: u64 = 0
 }
 
 pub fn Attack.over(a: Attack) -> bool { a.kind == 0 || a.time > facts(a.kind).lasts }
@@ -43,44 +36,24 @@ pub fn Attack.charge(a: Attack) -> f32 {
     let w = facts(a.kind).windup
     if a.time < w { sat(a.time / w) } else { sat(1.0 - (a.time - w) / 0.45) }
 }
-/// Whether something that happens `at` seconds after it began happened in this step.
-fn Attack.now(a: Attack, at: f32) -> bool { a.before < at && a.time >= at }
-
-pub fn chance(kind: u32, l: hoozap_moves.Life, way: math.Vec3, far: f32) -> f32 {
-    hoozap_moves.chance(hoozap_moves.VOLLEY, l, way, far / facts(kind).reach * hoozap_moves.reach(hoozap_moves.VOLLEY))
-}
-/// Part `i` of an attack rolls its own dice.
-pub fn dice(mark: u64, who: u32, i: u32) -> f32 { hoozap_moves.dice(mark + (i.to_u64() << 40), who) }
-
 pub fn between(from: [f64; 3], to: [f64; 3]) -> math.Vec3 { v3((to[0] - from[0]).to_f32(), (to[1] - from[1]).to_f32(), (to[2] - from[2]).to_f32()) }
-fn place(l: hoozap_moves.Life) -> [f64; 3] { [l.x, l.y, l.z] }
-
-/// Whether `l` had its turn, or there is no room for one more.
-fn Attack.met(a: Attack, l: hoozap_moves.Life) -> bool {
-    for i in 0..a.many { if a.whom[i] == l.who { return true } }
-    a.many == CROWD
-}
-fn Attack.meets(mut a: Attack, mut l: hoozap_moves.Life) {
-    a.whom[a.many] = l.who
-    a.many += 1
-    l.struck = a.mark
-}
 
 /// The middle of its chest.
 pub fn Wolf.chest(w: Wolf) -> [f64; 3] { [w.x, w.y + form(w.form).stand().to_f64(), w.z] }
 
-/// What the first `n` parts of an attack take from `l` together, in whole numbers. So the parts add up to the same however they
-/// arrive, and a little more might is never lost in rounding.
-fn Attack.takes(a: Attack, l: hoozap_moves.Life, n: u32) -> i32 {
-    let k = facts(a.kind)
-    (k.hurt.to_f32() * a.might * hoozap_moves.meets(k.element, l.element) * n.to_f32() / k.parts.to_f32() + 0.5).to_i32()
+/// Whom it hits of `all`, by the rules of the game. Ask it when the attack has begun.
+pub fn Attack.hits(a: Attack, mut all: [fight.Dummy]) -> fight.Strike {
+    let aimed: Option<fight.Target> = .None
+    for i in 0..all.len() {
+        all[i].met = false
+        if a.aimed != 0 && all[i].who == a.aimed { aimed = .Some(all[i].target()) }
+    }
+    fight.begin(facts(a.kind), a.from, form(a.form).stand(), a.from, a.way, aimed)
 }
-/// Takes `hurt` from `l`, or what is left of it.
-fn Attack.take(a: Attack, mut l: hoozap_moves.Life, hurt: i32, push: math.Vec3, stun: f32) -> hoozap_moves.Struck {
-    let lost = std.num.min(hurt, l.health)
-    l.health -= lost
-    l.last = a.mark
-    .Hit { hurt: lost, push, stun }
+/// Lets `dt` seconds pass for what an attack hits, in which its chest came from `was` to where it is now. Returns what it took.
+pub fn Wolf.strikes(w: Wolf, mut k: fight.Strike, was: [f64; 3], dt: f32, mut all: [fight.Dummy]) -> i32 {
+    if k.of.follows { k.from = w.chest() }
+    k.pass(dt, was, w.chest(), mut all)
 }
 
 /// All attacks of one wolf.
@@ -93,38 +66,32 @@ pub struct Strikes {
     /// The ring of shards and the snow that stand round it while it does other things.
     pub ring: Attack = Attack {}
     pub snow: Attack = Attack {}
-    /// Counts its attacks. Give every fighter another start, such as its number shifted by 32, so that no two are the same.
+    /// Counts its attacks.
     pub count: u64 = 0
 }
 
-/// Begins attack `kind`, aimed at the closest one of `lives` in front of it. Returns false, and costs nothing, when it can't: its
+/// Begins attack `kind`, aimed at the closest one of `all` in front of it. Returns false, and costs nothing, when it can't: its
 /// form does not know it, the last one still keeps it busy, it is too tired, or it wants to lunge without ground below its feet.
-pub fn Strikes.begin(mut s: Strikes, kind: u32, mut w: Wolf, lives: [hoozap_moves.Life]) -> bool {
+pub fn Strikes.begin(mut s: Strikes, kind: u32, mut w: Wolf, all: [fight.Dummy]) -> bool {
     if !has(w.form, kind) || kind == FROST_LUNGE && w.on != .Ground { return false }
     let k = facts(kind)
     let cost = k.cost / w.reserve
     if s.now.kind != 0 && s.now.time < facts(s.now.kind).busy || w.stamina < cost { return false }
     let from = w.chest()
     let ahead = w.way()
-    let a = Attack { kind, mark: s.count + 1, time: 0.0, before: 0.0, from, ground: w.y, way: ahead, far: k.reach, form: w.form, might: w.might }
-    // Out of the snow it strikes harder, and everybody sees it again.
-    if s.hidden() > 0.5 && kind != WHITEOUT {
-        a.might *= OUT_OF_SNOW
-        s.snow.shorten()
-    }
+    let a = Attack { kind, mark: s.count + 1, time: 0.0, before: 0.0, from, ground: w.y, way: ahead, far: k.reach, form: w.form }
+    // As it strikes everybody sees it again.
+    if s.hidden() > 0.5 && kind != WHITEOUT { s.snow.shorten() }
     let close = k.reach + 0.5
     if kind != FROST_HOWL && kind != SHARD_RING && kind != WHITEOUT {
-        for l in lives {
-            let to = between(from, place(l))
+        for d in all {
+            let to = between(from, d.middle())
             let far = to.length()
-            if l.health <= 0 || far < 0.3 || far > close || to.dot(ahead) < far * SIGHT { continue }
+            if d.who == 0 || far < 0.3 || far > close || to.dot(ahead) < far * SIGHT { continue }
             close = far
-            a.aimed = l.who
+            a.aimed = d.who
             a.way = to.scale(1.0 / far)
             a.far = std.f32.min(far, k.reach)
-            a.finds = 0
-            let odds = chance(kind, l, a.way, far)
-            for i in 0..k.parts { if dice(a.mark, l.who, i) < odds { a.finds |= 1u32 << i } }
         }
     }
     if kind == FROST_LUNGE {
@@ -133,7 +100,6 @@ pub fn Strikes.begin(mut s: Strikes, kind: u32, mut w: Wolf, lives: [hoozap_move
         a.way = v3(a.way.x / flat, 0.0, a.way.z / flat)
         a.far = k.reach
     }
-    if kind == GLACIER_BITE && a.aimed == 0 { a.far = 5.0 }
     // The ring and the snow have places of their own.
     if !s.now.over() && s.now.kind != SHARD_RING && s.now.kind != WHITEOUT {
         // Ice that still lies there stays longer than shards that have flown.
@@ -165,47 +131,17 @@ priv fn Attack.pass(mut a: Attack, dt: f32) {
     a.time = std.f32.min(a.time + dt, 1000.0)
 }
 
-priv fn Attack.strikes(mut a: Attack, w: Wolf, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
-    match a.kind {
-        SHARD_VOLLEY => a.pierces(mut l),
-        FROST_LUNGE => a.rams(w, mut l),
-        FROST_HOWL => a.freezes(mut l),
-        GLACIER_BITE => a.bites(mut l),
-        _ => .Nothing,
-    }
-}
-
-/// What all of it did to `l` in the last step, `w` being who attacks. Ask once after each step for everybody else.
-pub fn Strikes.strike(mut s: Strikes, w: Wolf, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
-    if l.health <= 0 { return .Nothing }
-    let sum: hoozap_moves.Struck = .Nothing
-    for i in 0..4 {
-        let one: hoozap_moves.Struck = if i == 3 { s.ring.cuts(w, mut l) } else {
-            if i == 0 { s.older.strikes(w, mut l) } else if i == 1 { s.past.strikes(w, mut l) } else { s.now.strikes(w, mut l) }
-        }
-        sum = match one {
-            .Nothing => sum,
-            .Missed => match sum { .Nothing => one, _ => sum },
-            .Hit { hurt, push, stun } => match sum {
-                .Hit { hurt: h, push: p, stun: t } => .Hit { hurt: hurt + h, push: push.add(p), stun: std.f32.max(stun, t) },
-                _ => one,
-            },
-        }
-    }
-    sum
-}
-
 /// How smooth the ground is at a place from its lunges, from 0 to 1: whoever stands there can hardly steer or stop.
 pub fn Strikes.slippery(s: Strikes, x: f64, y: f64, z: f64) -> f32 { std.f32.max(s.now.slippery(x, y, z), std.f32.max(s.past.slippery(x, y, z), s.older.slippery(x, y, z))) }
 
 /// What the page and the game draw an attack from: 16 numbers, places seen from (x, y, z).
-///     0 kind   1 seconds since it began   2 to 4 the way   5 how far   6 which parts find their target, or how far a lunge came before it was stopped
+///     0 kind   1 seconds since it began   2 to 4 the way   5 how far   6 which parts find their target, one bit each, or how far a lunge came before it was stopped
 ///     7 to 9 where its chest was   10 how high the ground was there   11 metres to a unit of its mesh   12 its number   13 windup   14 lasts   15 its form
 pub const SHOWN: u64 = 16
 pub fn Attack.show(a: Attack, x: f64, y: f64, z: f64, mut out: [f32], at: u64) {
     let k = facts(a.kind)
     let all: [f32; 16] = [
-        if a.over() { 0.0 } else { a.kind.to_f32() }, a.time, a.way.x, a.way.y, a.way.z, a.far, if a.kind == FROST_LUNGE { a.stopped } else { a.finds.to_f32() },
+        if a.over() { 0.0 } else { a.kind.to_f32() }, a.time, a.way.x, a.way.y, a.way.z, a.far, if a.kind == FROST_LUNGE { a.stopped } else if a.aimed != 0 { ((1u32 << k.parts) - 1).to_f32() } else { 0.0 },
         (a.from[0] - x).to_f32(), (a.from[1] - y).to_f32(), (a.from[2] - z).to_f32(), (a.ground - y).to_f32(), form(a.form).unit, (a.mark % 97).to_f32(), k.windup, k.lasts, a.form.to_f32(),
     ]
     for i in 0..16 { out[at + i] = all[i] }

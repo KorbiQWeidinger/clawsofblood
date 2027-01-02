@@ -1,40 +1,15 @@
 /// Shard Volley: six of the shards that circle it stop, turn their points ahead and fly off one after the other. Soon new ones grow.
 namespace flurrup_moves
 
-pub const SHARDS: u32 = 6
-/// Seconds between two of them, and how fast they fly, in metres a second.
-const APART: f32 = 0.05
-const FLIGHT: f32 = 25.0
+const SHARDS: u32 = 6
 /// When the new ones begin to grow, and how long that takes.
 const GROW: f32 = 1.35
 const GROWN: f32 = 0.80
-const VOLLEY_FACTS: rules.Facts = rules.Facts { number: SHARD_VOLLEY, key: "shard-volley", name: "Shard Volley", place: rules.SHOT, element: rules.FROST, cost: 0.15, hurt: 18, parts: SHARDS, reach: 24.0, windup: 0.22, busy: 0.5, lasts: 2.6 }
-
-/// When shard `i` leaves, and how long it flies. Mirrored in frost.blood.
-pub fn leaves(i: u32) -> f32 { VOLLEY_FACTS.windup + APART * i.to_f32() }
-pub fn Attack.flies(a: Attack) -> f32 { std.f32.max(a.far / FLIGHT, 0.12) }
-
-fn Attack.pierces(a: Attack, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
-    if l.who != a.aimed || a.aimed == 0 { return .Nothing }
-    let hits: u32 = 0
-    let hurt: i32 = 0
-    let came: i32 = 0
-    for i in 0..SHARDS {
-        if !a.now(leaves(i) + a.flies()) { continue }
-        came += 1
-        if (a.finds >> i) & 1 == 1 {
-            hits += 1
-            hurt += a.takes(l, i + 1) - a.takes(l, i)
-        }
-    }
-    if came == 0 { return .Nothing }
-    if hits == 0 || l.evade >= 1.0 { return .Missed }
-    a.take(mut l, hurt, a.way.scale(0.8 * hits.to_f32()), 0.0)
-}
+const VOLLEY_FACTS: rules.Facts = rules.Facts { number: SHARD_VOLLEY, key: "shard-volley", name: "Shard Volley", place: rules.SHOT, element: rules.FROST, cost: 0.15, hurt: 18, parts: SHARDS, reach: 24.0, windup: 0.22, busy: 0.5, lasts: 2.6, fast: 25.0, gap: 0.05, push: 0.8 }
 
 /// How many shards are missing from its rings.
 fn away(t: f32) -> f32 {
-    let gone = std.f32.clamp((t - VOLLEY_FACTS.windup) / APART + 1.0, 0.0, SHARDS.to_f32())
+    let gone = std.f32.clamp((t - VOLLEY_FACTS.windup) / VOLLEY_FACTS.gap + 1.0, 0.0, SHARDS.to_f32())
     gone * (1.0 - smooth(GROW, GROW + GROWN, t))
 }
 

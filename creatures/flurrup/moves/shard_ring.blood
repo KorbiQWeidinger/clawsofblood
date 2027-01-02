@@ -2,25 +2,9 @@
 /// and what hits the wolf takes only half as much.
 namespace flurrup_moves
 
-/// How long the ring stands, the seconds between two cuts, and how far it reaches past its body, in metres.
+/// How long the ring stands, in seconds.
 pub const RING_STANDS: f32 = 5.0
-const CUTS_EACH: f32 = 0.8
-const RING_FACTS: rules.Facts = rules.Facts { number: SHARD_RING, key: "shard-ring", name: "Shard Ring", place: rules.BURST, element: rules.FROST, level: 15, cost: 0.30, hurt: 36, parts: 6, reach: 2.6, windup: 0.30, busy: 0.60, lasts: 5.9, follows: true, after: rules.After { guards: RING_STANDS, through: 0.5 } }
-
-/// It cuts at fixed moments, so that it takes the same at any frame rate.
-fn Attack.cuts(a: Attack, w: Wolf, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
-    if a.kind != SHARD_RING || a.before > RING_FACTS.lasts { return .Nothing }
-    for i in 0..RING_FACTS.parts {
-        if !a.now(RING_FACTS.windup + 0.2 + CUTS_EACH * i.to_f32()) { continue }
-        let to = between(w.chest(), place(l))
-        let far = to.length()
-        if far > RING_FACTS.reach + l.wide { return .Nothing }
-        let out = to.scale(1.0 / std.f32.max(far, 0.01))
-        if l.evade >= 1.0 || dice(a.mark, l.who, i) >= chance(SHARD_RING, l, out, far) { return .Missed }
-        return a.take(mut l, a.takes(l, i + 1) - a.takes(l, i), v3(out.x, 0.0, out.z).scale(4.0), 0.0)
-    }
-    .Nothing
-}
+const RING_FACTS: rules.Facts = rules.Facts { number: SHARD_RING, key: "shard-ring", name: "Shard Ring", place: rules.BURST, element: rules.FROST, level: 15, cost: 0.30, hurt: 36, parts: 6, reach: 2.6, windup: 0.30, busy: 0.60, lasts: 5.9, wide: 2.6, gap: 0.8, push: 4.0, follows: true, after: rules.After { guards: RING_STANDS, through: 0.5 } }
 
 /// How far its rings have become that ring, from 0 to 1. A hit on the wolf loses half of itself times this.
 pub fn Strikes.guard(s: Strikes) -> f32 { if s.ring.kind == SHARD_RING { smooth(0.05, RING_FACTS.windup + 0.1, s.ring.time) * smooth(RING_FACTS.lasts, RING_FACTS.windup + RING_STANDS, s.ring.time) } else { 0.0 } }
