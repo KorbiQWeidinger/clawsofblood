@@ -27,11 +27,16 @@ priv fn flight(a: hoozap_moves.Attack) -> f32 {
     std.f32.sqrt(x * x + y * y + z * z)
 }
 
+/// A blow at nobody that is planned no further away than this strikes around its owner, in metres.
+pub const AROUND_HIM: f32 = 0.5
+
 /// How far beside whom it is aimed at a burst or a blow that misses strikes: so far that nothing of it touches him.
 pub fn aside(of: hoozap_moves.Numbers) -> f32 { of.wide * 2.0 + CLEARS }
 
-/// Where a blow, or a burst that is thrown, strikes: where whom it is aimed at stands, or beside him when it misses.
+/// Where a blow, or a burst that is thrown, strikes: where whom it is aimed at stands, or beside him when it misses. One that
+/// strikes around its owner goes with him until it strikes, so that it is where he is when he falls meanwhile.
 pub fn struck_at(a: hoozap_moves.Attack) -> [f64; 3] {
+    if a.of.place == hoozap_moves.BLOW && a.aimed == 0 && a.far <= AROUND_HIM { return a.from }
     if !a.missed || a.walled || a.aimed == 0 { return a.now }
     // Beside the way it takes to him now, wherever he has gone meanwhile.
     let to = math.Vec3.new((a.now[0] - a.from[0]).to_f32(), 0.0, (a.now[2] - a.from[2]).to_f32())

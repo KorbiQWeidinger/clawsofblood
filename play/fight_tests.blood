@@ -794,6 +794,22 @@ test "every area attack hits as far above and below its middle as to the sides, 
     assert text == "" && tried >= 12
 }
 
+test "a Quake strikes around the ram where he is by then, however far he has fallen" {
+    let of = facts(pebbleat_moves.QUAKE)
+    // One where he ends up is hit, one where he began is not.
+    for (high, hits) in [(50.0f64, true), (80.0, false)] {
+        let b = hoozap_moves.Bird { form: RAMS * 3, x: 0.0, y: 80.0, z: 0.0, speed: 0.0 }
+        let a = hoozap_moves.Attack { kind: pebbleat_moves.QUAKE, of, form: b.form, mark: 5, time: 0.0, before: 0.0, from: [0.0, 80.0, 0.0], now: [0.0, 80.0, 0.0], far: AROUND_HIM, way: math.Vec3.new(0.0, 0.0, -1.0) }
+        let l = hoozap_moves.Life { x: 4.0, y: high, z: 0.0, wide: 0.6, who: 9, health: 1000 }
+        for _ in 0..120 {
+            b.y = std.num.max(50.0f64, b.y - 0.5)
+            let _ = a.step(mut b, 1.0 / 60.0)
+            let _ = strike(mut a, mut l)
+        }
+        assert (l.health < 1000) == hits
+    }
+}
+
 test "a feather volley of a strong owl takes the same from its target at 20, 30, 60 and 144 frames a second" {
     let of = facts(hoozap_moves.VOLLEY)
     for might in [1.0f32, 1.1, 1.2, 1.3] {
