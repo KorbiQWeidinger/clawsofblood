@@ -270,6 +270,10 @@
       options: [['Silver thread', 'A thin, bright rush with single drops that land in the pool.']],
     },
     {
+      title: 'Trailer', word: 'trailer', kind: 'Music', first: 76, about: 'One piece for the whole trailer.', as: { strength: 1, metres: 0 },
+      options: [['Two taps', 'Two taps on the nest and three small answers. At the end the same taps, and no answer.']],
+    },
+    {
       title: 'Wind in the leaves', word: 'wind', kind: 'Voltwood', first: 11, loop: true, about: 'With gusts of its own. In the forest it follows the gusts that move the leaves.', as: { strength: 1, metres: 0 },
       options: [['Deep breath', 'The whole wood breathes: a deep, wide rush through the crowns.']],
     },
@@ -309,7 +313,7 @@
     const button = box.querySelector('button')!, path = box.querySelector('path')!, canvas = box.querySelector('canvas')!, [small, uses] = box.querySelectorAll('small');
     box.querySelector('h3')!.textContent = name; box.querySelector('p')!.textContent = about;
     // Taken from the one place that decides it, so it is always true.
-    const used = [...Object.values(Sound.events), ...Object.values(Sound.lasting), ...Object.values(Sound.scenes)].filter(e => !group.title.startsWith('Next') && e.id === id && e.when);
+    const used = [...Object.values(Sound.events), ...Object.values(Sound.lasting), ...Object.values(Sound.scenes), ...Object.values(Sound.films)].filter(e => !group.title.startsWith('Next') && e.id === id && e.when);
     const list = (later: boolean) => used.filter(e => !!e.later === later).map(e => e.when).join('; ');
     uses.textContent = [list(false) && `Used for: ${list(false)}.`, list(true) && `Planned for: ${list(true)}.`].filter(Boolean).join(' ');
     let voice: Voice | null = null, shape: number[] = [], ask = 0, kept: Promise<AudioBuffer> | null = null;
@@ -400,7 +404,7 @@
     page.className = 'grid'; const quiet = new Set<() => void>();
     const tiles = groups.map(group => {
       // The one that is heard in the game stands for the others.
-      const heard = group.options.findIndex(([, , id], i) => [...Object.values(Sound.events), ...Object.values(Sound.lasting), ...Object.values(Sound.scenes)].some(e => e.id === (id ?? group.first + i) && !e.later));
+      const heard = group.options.findIndex(([, , id], i) => [...Object.values(Sound.events), ...Object.values(Sound.lasting), ...Object.values(Sound.scenes), ...Object.values(Sound.films)].some(e => e.id === (id ?? group.first + i) && !e.later));
       const values = startOf(group), it = option(group, Math.max(0, heard), Sound.workshop().make, () => values, quiet);
       const pane = document.createElement('div'); pane.className = 'line glass';
       pane.innerHTML = '<div class="tile"><div class="wave"></div><i></i><a><b></b></a><span></span></div>';

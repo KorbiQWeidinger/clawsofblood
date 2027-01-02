@@ -94,7 +94,7 @@ fi
 
 # First all modules, then all pages, each side by side. The modules of the game come from the one world, see biomes/world.sh.
 with_entry() { find "$@" -name package.blood -exec grep -l '^ *entry:' {} + | sed 's|/package\.blood$||' | sort; }
-./modules.sh build/world/play $(with_entry biomes | sed 's|^|build/world/|') $(with_entry net engine/drops creatures biomes sounds)
+./modules.sh build/world/play $(with_entry biomes | sed 's|^|build/world/|') play/trailer $(with_entry net engine/drops creatures biomes sounds)
 export BUILT=1
 scripts
 # The drops of blood that the index holds its creatures in, see site/live.ts.

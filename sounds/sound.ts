@@ -14,9 +14,12 @@
 //       metres, pan as above
 //       null instead of { ... } when there is none near
 //
+//   Sound.film('trailer', 3.2)            the sound of a film: call it for every picture, with the second it shows, or null while
+//                                         there is none. Returns the second that is heard, or null while nothing is.
+//
 //   Sound.mute(true)                      silence, as the button and the M key do it
 //
-// Which sound belongs to what is decided in one place, `Sound.events`, `Sound.lasting` and `Sound.scenes` below.
+// Which sound belongs to what is decided in one place, `Sound.events`, `Sound.lasting`, `Sound.scenes` and `Sound.films` below.
 // Browsers allow sound only after a tap, a click or a key. Until then nothing is calculated. All calculating happens in
 // workers, so a page only pays for starting a sound. The mute button and the M key belong to this script.
 type SoundOrder = { id: number; strength: number; metres: number; seed: number; rate: number };
@@ -132,7 +135,10 @@ var Sound = (() => {
     'canyon.wind': { id: 64, when: 'Wind in the canyons, louder in a gust', level: .6, strength: 0, reach: 70 },
     'canyon.crystals': { id: 65, when: 'Near large crystals', level: .5, strength: 1, reach: 45 },
   };
+  /** One piece for a whole film, see `film`. */
+  const films: Record<string, { id: number; when: string; level: number; later?: boolean }> = { trailer: { id: 76, when: 'The trailer', level: 1 } };
   const scenes: Record<string, SoundScene> = {
+    film: {},
     forest: { id: 3, when: 'Exploring the forest', level: .6, often: { event: 'forest.owl', from: 35, to: 90, metres: [50, 160] } },
     fjord: { often: { event: 'fjord.ice', from: 12, to: 40, metres: [50, 260] } },
     hoozap: { often: { event: 'hoozap.idle', from: 18, to: 45 } },
@@ -186,8 +192,8 @@ var Sound = (() => {
     return { audio, out };
   };
   /** Hands over a finished sound in small portions, so that even minutes of music never hold up a frame. */
-  const buffer = async (m: SoundMade) => {
-    const { audio } = speakers(), n = m.left.length, PORTION = 1 << 18, b = audio.createBuffer(2, n, audio.sampleRate);
+  const buffer = async (m: SoundMade, rate = speakers().audio.sampleRate) => {
+    const { audio } = speakers(), n = m.left.length, PORTION = 1 << 18, b = audio.createBuffer(2, n, rate);
     for (let at = 0; at < n; at += PORTION) {
       b.copyToChannel(m.left.subarray(at, at + PORTION), 0, at); b.copyToChannel(m.right.subarray(at, at + PORTION), 1, at);
       if (at + PORTION < n) await new Promise(r => setTimeout(r, 20));
@@ -206,6 +212,8 @@ var Sound = (() => {
     begin();
     const it = events[name];
     if (!it) return complain(`there is no event "${name}"`);
+    // All that happens in a film is in its own sound.
+    if (Object.values(rolls).some(r => r.source)) return;
     if (!allowed()) { if (how.wait && !muted) postponed.set(name, how); return; }
     // Never more than a few at once: on a phone, sound must not get in the way of the picture.
     // One further away never holds back a closer one.
@@ -279,6 +287,23 @@ var Sound = (() => {
     source.buffer = b; source.loop = true; gain.gain.value = 0; dull.type = 'lowpass'; dull.frequency.value = 2000; dull.Q.value = -3;
     source.connect(dull).connect(gain).connect(side).connect(out); source.start();
     return { source, gain, dull, side, set: 0 };
+  };
+
+  // The sound of a film is calculated as soon as it is asked for, because nobody waits for it: it joins in where the film is.
+  const FILM_RATE = 48000, rolls: Record<string, { made: Promise<SoundMade>; whole?: AudioBuffer; loading?: boolean; source?: AudioBufferSourceNode; from: number }> = {};
+  const film = (name: string, at: number | null): number | null => {
+    begin();
+    const it = films[name]; if (!it) { complain(`there is no film "${name}"`); return null; }
+    let roll = rolls[name];
+    if (!roll) { const own = workshop(); roll = rolls[name] = { from: 0, made: own.make({ id: it.id, strength: 1, metres: 0, seed: 1, rate: FILM_RATE }).finally(own.close) }; roll.made.catch(complain); }
+    if (!allowed() || at === null) { roll.source?.stop(); roll.source = undefined; return null; }
+    if (!roll.whole) { if (!roll.loading) { roll.loading = true; roll.made.then(m => buffer(m, FILM_RATE)).then(b => { roll.whole = b; }, complain); } return null; }
+    const { audio, out } = speakers(), heard = audio.currentTime - roll.from;
+    // The picture follows it, so only somebody who goes back, or far ahead, hears it from another place.
+    if (roll.source && heard > at - .3 && heard < at + 3) return heard;
+    roll.source?.stop(); const source = roll.source = audio.createBufferSource(), gain = audio.createGain();
+    source.buffer = roll.whole; gain.gain.value = it.level; source.connect(gain).connect(out); source.onended = () => gain.disconnect();
+    source.start(0, at); roll.from = audio.currentTime - at; return at;
   };
 
   // How much of the place is felt, 0 to 1: where another one takes over, less is heard now and then.
@@ -357,5 +382,5 @@ var Sound = (() => {
     document.addEventListener('visibilitychange', settle);
   };
 
-  return { events, lasting, scenes, play, prepare, keep, scene, felt, mute, workshop, speakers, buffer, get muted() { return muted; }, get music() { return !!music; } };
+  return { events, lasting, films, scenes, film, play, prepare, keep, scene, felt, mute, workshop, speakers, buffer, get muted() { return muted; }, get music() { return !!music; } };
 })();
