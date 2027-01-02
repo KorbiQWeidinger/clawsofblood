@@ -359,6 +359,11 @@ pub fn carve(x0: f64, z0: f64, wide: f64, n: u64, level: u32, round: f64) -> Mes
         if round > 0.0 && (bx - x0 - mid) * (bx - x0 - mid) + (bz - z0 - mid) * (bz - z0 - mid) > 16.0 { continue }
         arch(mut m, b, x0, z0, level)
     }
+    // Water leaves a wall through a crack between slabs.
+    for s in springs_in(x0, z0, x0 + wide, z0 + wide) {
+        if level > 2 || round > 0.0 && (s.x - x0 - mid) * (s.x - x0 - mid) + (s.z - z0 - mid) * (s.z - z0 - mid) > (round - 2.0) * (round - 2.0) { continue }
+        mouth(mut m, WORLD + 170 + (hash(std.f64.floor(s.x).to_i64(), std.f64.floor(s.z).to_i64(), 7) & 1023), v3((s.x - x0).to_f32(), s.y, (s.z - z0).to_f32()), v3(s.ox, 0.0, s.oz), s.wide * 0.4)
+    }
     // Light: what is open, what the sun reaches, and where crystals shine.
     for i in 0..m.corners.len() {
         let c = m.corners[i]

@@ -178,6 +178,8 @@ priv fn spring_at(i: i64, j: i64) -> Option<Spring> {
         // It has to reach the water, even though it only falls and never runs.
         if d > 23.0 { continue }
         let one = Spring { x: mx + (r.gx * side * d).to_f64(), y, z: mz + (r.gz * side * d).to_f64(), ox: -r.gx * side, oz: -r.gz * side, wide: 2.0 + 1.8 * rnd(i, j, s + 31) }
+        // Its mouth is a crack in a wall: rock goes on above it.
+        if lie_near(one.x - (one.ox * 1.5).to_f64(), one.z - (one.oz * 1.5).to_f64(), near).high() < y + 2.0 { continue }
         let far = d - one.out(y)
         if lie_near(mx + (r.gx * side * far).to_f64(), mz + (r.gz * side * far).to_f64(), near).high() < -0.4 { return .Some(one) }
     }
@@ -196,5 +198,5 @@ pub fn springs_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Spring> {
     out
 }
 
-/// How far from the wall its water comes down: it leaves with some speed.
+/// How far from the wall its water comes down: it wells out of the crack and does not shoot.
 pub fn Spring.out(s: Spring, drop: f32) -> f32 { 2.3 * std.f32.sqrt(drop / 4.9) }

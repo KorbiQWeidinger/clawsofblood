@@ -89,7 +89,7 @@ test "a bridge starts and ends on its walls, with room below it" {
     }
 }
 
-test "water that leaves a wall comes down in a river" {
+test "falling water: what leaves a wall comes down in a river" {
     let all = springs_in(-1200.0, -1200.0, 1200.0, 1200.0)
     assert(all.len() > 15)
     for s in all {
@@ -182,4 +182,26 @@ test "the gusts go on where the shaders begin to count again" {
         let t = i.to_f64() * 61.0
         assert((gust(x, 40.0, t) - gust(x + 4096.0, 40.0 - 8192.0, t + 3600.0)).abs() < 0.001)
     }
+}
+
+test "falling water: a spring lies in a wall, with rock above its mouth" {
+    let all = springs_in(-2400.0, -2400.0, 2400.0, 2400.0)
+    let bad: u64 = 0
+    for s in all { if land(s.x - (s.ox * 1.5).to_f64(), s.z - (s.oz * 1.5).to_f64()) < s.y + 2.0 { bad += 1 } }
+    assert(bad == 0)
+}
+
+test "falling water: it falls free, and no ledge stands in its way" {
+    let all = springs_in(-2400.0, -2400.0, 2400.0, 2400.0)
+    let bad: u64 = 0
+    for s in all {
+        let hit = false
+        for k in 2..20u32 {
+            let drop = s.y * k.to_f32() / 20.0
+            let far = s.out(drop)
+            if land(s.x + (s.ox * far).to_f64(), s.z + (s.oz * far).to_f64()) > s.y - drop + 0.3 { hit = true }
+        }
+        if hit { bad += 1 }
+    }
+    assert(bad == 0)
 }

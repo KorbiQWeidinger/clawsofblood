@@ -94,6 +94,27 @@ In the game the biomes lie beside each other, and one flies from one to the next
 
 To add a biome: a number in `border.blood` (at the end of `ALL`), its hooks, its light in `border/shaders.blood` and `lands.ts`, a line in `biomes/world.sh`'s callers (`play/build.sh`), and its answers in `play/land.blood`. A new entry in `ALL` changes which biome lies where, so raise `VERSION` in `net/words.blood`.
 
+## Falling water
+
+Korbi, 2 January 2027: "waterfalls keep being broken in different biomes [...] Have some common rules, but allow for enough flexibility." These rules hold for whatever falls in any biome, water, lava or ice, and each is a test whose name begins with `falling water:`.
+
+- **It has a source one can see.** Either water stands behind its top (a pool, a brook, a river over an edge), or it leaves a wall through a mouth: a dark crack with rock above it. It never starts on a bare face or at the very top of a wall.
+- **It falls free.** No ledge stands in its way, and it does not cut through rock.
+- **It comes down in something:** a pool, a river, the sea, or open mist in Voltwood.
+- **It keeps away from borders**, where its biome is no longer itself.
+
+What a biome may do:
+
+| Biome | Over an edge | Out of a wall |
+|---|---|---|
+| Voltwood | brooks over a lip | allowed, not built yet |
+| Echospire | no | springs, through a mouth of broken slabs (`mouth` in `stone.blood`) |
+| Coralmere | pools over their rims | never: sand lands have no springs in walls |
+| Rimefall | frozen falls on steep cliffs | no |
+| Cinderscar | lava over an edge of its bed | no |
+
+Echospire's springs keep the first three as tests. The other biomes have their own older tests for some of them; bring them under these names when you touch their falls.
+
 ## Shapes
 
 - Few, large, painted triangles. `carve.blood` finds worn edges, creases and moss from the shape itself.
@@ -179,7 +200,7 @@ The canyons of the stone creatures: `biomes/echospire/`. Its picture is `inspira
 | One can walk from the rivers up to the high country: dry side canyons climb gently, and what is level hangs together. | `canyon_at`, test |
 | A bridge rests on the wall itself at both ends, and there is room below it. | `spans.blood`, test |
 | Geodes and shelters keep a free way out. | `place.blood` |
-| Water leaves a wall only where it comes down in a river. | `Spring`, test |
+| Water leaves a wall only where it comes down in a river, through a mouth with rock above it, and falls free. It leaves with speed, because the wall often stands some metres back from the river. | `Spring`, `mouth`, tests |
 | Rocks float only above large crystals, touch nothing, and can be stood on. The air rises in the light below them. | `place.blood`, tests |
 | What is drawn is what one stands on. | test |
 
