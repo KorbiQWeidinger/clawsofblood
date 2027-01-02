@@ -36,7 +36,7 @@ test "when the one he has locked on to is gone, the next one who goes for him fo
 
 /// Goes on for `seconds` locked on to somebody who stands at [0, 55, -14], with the stick at `turn`. Returns the least and the
 /// most he was away from him, and how much of the time after the first second the picture showed him.
-priv fn rounds(b: hoozap_moves.Bird, turn: f32, climb: f32, aspect: f32, seconds: f32) -> (f32, f32, f32) {
+priv fn goes_round(b: hoozap_moves.Bird, turn: f32, climb: f32, aspect: f32, seconds: f32) -> (f32, f32, f32) {
     let b = b
     let o = hoozap_moves.Bird { x: 0.0, y: 55.0, z: -14.0, speed: 0.0, on: .Ground }
     let c = hoozap_moves.Camera.behind(b, aspect)
@@ -77,13 +77,13 @@ priv fn rounds(b: hoozap_moves.Bird, turn: f32, climb: f32, aspect: f32, seconds
 test "locked on, the stick to the side leads round him, on foot and in the air, and the picture keeps him" {
     for aspect in [0.5f32, 1.8] {
         for turn in [-1.0f32, 1.0] {
-            let (least, most, seen) = rounds(hoozap_moves.Bird { y: 55.0, speed: 5.0, on: .Ground }, turn, 0.0, aspect, 8.0)
+            let (least, most, seen) = goes_round(hoozap_moves.Bird { y: 55.0, speed: 5.0, on: .Ground }, turn, 0.0, aspect, 8.0)
             assert least > 8.0 && most < 25.0 && seen > 0.99
-            let (least, most, seen) = rounds(hoozap_moves.Bird { y: 58.0, z: 12.0, speed: 11.0, on: .Air }, turn, 0.0, aspect, 8.0)
+            let (least, most, seen) = goes_round(hoozap_moves.Bird { y: 58.0, z: 12.0, speed: 11.0, on: .Air }, turn, 0.0, aspect, 8.0)
             assert least > 6.0 && most < 40.0 && seen > 0.95
         }
         // On foot back leads away from him and he stays in the picture.
-        let (least, _, seen) = rounds(hoozap_moves.Bird { y: 55.0, speed: 5.0, on: .Ground }, 0.0, -1.0, aspect, 5.0)
+        let (least, _, seen) = goes_round(hoozap_moves.Bird { y: 55.0, speed: 5.0, on: .Ground }, 0.0, -1.0, aspect, 5.0)
         assert least > 13.0 && seen > 0.99
     }
 }
