@@ -4,7 +4,7 @@
 //
 // Each EXPRESSION runs in the page, which is opened with #hold, and gives a picture as a data URL. See SKILL.md for some.
 // DIST names another built site than ./dist, TOUCH=1 opens the page as a phone does.
-const { site, save } = require('./browser.js'), { devices } = require('playwright');
+const { site, save, playwright } = require('./browser.js'), { devices } = playwright();
 
 (async () => {
   const [address, folder, ...wanted] = process.argv.slice(2);

@@ -3,7 +3,6 @@
 set -eu
 out=$1
 cd "$(dirname "$0")"
-mkdir -p "$out" ../build
-../scripts.sh compile
-blood build sounds.root -o ../build/sounds.wasm --emit cdylib --target wasm32-unknown-unknown
-blood run sounds.bundle.main -- ../build/sounds.wasm "$out"
+mkdir -p "$out"
+../modules.sh sounds
+../build/sounds-bundle ../build/sounds.wasm "$out"

@@ -4,9 +4,8 @@
 set -eu
 name=$1 out=$2 from=${3:-$1}
 cd "$(dirname "$0")/../$from"
-mkdir -p "$out" ../../build
-../../scripts.sh compile
-blood build "$from.root" -o "../../build/$from.wasm" --emit cdylib --target wasm32-unknown-unknown
+mkdir -p "$out"
+../../modules.sh "creatures/$from" creatures/evolutions
 cd ../evolutions
-blood run evolutions.bundle.main -- alone "$out/index.html" "$name" "$from"
+../../build/evolutions-bundle alone "$out/index.html" "$name" "$from"
 cp "../$name/inspiration.png" "$out/inspiration.png"

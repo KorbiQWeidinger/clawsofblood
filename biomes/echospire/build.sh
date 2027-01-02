@@ -3,10 +3,9 @@
 set -eu
 out=${1:?usage: build.sh OUTPUT_FOLDER}
 cd "$(dirname "$0")"
-mkdir -p "$out" build
-blood build echospire.root -o build/echospire.wasm --emit cdylib --target wasm32-unknown-unknown
-../../scripts.sh compile
+mkdir -p "$out"
+../../modules.sh biomes/echospire
 js=../../build/js
-cp build/echospire.wasm "$js/biomes/echospire/draw.js" "$js/biomes/echospire/world.js" "$js/engine/fly.js" "$out/"
+cp ../../build/echospire.wasm "$js/biomes/echospire/draw.js" "$js/biomes/echospire/world.js" "$js/engine/fly.js" "$out/"
 mark=$(cat "$out/echospire.wasm" "$out/draw.js" "$out/world.js" "$out/fly.js" | cksum | cut -d' ' -f1)
 sed -e "s|@@MARK@@|$mark|g" page.html > "$out/index.html"
