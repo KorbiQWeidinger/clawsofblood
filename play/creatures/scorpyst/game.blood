@@ -1,0 +1,254 @@
+/// How the crystal scorpions (Scorpyst and Scorpeak) move in the game, and what is seen of their attacks. Their own rules are
+/// in creatures/scorpyst/moves; feet.blood tells them what the world is like and makes them leap, dash and come back, as all
+/// who stay on the ground. They walk on the ground only: the walls and ceilings of their own page are not in the game.
+///
+/// Their attacks are the four types by the numbers of their own book: nothing here hurts anybody.
+namespace play
+
+/// So far ahead the sting strikes where nobody is, in units of the first form.
+const STINGS_AHEAD: f32 = 1.7
+/// Closer than this to what stops it, it stands still, in metres.
+const SCORP_SHY: f32 = 0.5
+
+/// Its own state in the limbs of the game: how it turns, how many rounds its legs have made, and how it holds itself.
+@derive(Copy)
+pub struct Scorpyst { spin: f32 = 0.0, pace: f32 = 0.0, clock: f32 = 0.0, joints: [f32; 36] = [0.0; 36] }
+
+/// Its row in the one list, see kin.blood.
+pub fn scorpyst() -> Kin {
+    Kin {
+        facts: scorpyst_moves.facts, frame: on_legs, plan: plan_geode, shader: scorp_shader, way_of: Limbs.way_of_scorp, leaves: leaves_sting
+        gait: .Some(Gait { mirror: Limbs.mirror_scorp, hover: Limbs.hover_scorp, step: Limbs.step_scorp, follow: Limbs.follow_scorp, joints: scorp_joints })
+        ..plain(SCORPIONS)
+    }
+}
+
+/// Its shaders: the crystals and the light of its attacks, then those it comes into the world with and leaves it with, which are the owls'.
+fn scorp_shader(n: u32) -> str { if n < 4 { scorpyst_moves.shader(n) } else if n < 6 { hoozap_moves.birth_shader(n - 4) } else if n == 6 { hoozap_moves.death_shader() } else { "" } }
+
+/// One that stands at `at` and looks where `yaw` of the game points, as its own book knows it.
+priv fn scorp_crawler(form: u32, at: [f64; 3], yaw: f32) -> scorpyst_moves.Crawler {
+    let (s, c) = std.f32.sin_cos(yaw)
+    let ahead = math.Vec3.new(s, 0.0, -c)
+    scorpyst_moves.Crawler { stage: stage_of(form).to_u64(), at, ahead, north: ahead }
+}
+
+priv fn Limbs.scorp_is(mut m: Limbs, which: u32) { if m.form != which { m = Limbs { form: which, climbs: m.climbs } } }
+
+/// Lets its body follow what it does: `speed` as its own rules count it.
+priv fn Limbs.scorp_holds(mut m: Limbs, a: hoozap_moves.Attack, dt: f32) {
+    let s = m.own.scorpyst
+    s.clock = (s.clock + dt) % 1000.0
+    let it = scorp_crawler(m.form, [0.0; 3], m.feet.yaw)
+    it.speed = m.feet.speed
+    it.spin = s.spin
+    it.pace = s.pace
+    it.falls = if m.feet.leaps { 1.0 } else { 0.0 }
+    // Legs that go, by how far one round of them takes it.
+    s.pace += m.feet.speed * dt / it.stride() + (if m.feet.speed < 0.6 { s.spin.abs() * dt / scorpyst_moves.TURN } else { 0.0 })
+    s.pace -= std.f32.floor(s.pace)
+    it.pace = s.pace
+    let now = scorpyst_moves.Attack {}
+    if rules.family_of_attack(a.kind) == SCORPIONS { now = scorpyst_moves.Attack { kind: a.kind, time: a.time, far: a.far } }
+    let all = scorpyst_moves.pose_of(it, now, [0.0; 16], s.clock)
+    for i in 0..36 { s.joints[i] = all[i] }
+    m.own.scorpyst = s
+}
+
+/// On its legs or in the air, by `dt` seconds.
+priv fn Limbs.scorp_walks(mut m: Limbs, mut b: hoozap_moves.Bird, w: rules.Wish, here: Lie, dt: f32) {
+    let of = form_of(m.form)
+    let f = m.feet
+    let body = scorpyst_moves.body(stage_of(m.form).to_u64())
+    if f.leaps {
+        // The stick has steered it already, see [[Limbs.sets_out]].
+        f.rise -= FALLS_BY * dt
+        f.y += (f.rise * dt).to_f64()
+        if m.ahead < SCORP_SHY && !m.thrown { f.speed = 0.0 }
+        if here.some && f.rise <= 0.0 && f.y.to_f32() <= here.top() {
+            b.fell = -f.rise
+            f.y = here.top().to_f64()
+            f.leaps = false
+            f.rise = 0.0
+        }
+        m.own.scorpyst.spin = 0.0
+    } else {
+        let go = hoozap_moves.sat(w.go)
+        let off = if go > 0.05 { around(f.yaw, w.aim) } else { 0.0 }
+        let spin = std.f32.clamp(off * 6.0, -body.nimble, body.nimble)
+        m.own.scorpyst.spin += (spin - m.own.scorpyst.spin) * hoozap_moves.ease(10.0, dt)
+        f.yaw += m.own.scorpyst.spin * dt
+        let want = (if go <= 0.05 { 0.0 } else { hoozap_moves.mix(of.walk * hoozap_moves.sat(go / 0.45), of.run, hoozap_moves.smooth(0.45, 0.95, go)) }) * hoozap_moves.mix(1.0, 0.25, hoozap_moves.sat((off.abs() - 0.5) / 1.2))
+        want = std.f32.min(want, std.f32.sqrt(std.f32.max(0.0, m.ahead - SCORP_SHY) * 24.0))
+        f.speed += (want - f.speed) * hoozap_moves.ease(if want > f.speed { 3.6 } else { 7.0 }, dt)
+        if want == 0.0 && (f.speed < 0.05 || m.ahead < SCORP_SHY) { f.speed = 0.0 }
+        // The ground ends under it.
+        if !here.some || f.y.to_f32() - here.top() > 0.5 {
+            f.leaps = true
+            f.rise = 0.0
+        } else { f.y = here.top().to_f64() }
+    }
+    let (s, c) = std.f32.sin_cos(f.yaw)
+    f.x += (s * f.speed * dt).to_f64()
+    f.z -= (c * f.speed * dt).to_f64()
+    m.feet = f
+}
+
+/// Writes how it goes into its body.
+priv fn Limbs.scorp_tells(m: Limbs, mut b: hoozap_moves.Bird) {
+    b.spin = m.own.scorpyst.spin
+    b.pace = m.own.scorpyst.pace
+}
+
+/// Moves it by `dt` seconds, see [[Limbs.step]].
+fn Limbs.step_scorp(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack, wish: hoozap_moves.Wish, mut floor: Floor, wood: Wood, dt: f32) {
+    m.scorp_is(b.form)
+    let (here, w) = m.sets_out(mut b, wish, false, mut floor, wood, dt)
+    if a.mark != m.mark && dash_of(a.kind) is .Some(_) && a.time < a.of.busy {
+        m.mark = a.mark
+        m.leapt(a)
+    }
+    let k = m.quick(b)
+    if !m.rides(a) { m.scorp_walks(mut b, w, here, dt * k) }
+    // The ground makes its leaps cheap again.
+    if !m.feet.leaps && !m.rides(a) { m.leaps = 0 }
+    m.arrives(mut b, here, mut floor, wood, dt)
+    m.scorp_holds(a, dt)
+    m.scorp_tells(mut b)
+}
+
+/// Lets its body go on moving while something else says where it is, see [[Limbs.mirror]].
+fn Limbs.mirror_scorp(mut m: Limbs, b: hoozap_moves.Bird, a: hoozap_moves.Attack, dt: f32) {
+    m.scorp_is(b.form)
+    let k = b.swift / SWIFT
+    let leaps = b.climb.abs() > 0.05
+    m.feet = Feet { x: b.x, y: b.y - b.body().stand().to_f64(), z: b.z, yaw: b.yaw, speed: b.speed / k, leaps, rise: if leaps { std.f32.tan(b.climb) * std.f32.max(b.speed, 3.0) } else { 0.0 } }
+    m.own.scorpyst.spin = b.spin
+    m.scorp_holds(a, dt)
+}
+
+/// Somebody else's, see [[Limbs.follow]].
+fn Limbs.follow_scorp(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack, dt: f32) -> bool {
+    m.scorp_is(b.form)
+    m.feet = Feet { x: b.x, y: b.y - b.body().stand().to_f64(), z: b.z, yaw: b.yaw }
+    if !m.rides(a) {
+        m.mirror_scorp(b, a, dt)
+        return false
+    }
+    m.stands(mut b)
+    m.scorp_holds(a, dt)
+    true
+}
+
+/// It runs on the spot, see [[Limbs.hover]].
+fn Limbs.hover_scorp(mut m: Limbs, b: hoozap_moves.Bird, go: f32, dt: f32) {
+    m.mirror_scorp(hoozap_moves.Bird { on: .Ground, climb: 0.0, swift: SWIFT, speed: form_of(b.form).run * go, ..b }, hoozap_moves.Attack {}, dt)
+}
+
+fn scorp_joints(m: Limbs) -> [f32; 36] { m.own.scorpyst.joints }
+
+// ---- Its attacks ----
+
+/// Which way a dash of its takes and how far, or which part of a shot's way is free, see [[Limbs.way_of]].
+fn Limbs.way_of_scorp(m: Limbs, mut p: hoozap_moves.Plan, b: hoozap_moves.Bird, mut floor: Floor, wood: Wood, lives: [hoozap_moves.Life]) -> Option<(u64, f32)> {
+    if p.of.place == hoozap_moves.SHOT { return .Some(low_way(p, b, wood, lives)) }
+    if !lunges(p.kind) { return .Some((0, p.far)) }
+    let f = Feet { x: b.x, y: b.y - b.body().stand().to_f64(), z: b.z }
+    m.lunge(mut p, b, if m.feet.leaps { .None } else { .Some(m.open_way(f, mut floor, wood, std.f32.atan2(p.ways[0].x, -p.ways[0].z), p.far, form_of(b.form), false)) }, wood)
+}
+
+/// Plans one of its own attacks, see [[plan]].
+fn plan_geode(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hoozap_moves.Wish, lives: [hoozap_moves.Life], kept: u32) -> hoozap_moves.Plan {
+    let of = facts(kind)
+    if of.place == hoozap_moves.DASH { return dash_over(a, kind, b, wish, lives, kept) }
+    let p = a.find(kind, of, b, lives, kept)
+    if of.place == hoozap_moves.BLOW && p.aimed == 0 {
+        // The sting strikes just before it, not far off.
+        let way = p.ways[0]
+        p.far = STINGS_AHEAD * scorpyst_moves.body(stage_of(b.form).to_u64()).big
+        p.goal = [b.x + (way.x * p.far).to_f64(), b.y, b.z + (way.z * p.far).to_f64()]
+    }
+    p
+}
+
+/// Its shots leave the tip of its sting.
+fn leaves_sting(a: hoozap_moves.Attack) -> [f64; 3] {
+    let tip = scorpyst_moves.body(stage_of(a.form).to_u64()).sting
+    let flat = std.f32.max(std.f32.sqrt(a.way.x * a.way.x + a.way.z * a.way.z), 0.05)
+    [a.from[0] + (a.way.x / flat * tip[1]).to_f64(), a.from[1] + tip[0].to_f64(), a.from[2] + (a.way.z / flat * tip[1]).to_f64()]
+}
+
+// ---- What the page draws ----
+
+/// Numbers of one attack in [[geodes_of_scorpions]]: how many lines of light and of crystals it has, which form its owner has,
+/// one spare, then twelve lines of twelve numbers of light and as many of crystals, see creatures/scorpyst/moves/lights.blood.
+pub const GEODES: u64 = 292
+
+priv fn gleaming(a: hoozap_moves.Attack, b: hoozap_moves.Bird, c: hoozap_moves.Camera, who: u32, mut all: Vec<f32>, mut whose: Vec<u32>) {
+    if rules.family_of_attack(a.kind) != SCORPIONS || a.time > a.of.lasts || a.fails() { return }
+    // All of it is drawn as seen from the camera.
+    let from = [a.from[0] - c.x, a.from[1] - c.y, a.from[2] - c.z]
+    let yaw = if a.way.x * a.way.x + a.way.z * a.way.z > 0.01 { std.f32.atan2(a.way.x, -a.way.z) } else { b.yaw }
+    let began = scorp_crawler(a.form, from, yaw)
+    let now = scorp_crawler(a.form, [b.x - c.x, b.y - b.body().stand().to_f64() - c.y, b.z - c.z], yaw)
+    let it = scorpyst_moves.Attack { kind: a.kind, time: a.time, mark: a.mark.to_u32(), from: began, far: a.far }
+    let lights = slizzle_moves.Lights {}
+    let gems = slizzle_moves.Lights {}
+    let rocks = slizzle_moves.Lights {}
+    let fires = slizzle_moves.Lights {}
+    let stones = slizzle_moves.Lights {}
+    if a.kind == scorpyst_moves.PRISM_BEAM {
+        let tip = leaves(a)
+        let end = a.now
+        // One that misses goes past, and one at nobody stays level.
+        if a.aimed != 0 && a.missed { let by = hoozap_moves.beside(a.way).scale(1.9); end = [end[0] + by.x.to_f64(), end[1], end[2] + by.z.to_f64()] }
+        if a.aimed == 0 && !a.walled { end = [end[0], tip[1], end[2]] }
+        it.path[0] = [tip[0] - c.x, tip[1] - c.y, tip[2] - c.z]
+        it.path[1] = [end[0] - c.x, end[1] - c.y, end[2] - c.z]
+        it.knots = 2
+    }
+    if a.kind == scorpyst_moves.GEODE_BURST {
+        let ground = from[1]
+        it.burst_begin({ p => (p[1] - ground).to_f32() }, { _p => false })
+    }
+    let owner = if a.kind == scorpyst_moves.GEODE_GUARD || a.kind == scorpyst_moves.WALL_DART { now } else { began }
+    it.show(owner, mut lights, mut gems, mut fires, mut stones, mut rocks)
+    if a.kind == scorpyst_moves.GEODE_BURST {
+        // The crystals it pushes up, as long as the attack lasts.
+        let hit = scorpyst_moves.BURST_FACTS.windup
+        let there = scorpyst_moves.hill(hit, hit + 0.22, a.of.lasts - 0.4, a.of.lasts, a.time)
+        for i in 0..it.seeds {
+            let g = it.grows[i]
+            gems.add(slizzle_moves.Light { what: scorpyst_moves.CLUSTER, strong: there, time: a.time - hit, seed: g.seed, at: g.at, size: scorpyst_moves.TALL * g.big, way: [g.up.x, g.up.y, g.up.z], more: 0.9 * std.f32.exp(-std.f32.max(0.0, a.time - hit) * 2.2) })
+        }
+    }
+    if lights.n == 0 && gems.n == 0 { return }
+    all.push(lights.n.to_f32())
+    all.push(gems.n.to_f32())
+    all.push(stage_of(a.form).to_f32())
+    all.push(0.0)
+    for v in lights.all { all.push(v) }
+    for v in gems.all { all.push(v) }
+    whose.push(who)
+}
+
+/// Writes the light and the crystals of every scorpion's own attacks, as [[waters]] does with the dragons' water.
+@export("play_geodes")
+pub fn geodes_of_scorpions(id: u64, flock: u64, people: u64, mine: u32, mut out: [f32], mut whose: [u32]) -> u32 {
+    let .Some((c, b, s)) = std.hot.try_with_box<Flight, (hoozap_moves.Camera, hoozap_moves.Bird, hoozap_moves.Strikes)>(id) { f => (f.camera, f.bird, f.strikes) } else { return 0 }
+    let all: Vec<f32> = []
+    let looks: Vec<u32> = []
+    for a in [s.now, s.past[0], s.past[1]] { gleaming(a, b, c, mine, mut all, mut looks) }
+    let _ = std.hot.try_with_box<Others, bool>(people) { q =>
+        for o in q.all { for a in [o.attack, o.past[0], o.past[1]] { gleaming(a, o.bird, c, o.look, mut all, mut looks) } }
+        true
+    }
+    let _ = std.hot.try_with_box<Flock, bool>(flock) { f =>
+        for w in f.all { gleaming(w.attack, w.bird, c, w.seed, mut all, mut looks) }
+        true
+    }
+    let n = std.num.min(looks.len(), std.num.min(out.len() / GEODES, whose.len()))
+    for i in 0..n * GEODES { out[i] = all[i] }
+    for i in 0..n { whose[i] = looks[i] }
+    n.to_u32()
+}
