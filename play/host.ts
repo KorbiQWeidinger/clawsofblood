@@ -49,7 +49,7 @@ interface Window {
   const room = <A>(m: BloodModule, bytes: number) => { const p = m.blood_alloc(bytes, 16) >>> 0; if (!p) throw Error('out of memory'); return p as At<A>; };
   const /** Whose eggs lie in the nests. The page is not ready without him, so that nobody waits for what hatches. */ NESTS = Plugs.nests, YOUNG = (NESTS?.family ?? 0) * 3, modules = Promise.all([load<PlayModule>('play.wasm'), ...(NESTS ? [load(`${NESTS.forms[0].from}.wasm`)] : [])]), blood = load<DropsModule>('drops.wasm');
 
-  // Nothing on the screen explains the controls. They stand in the menu.
+  // How a move is done stands in the menu. On the screen are only the sticks and buttons of a touch screen, see sticks.ts.
   let started = false, clock = 0;
   const controls = Controls(canvas); Menu.begin(controls);
 
@@ -221,7 +221,7 @@ interface Window {
     }
   };
   // How the player stands, and those who are falling apart: where, for how long, and who it is.
-  const FALLEN = 2.2, PLACED = 16; const STATE = 12; let stateAt: At<Float32Array>, state = new Float32Array(STATE), down = false, falls: { who: number; at: number[]; since: number; seed: number; form: number }[] = []; const struck = new Map<number, number>();
+  const FALLEN = 2.2, PLACED = 16, ROUNDS = 24; const STATE = 12; let stateAt: At<Float32Array>, state = new Float32Array(STATE), down = false, falls: { who: number; at: number[]; since: number; seed: number; form: number }[] = []; const struck = new Map<number, number>();
   /** A strong and a weak hit are heard, whoever is hit: once each time the seconds since somebody's last hit begin again. */
   const hits = new Map<number, number>();
   const beat = () => {
@@ -382,7 +382,7 @@ interface Window {
     // Making the text may move the memory, so its buffer is only looked up afterwards.
     const read = (m: BloodModule, at: number, n: number) => new TextDecoder().decode(new Uint8Array(m.memory.buffer, at, n));
     const own = (i: number) => { const n = x.play_shader(i, textX, TEXT); return read(x, textX, n); };
-    const air = program(own(8), own(9)), places = program(own(12), own(13)), placed = room<Float32Array>(x, PLACED * 24 * 4), shade = program(own(10), own(11)), scene = (fragment: string) => fragment.replace('void main(){', 'void bare_(){') + own(15);
+    const air = program(own(8), own(9)), places = program(own(12), own(13)), ball = program(own(16), own(17)), rounds = room<Float32Array>(x, ROUNDS * 32), placed = room<Float32Array>(x, PLACED * 24 * 4), shade = program(own(10), own(11)), scene = (fragment: string) => fragment.replace('void main(){', 'void bare_(){') + own(15);
     // Every plugged creature gets ready what it draws its own attacks with, see plugs.ts.
     const tools = (p: Plug): PlugTools => ({ gl, x, program, shader: n => own(Plugs.shader(p.family, n)), scene, room: bytes => room(x, bytes), dye: (seed, form) => birds.kin(seed, form), tint: (seed, form) => birds.tint(seed, form) });
     const plugged = [...Plugs.all].sort((a, b) => (a.layer ?? 0) - (b.layer ?? 0)).flatMap(p => p.attacks ? [p.attacks(tools(p))] : []);
@@ -573,6 +573,13 @@ interface Window {
       // What the plugged creatures draw of their attacks, in the order of their `layer`.
       const frame: PlugFrame = { id, flock, others, me: seedOf(me), lens: v.subarray(0, 16), cam, clock, high: canvas.height, strikes, targets, falls: falls.map(f => ({ seed: f.seed, form: f.form, since: f.since, at: [f.at[0] - cam.x, f.at[1] - cam.y, f.at[2] - cam.z] })) };
       for (const draw of plugged) draw(frame);
+      // The ball in which the large area attacks strike, see rounds.blood.
+      const balls = x.play_rounds(id, flock, others, rounds, ROUNDS * 8);
+      if (balls) {
+        const all = new Float32Array(x.memory.buffer, rounds, balls * 8); gl.useProgram(ball.p); gl.bindVertexArray(none); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR); gl.uniformMatrix4fv(ball.u('lens'), false, v.subarray(0, 16)); gl.uniform1f(ball.u('time'), clock % 1000);
+        for (let i = 0; i < balls; i++) { gl.uniform4fv(ball.u('ball'), all.subarray(i * 8, i * 8 + 4)); gl.uniform4fv(ball.u('tint'), all.subarray(i * 8 + 4, i * 8 + 8)); gl.drawArrays(gl.TRIANGLES, 0, 512 * 6); }
+        gl.bindVertexArray(null); gl.blendFunc(gl.ONE, gl.ONE);
+      }
       say(targets);
       gl.disable(gl.BLEND);
     };

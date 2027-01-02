@@ -21,7 +21,7 @@ pub struct Flurrup { body: flurrup_moves.Wolf = flurrup_moves.Wolf {}, pose: flu
 /// Its row in the one list, see kin.blood.
 pub fn flurrup() -> Kin {
     Kin {
-        facts: wolf_facts, frame: on_legs, plan: plan_frost, shader: wolf_shader, way_of: Limbs.way_of_wolf, reaches: reaches_wolf
+        facts: wolf_facts, frame: on_legs, plan: plan_frost, shader: wolf_shader, way_of: Limbs.way_of_wolf
         gait: .Some(Gait { mirror: Limbs.mirror_wolf, hover: Limbs.hover_wolf, step: Limbs.step_wolf, follow: Limbs.follow_wolf, joints: wolf_joints })
         ..plain(WOLVES)
     }
@@ -37,16 +37,13 @@ pub fn wolf_facts(kind: u32) -> rules.Facts {
         flurrup_moves.SHARD_VOLLEY => rules.Facts { fast: 25.0, gap: 0.05, push: 1.0, ..f },
         flurrup_moves.FROST_LUNGE => rules.Facts { fast: 21.4, wide: 0.9, push: 8.0, stun: 0.3, ..f },
         // The cold is drawn quick at first and slower at the end. At this pace the edge that hits is never far from the drawn one.
-        flurrup_moves.FROST_HOWL => rules.Facts { fast: 14.0, wide: f.reach, tall: 2.2, push: 3.0, ..f },
+        flurrup_moves.FROST_HOWL => rules.Facts { fast: 14.0, wide: f.reach, push: 3.0, ..f },
         // It strikes when the jaws have closed.
         flurrup_moves.GLACIER_BITE => rules.Facts { windup: f.windup + CLOSES, wide: 0.9, stun: 0.5, ..f },
         flurrup_moves.SHARD_RING => rules.Facts { wide: f.reach, gap: 0.8, push: 4.0, ..f },
         _ => f,
     }
 }
-
-/// What stays on the ground reaches nobody above it, see [[Kin.reaches]].
-fn reaches_wolf(kind: u32, _b: hoozap_moves.Bird, low: bool) -> bool { kind != flurrup_moves.FROST_HOWL || low }
 
 /// Takes over from its feet where it is.
 priv fn Limbs.wolf_on(mut m: Limbs) {
@@ -229,7 +226,7 @@ pub fn frost(a: hoozap_moves.Attack) -> flurrup_moves.Attack {
         f.ground = under(at[0], at[1] + 0.5, at[2]).to_f64()
         return f
     }
-    f.ground = under(a.from[0], a.from[1], a.from[2]).to_f64()
+    f.ground = lies_under(a.from)
     f
 }
 

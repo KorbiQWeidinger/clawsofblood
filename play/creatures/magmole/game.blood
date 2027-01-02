@@ -36,7 +36,7 @@ pub struct Magmole {
 /// Its row in the one list, see kin.blood.
 pub fn magmole() -> Kin {
     Kin {
-        facts: mole_facts, frame: mole_frame, plan: plan_mole, way_of: Limbs.way_of_mole, leaves: leaves_mole, shader: mole_shader, reaches: reaches_mole
+        facts: mole_facts, frame: mole_frame, plan: plan_mole, way_of: Limbs.way_of_mole, leaves: leaves_mole, shader: mole_shader
         gait: .Some(Gait { mirror: Limbs.mirror_mole, hover: Limbs.hover_mole, step: Limbs.step_mole, follow: Limbs.follow_mole, joints: mole_joints })
         ..plain(MOLES)
     }
@@ -61,13 +61,10 @@ pub fn mole_facts(kind: u32) -> rules.Facts {
         magmole_moves.BURROW => rules.Facts { windup: 0.55, fast: 15.0, wide: 1.45, vanishes: true, ..f },
         magmole_moves.BASALT_SHELL => rules.Facts { reach: 1.0, after: rules.After { guards: MOLE_OPENS - f.windup, through: 0.2 }, ..f },
         // It strikes when the crack has arrived.
-        magmole_moves.QUAKE => rules.Facts { windup: 1.0, wide: 0.95, tall: 1.4, ..f },
+        magmole_moves.QUAKE => rules.Facts { windup: 1.0, wide: 0.95, ..f },
         _ => f,
     }
 }
-
-/// What runs over the ground reaches nobody above it, see [[Kin.reaches]].
-fn reaches_mole(kind: u32, _b: hoozap_moves.Bird, low: bool) -> bool { kind != magmole_moves.QUAKE || low }
 
 /// The yaw of the mole's book for a yaw of the game, and the other way round.
 fn mole_turn(yaw: f32) -> f32 { magmole_moves.round_turn(std.f32.PI - yaw) }
@@ -314,7 +311,7 @@ priv fn molten(a: hoozap_moves.Attack, b: hoozap_moves.Bird, mut fires: slizzle_
         // A block that goes past does so where everybody can see it.
         if a.kind == magmole_moves.ROCK_TOSS && a.missed && !a.walled { at = [at[0] + (std.f32.cos(yaw) * CLEARS * 0.5).to_f64(), at[1] + 0.6, at[2] - (std.f32.sin(yaw) * CLEARS * 0.5).to_f64()] }
         s.at[0] = at
-        s.feet[0] = under(at[0], at[1] + 0.5, at[2]).to_f64()
+        s.feet[0] = if a.kind == magmole_moves.QUAKE { lies_under(at) } else { under(at[0], at[1] + 0.5, at[2]).to_f64() }
         // The block arrives when the rules of a shot say, whatever the book makes of its way.
         let leaves = facts(a.kind).windup
         if a.kind == magmole_moves.ROCK_TOSS && s.time > leaves {

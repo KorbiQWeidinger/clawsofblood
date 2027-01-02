@@ -73,7 +73,9 @@ pub struct Facts {
     pub fast: f32 = 0.0
     /// How wide it is: how close a dash has to pass, how far a burst reaches, how far around its place a blow strikes.
     pub wide: f32 = 0.0
-    /// How far up a burst or a blow over the ground reaches. 0 for one that is as high as it is wide, all around its middle.
+    /// How high a wave is that rolls over the ground, a blow with `fast`. Only such a wave has a height: whatever else strikes an
+    /// area reaches `wide` metres from its middle on all sides, above and below as well, so that it hits in the air too
+    /// (Korbi, 2 January 2027: "make all area attacks hit in a circle (general rule) so they are usable when flying").
     pub tall: f32 = 0.0
     /// Seconds between two of its parts.
     pub gap: f32 = 0.0
@@ -126,7 +128,7 @@ pub fn limits(place: u32) -> Limits {
     }
     if place == SHOT { return Limits { fast: Span { least: 15.0, most: 80.0 }, wide: Span { least: 0.0, most: 3.0 }, needs_fast: true, ..all } }
     if place == DASH { return Limits { hurt: Span { least: 0.0, most: 60.0 }, fast: Span { least: 15.0, most: 60.0 }, wide: Span { least: 0.3, most: 2.5 }, arc: Span { least: 0.0, most: 0.3 }, needs_wide: true, ..all } }
-    if place == BURST { return Limits { hurt: Span { least: 0.0, most: 45.0 }, fast: Span { least: 5.0, most: 30.0 }, wide: Span { least: 1.0, most: 8.0 }, tall: Span { least: 0.5, most: 4.0 }, needs_wide: true, ..all } }
+    if place == BURST { return Limits { hurt: Span { least: 0.0, most: 45.0 }, fast: Span { least: 5.0, most: 30.0 }, wide: Span { least: 1.0, most: 8.0 }, needs_wide: true, ..all } }
     Limits { hurt: Span { least: 0.0, most: 80.0 }, fast: Span { least: 10.0, most: 60.0 }, wide: Span { least: 0.3, most: 8.0 }, tall: Span { least: 0.5, most: 6.0 }, jumps: Span { least: 0.0, most: 2.0 }, needs_wide: true, ..all }
 }
 
@@ -143,6 +145,7 @@ pub fn unfit(a: Facts) -> str {
     if a.fast != 0.0 && !l.fast.holds(a.fast) { return "how fast it is is out of bounds" }
     if a.wide != 0.0 && !l.wide.holds(a.wide) { return "how wide it is is out of bounds" }
     if a.tall != 0.0 && !l.tall.holds(a.tall) { return "how tall it is is out of bounds" }
+    if a.tall != 0.0 && (a.fast == 0.0 || a.parts > 1) { return "only a wave that rolls has a height, every other area is round" }
     if a.parts > 1 && !l.gap.holds(a.gap) { return "the gap between its parts is out of bounds" }
     if !l.push.holds(a.push) { return "its push is out of bounds" }
     if !l.stun.holds(a.stun) { return "its stun is out of bounds" }
