@@ -1,0 +1,126 @@
+/// Preysicle in the game, see game.blood beside this file. What it shares with others is tested in the tests beside play/.
+/// Rimefall is only there in the one world, so the tests that stand on its ground run there, see biomes/world.sh.
+namespace play
+
+priv const MANTIS_AIR: hoozap_moves.Around = hoozap_moves.Around { air: math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }, ground: 0.0, ahead: [0.0; 6] }
+
+/// Level, firm ground of Rimefall with room all around.
+priv fn mantis_snow() -> (f64, f32, f64) {
+    for i in 0..250000u32 {
+        let x = (i % 500).to_f64() * 12.0 - 3000.0
+        let z = (i / 500).to_f64() * 12.0 - 3000.0
+        if border.here(x, z) != border.RIMEFALL || border.within(border.RIMEFALL, x, z) < 40.0 { continue }
+        let s = spot(border.RIMEFALL, x, z)
+        if s.kind == rules.WATERY { continue }
+        let level = true
+        for k in 0..8 {
+            let (sa, ca) = std.f64.sin_cos(k.to_f64() * 0.7854)
+            for r in [3.0f64, 7.0, 12.0] {
+                if level {
+                    let t = spot(border.RIMEFALL, x + sa * r, z + ca * r)
+                    if t.kind == rules.WATERY || (t.height - s.height).abs() > 1.2 { level = false }
+                }
+            }
+        }
+        if level { return (x, s.height, z) }
+    }
+    assert false
+    (0.0, 0.0, 0.0)
+}
+
+/// A Preysicle standing there.
+priv fn mantis_stands() -> (hoozap_moves.Bird, Limbs, Floor) {
+    let (x, high, z) = mantis_snow()
+    let b = hoozap_moves.Bird { x, z, swift: SWIFT, on: .Ground }
+    dress(mut b, 21)
+    b.y = (high + b.body().stand()).to_f64()
+    let m = Limbs {}
+    m.fit(b)
+    let floor = Floor {}
+    wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 0.3)
+    (b, m, floor)
+}
+
+test "Preysicle's form and attacks keep to the limits, and the wild ones live in Rimefall with the wolves" {
+    let all: Vec<rules.Facts> = [mantis_facts(k) for k in preysicle_moves.ALL]
+    assert rules.wrong([form_of(21)], all) == ""
+    for a in all { assert "${a.key} ${rules.unfit(a)}" == "${a.key} " }
+    for biome in border.VOLTWOOD..=border.ECHOSPIRE { assert (habitat(biome).share(MANTISES) > 0) == (biome == border.RIMEFALL) }
+    assert habitat(border.RIMEFALL).share(WOLVES) > 0
+}
+
+test "the one world: Preysicle stands on the ground of Rimefall and walks where the stick points" {
+    if !border.OPEN { return }
+    let (b, m, floor) = mantis_stands()
+    assert b.on == .Ground && ((b.y - b.body().stand().to_f64()).to_f32() - spot(border.RIMEFALL, b.x, b.z).height).abs() < 0.15
+    let z = b.z
+    wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish { go: 1.0, aim: 0.0 }, mut floor, 1.0)
+    assert b.on == .Ground && z - b.z > 3.0 && z - b.z < 9.0 && ((b.y - b.body().stand().to_f64()).to_f32() - spot(border.RIMEFALL, b.x, b.z).height).abs() < 0.3
+}
+
+/// What attack `kind` takes from somebody who stands still `far` metres ahead, over six seconds.
+priv fn mantis_takes(kind: u32, far: f64) -> i32 {
+    let (b, m, floor) = mantis_stands()
+    let l = hoozap_moves.Life { x: b.x, y: b.y, z: b.z - far, wide: 0.6, who: 9 }
+    let a = hoozap_moves.Attack {}
+    // One that finds him with all it has.
+    for k in 0..400u64 {
+        a = hoozap_moves.Attack { mark: k * 100 }
+        let p = plan(a, kind, b, hoozap_moves.Wish {}, [l], 0)
+        if !p.missed && (kind != preysicle_moves.FLYING_SICKLE || p.finds & 3 == 3) { break }
+    }
+    assert launch(mut a, mut b, m, kind, mut floor, Wood {}, hoozap_moves.Wish {}, [l])
+    let lost: i32 = 0
+    for _ in 0..360 {
+        let _ = a.step(mut b, 1.0 / 60.0)
+        m.step(mut b, a, hoozap_moves.Wish {}, MANTIS_AIR, mut floor, Wood {}, 1.0 / 60.0)
+        if strike(mut a, mut l) is .Hit { hurt, push: _, stun: _ } { lost += hurt }
+    }
+    lost
+}
+
+test "the one world: each attack of Preysicle can be cast and hurts somebody in reach as much as its facts say" {
+    if !border.OPEN { return }
+    // The step goes backward, so he has to stand close to where it sets off.
+    let cases: [(u32, f64); 6] = [(preysicle_moves.FLYING_SICKLE, 9.0), (preysicle_moves.COLD_GRIP, 8.0), (preysicle_moves.DECOY_STEP, 1.5), (preysicle_moves.FROST_FAN, 4.0), (preysicle_moves.TWIN_SCYTHES, 3.5), (preysicle_moves.CLEAR_ICE, 2.0)]
+    for (kind, far) in cases {
+        let lost = mantis_takes(kind, far)
+        let due = std.f32.round(mantis_facts(kind).hurt.to_f32() * rules.meets(rules.FROST, hoozap_moves.Life {}.element)).to_i32()
+        assert "$kind lost $lost of $due" == "$kind lost $due of $due"
+    }
+}
+
+test "the one world: Decoy Step is a dash like any other: back along the ground, up with the flap button at twice the price in the air" {
+    if !border.OPEN { return }
+    let (b, m, floor) = mantis_stands()
+    b.reserve = 100.0
+    let (x, z, y, yaw) = (b.x, b.z, b.y, b.yaw)
+    let a = hoozap_moves.Attack {}
+    assert launch(mut a, mut b, m, preysicle_moves.DECOY_STEP, mut floor, Wood {}, hoozap_moves.Wish {}, [])
+    for _ in 0..60 {
+        let _ = a.step(mut b, 1.0 / 60.0)
+        m.step(mut b, a, hoozap_moves.Wish {}, MANTIS_AIR, mut floor, Wood {}, 1.0 / 60.0)
+    }
+    // It went back and still looks the same way.
+    assert b.z - z > 5.0 && b.z - z < 9.0 && (b.x - x).abs() < 0.5 && (b.yaw - yaw).abs() < 0.01 && b.on == .Ground && (b.y - y).abs() < 1.2
+    let (b, m, floor) = mantis_stands()
+    b.reserve = 100.0
+    let y = b.y
+    let (paid, first, top) = (0.0f32, 0.0f32, y)
+    // In the air after a leap of the flap button.
+    wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish { flap: 1.0 }, mut floor, 0.2)
+    let a = hoozap_moves.Attack {}
+    for i in 0..3 {
+        let had = b.stamina
+        assert launch(mut a, mut b, m, preysicle_moves.DECOY_STEP, mut floor, Wood {}, hoozap_moves.Wish { flap: 1.0 }, [])
+        let cost = had - b.stamina
+        if i > 0 { assert (cost / paid - 2.0).abs() < 0.1 } else { first = cost }
+        paid = cost
+        for _ in 0..50 {
+            let _ = a.step(mut b, 1.0 / 60.0)
+            m.step(mut b, a, hoozap_moves.Wish {}, MANTIS_AIR, mut floor, Wood {}, 1.0 / 60.0)
+            top = std.f64.max(top, b.y)
+        }
+    }
+    assert first > 0.0 && top - y > 6.0 && top - y < 50.0
+}

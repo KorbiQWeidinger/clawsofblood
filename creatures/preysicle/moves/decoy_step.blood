@@ -3,19 +3,19 @@
 namespace preysicle_moves
 
 /// How far it goes at most and at least, how long it is in the air and how high.
-const AWAY_FAR: f32 = 7.0
-const AWAY_SHORT: f32 = 1.5
-const AWAY_LASTS: f32 = 0.42
-const AWAY_HIGH: f32 = 1.0
+pub const AWAY_FAR: f32 = 7.0
+pub const AWAY_SHORT: f32 = 1.5
+pub const AWAY_LASTS: f32 = 0.42
+pub const AWAY_HIGH: f32 = 1.0
 /// How long it is clear afterwards.
 pub const DECOY_HIDES: f32 = 2.6
 /// How long the copy stands, how close somebody has to come to break it, and how far its splinters fly. From the edge of whoever it is.
 pub const COPY_STANDS: f32 = 5.0
-const COPY_NEAR: f32 = 0.9
+pub const COPY_NEAR: f32 = 0.9
 pub const COPY_WIDE: f32 = 2.4
-const COPY_FADES: f32 = 1.3
+pub const COPY_FADES: f32 = 1.3
 
-pub fn decoy_facts() -> rules.Facts { rules.Facts { number: DECOY_STEP, key: "decoy-step", name: "Decoy Step", place: rules.DASH, cost: 0.28, hurt: 22, reach: AWAY_FAR, windup: 0.09, busy: 0.52, lasts: 1.2, element: rules.FROST, after: rules.After { hides: DECOY_HIDES, more: AMBUSH, with: TWIN_SCYTHES } } }
+pub fn decoy_facts() -> rules.Facts { rules.Facts { number: DECOY_STEP, key: "decoy-step", name: "Decoy Step", place: rules.DASH, cost: 0.28, hurt: 22, reach: AWAY_FAR, windup: 0.09, busy: 0.52, lasts: 1.2, element: rules.FROST, fast: 17.0, wide: 1.4, arc: 0.14, push: 4.0, stun: 0.4, after: rules.After { hides: DECOY_HIDES, more: AMBUSH, with: TWIN_SCYTHES } } }
 
 @derive(Copy)
 pub struct Copy {
@@ -26,7 +26,7 @@ pub struct Copy {
     /// Where its middle is, and where it looks.
     pub at: [f64; 3] = [0.0; 3]
     pub yaw: f32 = 0.0
-    might: f32 = 1.0
+    pub might: f32 = 1.0
     told: [u64; 16] = [0; 16]
 }
 
@@ -90,7 +90,7 @@ fn Copy.strike(mut c: Copy, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
 /// 12 numbers, places seen from (x, y, z): 0 whether it is there   1 seconds since it was left   2 seconds since it broke, below 0 when it
 ///     has not   3 its number   4 to 6 where its middle is   7 where it looks   8 how far it has cracked, 0 to 1   9 to 11 free
 pub const COPY_SHOWN: u64 = 12
-fn Copy.show(c: Copy, x: f64, y: f64, z: f64, mut out: [f32], i: u64) {
+pub fn Copy.show(c: Copy, x: f64, y: f64, z: f64, mut out: [f32], i: u64) {
     let at = between([x, y, z], c.at)
     let all: [f32; 12] = [if c.seen() { 1.0 } else { 0.0 }, c.time, if c.burst < 0.0 { -1.0 } else { c.time - c.burst }, (c.mark % 97).to_f32(), at.x, at.y, at.z, c.yaw, smooth(COPY_STANDS - 1.6, COPY_STANDS, c.time), 0.0, 0.0, 0.0]
     for j in 0..COPY_SHOWN { out[i + j] = all[j] }
