@@ -110,7 +110,9 @@ The same number always gives the same thing, so "fern 4821" stays that fern when
     # move the code
     ./build.sh && node biomes/sums.js > /tmp/after.txt && cmp /tmp/before.txt /tmp/after.txt
 
-It prints a checksum for every shader, for every asset of the index at its listed numbers and twenty more at every distance, and for squares of land near and far at every level of detail, alone and in the one world: about 15,000 lines in six minutes, or one biome when it is named. They are the bytes the graphics card gets. The order in which a shape asks for random numbers and adds its floats must stay as it was, or the sums differ. Nothing runs it by itself, because a look that is changed on purpose changes the sums.
+It prints a checksum for every shader, for every asset of the index at its listed numbers and twenty more at every distance, for Voltwood's islands square by square, for where things stand around some places, and for squares of land near and far at every level of detail. Each biome is asked alone and in the one world, there also in the middle of one of its fields. That gives about 16,000 lines in seven minutes, or one biome when it is named. They are the bytes the graphics card gets. The order in which a shape asks for random numbers and adds its floats must stay as it was, or the sums differ. Nothing runs it by itself, because a look that is changed on purpose changes the sums.
+
+It does not look at what the game asks a biome (floor, rock, air, homes), at the numbers a picture is drawn with, at the grain, or at mist, spray and other particles. Their rules are tests. Whoever moves such code adds its door here first.
 
 ## Look
 

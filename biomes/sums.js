@@ -13,13 +13,14 @@ const ROOM = { out: 12 << 20, index: 6 << 20, loose: 4 << 20, counts: 256, text:
 /** Numbers that follow from `seed` alone. */
 const dice = seed => () => (seed = Math.imul(seed ^ seed >>> 15, 2246822519) + 374761393 >>> 0, (seed ^= seed >>> 13) >>> 0);
 
-/** How each biome hands out its triangles: with a buffer of loose particles or without, and by which doors. */
+/** How each biome hands out its triangles: with a buffer of loose particles or without, and by which doors. `middle` is about
+ * the middle of a field of it in the one world, `stands` what its door for things that stand wants behind the place. */
 const BIOMES = {
-  voltwood: { loose: true, land: 'land', shape: null, gallery: (x, b, kind, n, lod) => x.voltwood_gallery(...b, kind, n, lod, 0, 0) },
-  coralmere: { land: 'square', gallery: (x, b, kind, n, lod) => x.coralmere_shape(...b, kind * 10000 + n, lod) },
-  cinderscar: { land: 'tile', gallery: (x, b, kind, n, lod) => x.cinderscar_gallery(...b, kind, n, lod) },
-  rimefall: { land: 'square', gallery: (x, b, kind, n, lod) => x.rimefall_shape(...b, kind * 10000 + n, lod) },
-  echospire: { land: 'tile', gallery: (x, b, kind, n, lod) => x.echospire_gallery(...b, kind, n, lod) },
+  voltwood: { loose: true, isle: 16, land: 'land', middle: [0, -45], stands: [[]], gallery: (x, b, kind, n, lod, tx = 0, tz = 0) => x.voltwood_gallery(...b, kind, n, lod, tx, tz) },
+  coralmere: { land: 'square', middle: [1300, 0], stands: [[0], [1]], gallery: (x, b, kind, n, lod) => x.coralmere_shape(...b, kind * 10000 + n, lod) },
+  cinderscar: { land: 'tile', middle: [0, 1300], stands: [[]], gallery: (x, b, kind, n, lod) => x.cinderscar_gallery(...b, kind, n, lod) },
+  rimefall: { land: 'square', middle: [0, -1300], stands: [[0], [1]], gallery: (x, b, kind, n, lod) => x.rimefall_shape(...b, kind * 10000 + n, lod) },
+  echospire: { land: 'tile', middle: [-1300, 0], stands: [[]], gallery: (x, b, kind, n, lod) => x.echospire_gallery(...b, kind, n, lod) },
 };
 
 const sums = async (name, file, where) => {
@@ -37,7 +38,7 @@ const sums = async (name, file, where) => {
   const made = async call => {
     for (const k of kinds) bytes(k).fill(0);
     let back;
-    try { back = call(x, buffers()); } catch (e) { await open(); return 'failed'; }
+    try { back = call(x, buffers()); } catch (e) { await open(); return `failed: ${String(e.message).slice(0, 60)}`; }
     const hash = crypto.createHash('sha1'); let total = 0;
     for (const k of kinds) {
       const words = new Uint32Array(x.memory.buffer, at[k], bytes(k).length / 4); let end = words.length;
@@ -47,6 +48,9 @@ const sums = async (name, file, where) => {
     return `${back} ${total} ${hash.digest('hex').slice(0, 16)}`;
   };
   const say = (what, line) => console.log(`${name} ${where} ${what} ${line}`);
+  /** What a door writes as numbers: `call` gets the buffer and its length and returns how many it wrote. */
+  const doubles = call => { const n = call(at.out, ROOM.out / 8); return Array.from(new Float64Array(x.memory.buffer, at.out, n)); };
+  const summed = list => `${list.length} ${crypto.createHash('sha1').update(Buffer.from(new Float64Array(list).buffer)).digest('hex').slice(0, 16)}`;
   const text = call => { const n = call(at.text, ROOM.text); return n ? Buffer.from(bytes('text', n)).toString() : ''; };
 
   // Shaders, with their whole text: a changed letter is a changed picture.
@@ -58,17 +62,40 @@ const sums = async (name, file, where) => {
   for (const line of text((p, n) => x[`${name}_assets`](p, n)).split('\n')) {
     const [kind, word, , , , , listed] = line.split('|'); if (!word) continue;
     const roll = dice(+kind * 7919 + 13), numbers = [...new Set([...(listed ? listed.split(',').map(Number) : [1, 2, 3, 4]), ...Array.from({ length: 20 }, () => 1 + roll() % 9000)])];
-    // A distance for which an asset has no form fails at its first number, and is left out from then on.
-    const none = new Set();
+    // A distance for which an asset has no form fails three times, and is left out from then on.
+    const fails = [0, 0, 0, 0];
     for (const n of numbers) for (let lod = 0; lod < 4; lod++) {
-      if (none.has(lod)) continue;
-      const line = await made((x, b) => how.gallery(x, b, +kind, n, lod)); if (line === 'failed' && n === numbers[0]) none.add(lod);
-      say(`asset ${word} ${n} ${lod}`, line);
+      if (fails[lod] > 2) continue;
+      // An island of Voltwood comes as the squares of ground it covers, with what stands on it.
+      let squares = [[0, 0]];
+      if (how.isle && line.split('|')[5] === 'isle') {
+        // Islands are large: only the numbers their line names, close by and far away.
+        if (!listed.split(',').includes(String(n)) || lod % 2) continue;
+        const f = doubles((p, n_) => x.voltwood_isle(p, n_, +kind, n) && 7); if (!f.length) continue;
+        squares = []; for (let tz = Math.floor(f[4] / how.isle); tz <= Math.floor(f[6] / how.isle) && squares.length < 9; tz++) for (let tx = Math.floor(f[3] / how.isle); tx <= Math.floor(f[5] / how.isle) && squares.length < 9; tx++) squares.push([tx, tz]);
+        if (!lod) say(`isle ${word} ${n}`, summed(doubles((p, n_) => x.voltwood_isle_props(p, n_, +kind, n) * 7)));
+      }
+      for (const [tx, tz] of squares) {
+        const made_ = await made((x, b) => how.gallery(x, b, +kind, n, lod, tx, tz)); fails[lod] = made_.startsWith('failed') ? fails[lod] + 1 : 0;
+        say(`asset ${word} ${n} ${lod}${squares.length > 1 ? ` ${tx} ${tz}` : ''}`, made_);
+      }
     }
   }
   // Squares of land: around the start, and far out in every direction, at every level of detail.
   const roll = dice(20270102), places = [[0, 0], [-1, 0], [0, -1], [1, 1], [2, -3], [-4, 2]];
   for (let i = 0; i < 18; i++) places.push([roll() % 97 - 48, roll() % 97 - 48]);
+  // In the one world a biome has land only in its own fields. How wide a square is differs, so the middle of a field is asked
+  // for as every width would number it.
+  const widths = [16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512, 768, 1024];
+  if (where === 'world') for (const w of widths) places.push([Math.round(how.middle[0] / w), Math.round(how.middle[1] / w)]);
+  // What stands where: trees, stones and whatever else a creature can bump into.
+  for (const [px, pz] of [[0, 0], [-96, -180], [64, 200], how.middle, [how.middle[0] + 150, how.middle[1] - 90], [5120, -7040], [-9000, 3300]]) {
+    for (const more of how.stands) {
+      const door = x[`${name}_props`] ?? x[`${name}_stands`], n = door(at.out, ROOM.out / 8, px, pz, 160, ...more), words = new Float64Array(x.memory.buffer, at.out, ROOM.out / 8);
+      let end = Math.min(words.length, n * 16); while (end && !words[end - 1]) end--;
+      say(`stands ${px} ${pz} ${more.join('')}`, `${n} ${summed(Array.from(words.subarray(0, end)))}`);
+    }
+  }
   for (let level = 0; level < 5; level++) for (const [tx, tz] of places) say(`land ${tx} ${tz} ${level}`, await made((x, b) => x[`${name}_${how.land}`](...b, tx, tz, level)));
 };
 
