@@ -57,21 +57,21 @@ pub fn Lie.corner(l: Lie, i: u64) -> f32 {
         3 => 0.75,
         4 => 2.6,
         5 => 7.0,
-        6 => mix(7.0, l.bench, 0.56),
-        7 => mix(7.0, l.bench, 0.60),
+        6 => kit.mix(7.0, l.bench, 0.56),
+        7 => kit.mix(7.0, l.bench, 0.60),
         8 => l.bench,
         9 => l.bench + 1.4,
-        10 => mix(l.bench + 1.4, l.top, 0.52),
-        11 => mix(l.bench + 1.4, l.top, 0.56),
+        10 => kit.mix(l.bench + 1.4, l.top, 0.52),
+        11 => kit.mix(l.bench + 1.4, l.top, 0.56),
         12 => l.top,
         13 => l.top + 1.2,
-        14 => mix(l.top + 1.2, l.back, 0.9),
+        14 => kit.mix(l.top + 1.2, l.back, 0.9),
         _ => l.back,
     }
     if l.ramp <= 0.0 { return wall }
     // On a way the ground climbs evenly, and it fords the river.
     let even = match i { 0 => -0.45, 1 => -0.38, _ => (l.top + 1.2) * (if RIVER[i] < 30.0 { RIVER[i] / 60.0 } else { std.f32.min(0.5 + (RIVER[i] - 30.0) * 0.021, 1.0) }) }
-    mix(wall, if i > 13 { l.top + 1.2 } else { even }, l.ramp)
+    kit.mix(wall, if i > 13 { l.top + 1.2 } else { even }, l.ramp)
 }
 
 /// In which part of a profile a value lies: before corner `n` of it.
@@ -85,19 +85,19 @@ pub fn part_of(v: f32, corners: [f32]) -> u64 {
 pub fn Lie.canyon(l: Lie, n: u64) -> f32 {
     if n == 0 { return l.corner(0) }
     if n >= 16 { return l.corner(15) }
-    mix(l.corner(n - 1), l.corner(n), (l.f - RIVER[n - 1]) / (RIVER[n] - RIVER[n - 1]))
+    kit.mix(l.corner(n - 1), l.corner(n), (l.f - RIVER[n - 1]) / (RIVER[n] - RIVER[n - 1]))
 }
 
 /// The height of corner `i` of its profile.
 pub fn Lie.head_at(l: Lie, i: u64) -> f32 {
-    match i { 0 => -90.0, 1 => l.foot - 5.0, 2 => l.foot + 3.2, 3 => mix(l.foot, l.head, 0.55), 4 => mix(l.foot, l.head, 0.59), 5 => l.head, _ => l.head + 0.5 }
+    match i { 0 => -90.0, 1 => l.foot - 5.0, 2 => l.foot + 3.2, 3 => kit.mix(l.foot, l.head, 0.55), 4 => kit.mix(l.foot, l.head, 0.59), 5 => l.head, _ => l.head + 0.5 }
 }
 
 /// The height of the butte at a place, in part `n` of its profile. Far from any it lies deep below everything.
 pub fn Lie.butte(l: Lie, n: u64) -> f32 {
     if n == 0 { return l.head_at(0) }
     if n >= 7 { return l.head_at(6) }
-    mix(l.head_at(n - 1), l.head_at(n), (l.e - BUTTE[n - 1]) / (BUTTE[n] - BUTTE[n - 1]))
+    kit.mix(l.head_at(n - 1), l.head_at(n), (l.e - BUTTE[n - 1]) / (BUTTE[n] - BUTTE[n - 1]))
 }
 
 /// How much the low ledges add. `on` is the ledge whose front it is, or none of them, see [[ledge_of]].
@@ -105,7 +105,7 @@ pub fn Lie.ledge(l: Lie, n: i64) -> f32 {
     // Even numbers are the level ground between two fronts, odd ones the fronts.
     let k = n >> 1
     if n & 1 == 0 { return k.to_f32() * l.step }
-    (k.to_f32() + sat((l.q - (k.to_f32() + 1.0 - EDGE)) / (2.0 * EDGE))) * l.step
+    (k.to_f32() + kit.sat((l.q - (k.to_f32() + 1.0 - EDGE)) / (2.0 * EDGE))) * l.step
 }
 
 /// The part of the ledges a value lies in: `2k` between two fronts, `2k + 1` on the front that ends at whole number k + 1.
@@ -115,12 +115,12 @@ pub fn ledge_of(q: f32) -> i64 {
 }
 
 /// The height of the land at a place.
-pub fn Lie.high(l: Lie) -> f32 { mix(l.plain, std.f32.max(l.canyon(part_of(l.f, RIVER)) + l.ledge(ledge_of(l.q)), l.butte(part_of(l.e, BUTTE))), l.own) }
+pub fn Lie.high(l: Lie) -> f32 { kit.mix(l.plain, std.f32.max(l.canyon(part_of(l.f, RIVER)) + l.ledge(ledge_of(l.q)), l.butte(part_of(l.e, BUTTE))), l.own) }
 
 priv fn both(a: Lie, b: Lie, t: f32) -> Lie {
     Lie {
-        f: mix(a.f, b.f, t), e: mix(a.e, b.e, t), q: mix(a.q, b.q, t), bench: mix(a.bench, b.bench, t), top: mix(a.top, b.top, t), back: mix(a.back, b.back, t),
-        ramp: mix(a.ramp, b.ramp, t), step: mix(a.step, b.step, t), foot: mix(a.foot, b.foot, t), head: mix(a.head, b.head, t), own: mix(a.own, b.own, t), plain: mix(a.plain, b.plain, t),
+        f: kit.mix(a.f, b.f, t), e: kit.mix(a.e, b.e, t), q: kit.mix(a.q, b.q, t), bench: kit.mix(a.bench, b.bench, t), top: kit.mix(a.top, b.top, t), back: kit.mix(a.back, b.back, t),
+        ramp: kit.mix(a.ramp, b.ramp, t), step: kit.mix(a.step, b.step, t), foot: kit.mix(a.foot, b.foot, t), head: kit.mix(a.head, b.head, t), own: kit.mix(a.own, b.own, t), plain: kit.mix(a.plain, b.plain, t),
     }
 }
 pub fn Lie.to(a: Lie, b: Lie, t: f32) -> Lie { both(a, b, t) }
@@ -133,7 +133,7 @@ pub struct Line {
     pub gz: f32
 }
 
-priv fn wave(x: f64, z: f64, size: f64, seed: u32, wild: f32) -> f32 { noise2(x / size, z / size, seed) + wild * noise2(x / size * 2.9, z / size * 2.9, seed + 1) }
+priv fn wave(x: f64, z: f64, size: f64, seed: u32, wild: f32) -> f32 { kit.noise2(x / size, z / size, seed) + wild * kit.noise2(x / size * 2.9, z / size * 2.9, seed + 1) }
 
 /// `size` is the wavelength in metres. Where the noise is flat the distance is only estimated.
 priv fn line(x: f64, z: f64, size: f64, seed: u32, wild: f32) -> Line {
@@ -149,10 +149,10 @@ priv fn line(x: f64, z: f64, size: f64, seed: u32, wild: f32) -> Line {
 pub fn river_line(x: f64, z: f64) -> Line { line(x, z, 290.0, WORLD + 20, 0.20) }
 
 /// How many metres from its shore a river lies, below zero in the water.
-pub fn shore(x: f64, z: f64) -> f32 { river_line(x, z).far.abs() - (6.0 + 3.0 * noise2(x / 80.0, z / 80.0, WORLD + 23)) }
+pub fn shore(x: f64, z: f64) -> f32 { river_line(x, z).far.abs() - (6.0 + 3.0 * kit.noise2(x / 80.0, z / 80.0, WORLD + 23)) }
 
 /// How wide the ground between the river and the walls is, in metres: from a gorge to a valley.
-pub fn floor_width(x: f64, z: f64) -> f32 { mix(3.0, 52.0, step01(-0.24, 0.62, noise2(x / 130.0, z / 130.0, WORLD + 26))) }
+pub fn floor_width(x: f64, z: f64) -> f32 { kit.mix(3.0, 52.0, kit.step01(-0.24, 0.62, kit.noise2(x / 130.0, z / 130.0, WORLD + 26))) }
 
 /// How many metres it is to the middle of the nearest way from a river up to the high country.
 pub fn way_at(x: f64, z: f64) -> f32 { line(x, z, 250.0, WORLD + 40, 0.14).far.abs() }
@@ -162,16 +162,16 @@ pub fn canyon_at(x: f64, z: f64) -> (f32, f32) {
     let r = shore(x, z)
     let way = way_at(x, z)
     // Where a way comes down the canyon is wide, so that it climbs gently.
-    let w = mix(floor_width(x, z), 46.0, step01(42.0, 9.0, way))
+    let w = kit.mix(floor_width(x, z), 46.0, kit.step01(42.0, 9.0, way))
     let f = if r < 0.0 { r } else if r < w { r * 30.0 / w } else { 30.0 + r - w }
     // Dry canyons, whose rivers are long gone, cut the high country into tables and end in the valleys.
-    let dry = line(x, z, 230.0, WORLD + 50, 0.24).far.abs() - mix(1.0, 11.0, step01(-0.4, 0.5, noise2(x / 90.0, z / 90.0, WORLD + 53)))
+    let dry = line(x, z, 230.0, WORLD + 50, 0.24).far.abs() - kit.mix(1.0, 11.0, kit.step01(-0.4, 0.5, kit.noise2(x / 90.0, z / 90.0, WORLD + 53)))
     f = std.f32.min(f, 23.0 + std.f32.max(dry, 0.0))
     (f, way)
 }
 
-priv fn bench_at(x: f64, z: f64) -> f32 { 19.0 + 7.0 * noise2(x / 160.0, z / 160.0, WORLD + 27) }
-priv fn top_at(x: f64, z: f64) -> f32 { 39.0 + 6.5 * noise2(x / 210.0, z / 210.0, WORLD + 28) }
+priv fn bench_at(x: f64, z: f64) -> f32 { 19.0 + 7.0 * kit.noise2(x / 160.0, z / 160.0, WORLD + 27) }
+priv fn top_at(x: f64, z: f64) -> f32 { 39.0 + 6.5 * kit.noise2(x / 210.0, z / 210.0, WORLD + 28) }
 
 /// A mass of stone that wind and water left standing.
 @derive(Copy)
@@ -193,23 +193,23 @@ priv const BLOCK: f64 = 84.0
 /// The butte of a field, if it may reach into a rectangle.
 priv fn butte_in(i: i64, j: i64, r4: [f64; 4]) -> Option<Butte> {
     let s = WORLD + 60
-    if rnd(i, j, s) > 0.72 { return .None }
+    if kit.rnd(i, j, s) > 0.72 { return .None }
     for t in 0..5i64 {
         // Never so near to the edge of its field that two could touch.
-        let x = (i.to_f64() + 0.28 + 0.44 * rnd(i, j, s + 1 + t.to_u32() * 2).to_f64()) * BLOCK
-        let z = (j.to_f64() + 0.28 + 0.44 * rnd(i, j, s + 2 + t.to_u32() * 2).to_f64()) * BLOCK
-        let r = 8.0 + 11.0 * rnd(i, j, s + 20) * rnd(i, j, s + 21) + 2.0 * rnd(i, j, s + 22)
+        let x = (i.to_f64() + 0.28 + 0.44 * kit.rnd(i, j, s + 1 + t.to_u32() * 2).to_f64()) * BLOCK
+        let z = (j.to_f64() + 0.28 + 0.44 * kit.rnd(i, j, s + 2 + t.to_u32() * 2).to_f64()) * BLOCK
+        let r = 8.0 + 11.0 * kit.rnd(i, j, s + 20) * kit.rnd(i, j, s + 21) + 2.0 * kit.rnd(i, j, s + 22)
         let (f, way) = canyon_at(x, z)
         // Never where its foot would close a way.
-        if way < r * 1.3 + 17.0 || shore(x, z) < r * 1.5 + 9.0 || t < 4 && f > 33.0 && rnd(i, j, s + 26) < 0.6 { continue }
+        if way < r * 1.3 + 17.0 || shore(x, z) < r * 1.5 + 9.0 || t < 4 && f > 33.0 && kit.rnd(i, j, s + 26) < 0.6 { continue }
         let far = r.to_f64() * 1.5 + 13.0
         if x + far < r4[0] || z + far < r4[1] || x - far > r4[2] || z - far > r4[3] { return .None }
         let l = Lie { f, e: -99.0, q: 0.5, bench: bench_at(x, z), top: top_at(x, z), back: top_at(x, z), ramp: 0.0, step: 0.0, foot: 0.0, head: 0.0 }
         let foot = l.high()
         // In the valley they reach about as high as the walls, on the high country they rise above it.
-        let head = if f < 38.0 { l.top + mix(-13.0, 9.0, rnd(i, j, s + 23)) } else { foot + 11.0 + 17.0 * rnd(i, j, s + 23) }
-        let a = around(rnd(i, j, s + 24) * std.f32.TAU)
-        return .Some(Butte { x, z, r, foot, head, ax: a.x, az: a.z, long: 1.0 + 0.5 * rnd(i, j, s + 25) })
+        let head = if f < 38.0 { l.top + kit.mix(-13.0, 9.0, kit.rnd(i, j, s + 23)) } else { foot + 11.0 + 17.0 * kit.rnd(i, j, s + 23) }
+        let a = kit.around(kit.rnd(i, j, s + 24) * std.f32.TAU)
+        return .Some(Butte { x, z, r, foot, head, ax: a.x, az: a.z, long: 1.0 + 0.5 * kit.rnd(i, j, s + 25) })
     }
     .None
 }
@@ -228,25 +228,25 @@ pub fn buttes_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Butte> {
 
 /// The folds of a wall: round buttresses with deep cracks between them, that run from its foot to its head.
 priv fn folds(x: f64, z: f64) -> f32 {
-    let a = std.f32.min(2.6 * noise2(x / 15.0, z / 15.0, WORLD + 31).abs(), 1.0)
-    let b = std.f32.min(2.6 * noise2(x / 6.4, z / 6.4, WORLD + 32).abs(), 1.0)
+    let a = std.f32.min(2.6 * kit.noise2(x / 15.0, z / 15.0, WORLD + 31).abs(), 1.0)
+    let b = std.f32.min(2.6 * kit.noise2(x / 6.4, z / 6.4, WORLD + 32).abs(), 1.0)
     4.4 * a + 1.5 * b - 3.6
 }
 
 /// All that is known about a place, straight from its fields.
 pub fn lie_of(x: f64, z: f64, buttes: Vec<Butte>) -> Lie {
     let (f, way) = canyon_at(x, z)
-    let ramp = step01(20.0, 6.0, way)
+    let ramp = kit.step01(20.0, 6.0, way)
     let fold = folds(x, z)
-    let in_wall = step01(14.0, 29.0, f) * (1.0 - ramp)
+    let in_wall = kit.step01(14.0, 29.0, f) * (1.0 - ramp)
     let top = top_at(x, z)
     // Behind the rim the land goes up once more, here and there.
-    let more = 15.0 * step01(0.02, 0.40, noise2(x / 190.0, z / 190.0, WORLD + 29))
-    let q = 2.3 * noise2(x / 38.0, z / 38.0, WORLD + 33) + 0.42 * noise2(x / 8.0, z / 8.0, WORLD + 34) + 0.5
+    let more = 15.0 * kit.step01(0.02, 0.40, kit.noise2(x / 190.0, z / 190.0, WORLD + 29))
+    let q = 2.3 * kit.noise2(x / 38.0, z / 38.0, WORLD + 33) + 0.42 * kit.noise2(x / 8.0, z / 8.0, WORLD + 34) + 0.5
     // Near the rim they are higher, so that it is broken.
-    let step = (0.72 + 1.0 * step01(38.0, 43.0, f) * step01(66.0, 46.0, f)) * step01(4.0, 16.0, f) * (1.0 - 0.75 * ramp)
+    let step = (0.72 + 1.0 * kit.step01(38.0, 43.0, f) * kit.step01(66.0, 46.0, f)) * kit.step01(4.0, 16.0, f) * (1.0 - 0.75 * ramp)
     let l = Lie { f: f + fold * in_wall, e: -99.0, q, bench: bench_at(x, z), top, back: top + 1.2 + more, ramp, step, foot: 0.0, head: 0.0 }
-    let rough = fold * 0.85 + 1.5 * noise2(x / 21.0, z / 21.0, WORLD + 35)
+    let rough = fold * 0.85 + 1.5 * kit.noise2(x / 21.0, z / 21.0, WORLD + 35)
     for b in buttes {
         let dx = (x - b.x).to_f32()
         let dz = (z - b.z).to_f32()
@@ -256,7 +256,7 @@ pub fn lie_of(x: f64, z: f64, buttes: Vec<Butte>) -> Lie {
         if e > l.e {
             l.e = e
             l.foot = b.foot
-            l.head = b.head + 2.5 * noise2(x / 15.0, z / 15.0, WORLD + 36)
+            l.head = b.head + 2.5 * kit.noise2(x / 15.0, z / 15.0, WORLD + 36)
         }
     }
     l.e = std.f32.max(l.e, -30.0)

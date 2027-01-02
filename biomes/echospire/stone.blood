@@ -1,74 +1,74 @@
 /// Stone and crystal: spires, rings, floating rocks, geodes, slabs, and the violet crystals that carry them.
 namespace echospire
 
-pub fn sand(tone: f32) -> math.Vec3 { paint(0.68, 0.49, 0.37).lerp(paint(0.80, 0.69, 0.55), tone) }
+pub fn sand(tone: f32) -> math.Vec3 { kit.paint(0.68, 0.49, 0.37).lerp(kit.paint(0.80, 0.69, 0.55), tone) }
 
 /// One crystal: a prism of six flat sides with a slanted point, `long` metres from `at` along `way`.
-pub fn gem(mut m: Mesh, mut d: Dice, at: math.Vec3, way: math.Vec3, long: f32, wide: f32, shine: f32) {
+pub fn gem(mut m: kit.Mesh28, mut d: kit.Dice, at: math.Vec3, way: math.Vec3, long: f32, wide: f32, shine: f32) {
     let sides: u64 = if m.lod < 2 { 6 } else { 4 }
     let a0 = d.range(0.0, std.f32.TAU)
-    let e = around(a0)
-    let x = unit3(e.sub(way.scale(way.dot(e))).add(side_of(way).scale(1.0e-3)))
+    let e = kit.around(a0)
+    let x = kit.unit3(e.sub(way.scale(way.dot(e))).add(kit.side_of(way).scale(1.0e-3)))
     let z = x.cross(way)
     let neck = d.range(0.66, 0.80)
     let slip = d.range(-0.35, 0.35)
     let odd: [f32; 6] = [0.0; 6]
     for i in 0..6 { odd[i] = d.range(0.80, 1.16) }
-    let s = Skin.new()
-    let deep = paint(0.42, 0.20, 0.78)
-    let pale = paint(0.80, 0.58, 0.98)
+    let s = kit.Skin28.new()
+    let deep = kit.paint(0.42, 0.20, 0.78)
+    let pale = kit.paint(0.80, 0.58, 0.98)
     for (t, r) in [(-0.06f32, 0.74f32), (0.30, 1.0), (neck, 0.92)] {
         for i in 0..sides {
             let (sn, cs) = std.f32.sin_cos(i.to_f32() / sides.to_f32() * std.f32.TAU)
             let side = x.scale(cs * odd[i]).add(z.scale(sn * odd[i])).scale(wide * r)
             let tip = if t > 0.5 { slip * cs * 0.10 } else { 0.0 }
-            s.dots.push(Corner { pos: at.add(way.scale(long * (t + tip))).add(side), color: deep.lerp(pale, sat(t * 0.9)), kind: CRYSTAL, sky: mix(0.55, 1.0, sat(t * 2.0 + 0.2)), shine: shine * mix(1.0, 0.45, sat(t)) })
+            s.dots.push(kit.Corner28 { pos: at.add(way.scale(long * (t + tip))).add(side), color: deep.lerp(pale, kit.sat(t * 0.9)), kind: CRYSTAL, sky: kit.mix(0.55, 1.0, kit.sat(t * 2.0 + 0.2)), shine: shine * kit.mix(1.0, 0.45, kit.sat(t)) })
         }
     }
     s.weave(0, sides, 3)
     let point = s.dots.len()
-    s.dots.push(Corner { pos: at.add(way.scale(long)).add(x.scale(slip * wide * 0.8)), color: pale, kind: CRYSTAL, shine: shine * 0.45 })
+    s.dots.push(kit.Corner28 { pos: at.add(way.scale(long)).add(x.scale(slip * wide * 0.8)), color: pale, kind: CRYSTAL, shine: shine * 0.45 })
     for i in 0..sides { s.face(2 * sides + i, point, 2 * sides + (i + 1) % sides) }
     s.bake(mut m, 0.985)
 }
 
 /// Crystals that grow from one root: the tallest in the middle, the others leaning away from it. `down` turns them over.
-priv fn bunch(mut m: Mesh, mut d: Dice, at: math.Vec3, tall: f32, many: u64, spread: f32, down: bool) {
+priv fn bunch(mut m: kit.Mesh28, mut d: kit.Dice, at: math.Vec3, tall: f32, many: u64, spread: f32, down: bool) {
     let y: f32 = if down { -1.0 } else { 1.0 }
-    let way = unit3(v3(d.range(-0.08, 0.08), y, d.range(-0.08, 0.08)))
+    let way = kit.unit3(kit.v3(d.range(-0.08, 0.08), y, d.range(-0.08, 0.08)))
     gem(mut m, mut d, at, way, tall, tall * (if down { 0.24 } else { 0.155 }), 1.0)
     let turn = d.range(0.0, std.f32.TAU)
     for i in 0..many {
         let t = (i.to_f32() + 1.0) / many.to_f32()
         let a = turn + i.to_f32() * 2.39996
-        let out = around(a)
-        let foot = at.add(out.scale(spread * std.f32.sqrt(t))).add(v3(0.0, -y * 0.04 * tall * t, 0.0))
+        let out = kit.around(a)
+        let foot = at.add(out.scale(spread * std.f32.sqrt(t))).add(kit.v3(0.0, -y * 0.04 * tall * t, 0.0))
         let lean = d.range(0.12, 0.42) + 0.40 * t
-        let long = tall * mix(0.78, 0.20, std.f32.pow(t, 0.7)) * d.range(0.72, 1.15)
+        let long = tall * kit.mix(0.78, 0.20, std.f32.pow(t, 0.7)) * d.range(0.72, 1.15)
         let fat = d.range(0.14, 0.21) * (if down { 1.25 } else { 1.0 })
         let had = d.state
-        if m.lod < 2 || i < many / (if m.lod == 2 { 2 } else { 3 }) { gem(mut m, mut d, foot, unit3(out.scale(lean).add(v3(0.0, y, 0.0))), long, long * fat, 0.9) }
+        if m.lod < 2 || i < many / (if m.lod == 2 { 2 } else { 3 }) { gem(mut m, mut d, foot, kit.unit3(out.scale(lean).add(kit.v3(0.0, y, 0.0))), long, long * fat, 0.9) }
         d.state = had ^ (0x9e37 * (i.to_u32() + 1)) | 1
     }
 }
 
 /// A colony of crystals on the ground.
-pub fn crystals(seed: u32, lod: u64) -> Mesh {
-    let m = Mesh.new(lod)
-    let d = Dice.new(seed)
+pub fn crystals(seed: u32, lod: u64) -> kit.Mesh28 {
+    let m = kit.Mesh28.new(lod)
+    let d = kit.Dice.new(seed)
     let tall = d.range(3.4, 6.4)
     let many = 11 + (d.unit() * 6.0).to_u64()
-    bunch(mut m, mut d, v3(0.0, -0.25, 0.0), tall, many, tall * 0.42, false)
+    bunch(mut m, mut d, kit.v3(0.0, -0.25, 0.0), tall, many, tall * 0.42, false)
     m
 }
 
 /// A single small crystal with one or two at its foot.
-pub fn shard(seed: u32, lod: u64) -> Mesh {
-    let m = Mesh.new(lod)
-    let d = Dice.new(seed)
+pub fn shard(seed: u32, lod: u64) -> kit.Mesh28 {
+    let m = kit.Mesh28.new(lod)
+    let d = kit.Dice.new(seed)
     let tall = d.range(0.30, 0.95)
     let many = 2 + (d.unit() * 3.0).to_u64()
-    bunch(mut m, mut d, v3(0.0, -0.05, 0.0), tall, many, tall * 0.26, false)
+    bunch(mut m, mut d, kit.v3(0.0, -0.05, 0.0), tall, many, tall * 0.26, false)
     m
 }
 
@@ -78,8 +78,8 @@ priv fn layers(seed: u32, tall: f32) -> Vec<(f32, f32)> {
     let y: f32 = -1.6
     let i: i64 = 0
     while y < tall {
-        let thick = 0.8 + 2.4 * rnd(seed.to_i64(), i, 11)
-        out.push((y, 0.86 + 0.26 * rnd(seed.to_i64(), i, 12)))
+        let thick = 0.8 + 2.4 * kit.rnd(seed.to_i64(), i, 11)
+        out.push((y, 0.86 + 0.26 * kit.rnd(seed.to_i64(), i, 12)))
         y += thick
         i += 1
     }
@@ -88,13 +88,13 @@ priv fn layers(seed: u32, tall: f32) -> Vec<(f32, f32)> {
 
 /// How wide a tower is at a height, on average: broad at its foot, with a shoulder half way up.
 pub fn girth(base: f32, tall: f32, y: f32) -> f32 {
-    let t = sat(y / tall)
-    base * (1.0 - 0.46 * t - 0.12 * step01(0.42, 0.52, t) + 0.55 * std.f32.exp(-std.f32.max(y, 0.0) / (0.10 * tall)))
+    let t = kit.sat(y / tall)
+    base * (1.0 - 0.46 * t - 0.12 * kit.step01(0.42, 0.52, t) + 0.55 * std.f32.exp(-std.f32.max(y, 0.0) / (0.10 * tall)))
 }
 
-priv fn tower(mut m: Mesh, at: math.Vec3, seed: u32, base: f32, tall: f32) {
+priv fn tower(mut m: kit.Mesh28, at: math.Vec3, seed: u32, base: f32, tall: f32) {
     let cols: u64 = [16u64, 12, 8, 5][m.lod]
-    let s = Skin.new()
+    let s = kit.Skin28.new()
     let all = layers(seed, tall)
     let step: u64 = [1u64, 1, 2, 4][m.lod]
     let rows: u64 = 0
@@ -107,12 +107,12 @@ priv fn tower(mut m: Mesh, at: math.Vec3, seed: u32, base: f32, tall: f32) {
         for q in from..to { k += all[q].1 / (to - from).to_f32() }
         for y in [y0 + 0.14, y1 - 0.14] {
             for i in 0..cols {
-                let e = around(i.to_f32() / cols.to_f32() * std.f32.TAU)
-                let rib = std.f32.min(2.8 * noise3(e.scale(1.9).add(v3((seed % 91).to_f32(), y * 0.03, 0.0)), 72).abs(), 1.0) + 0.16 * noise3(e.scale(2.6).add(v3(0.0, y * 0.5, (seed % 83).to_f32())), 73)
+                let e = kit.around(i.to_f32() / cols.to_f32() * std.f32.TAU)
+                let rib = std.f32.min(2.8 * kit.noise3(e.scale(1.9).add(kit.v3((seed % 91).to_f32(), y * 0.03, 0.0)), 72).abs(), 1.0) + 0.16 * kit.noise3(e.scale(2.6).add(kit.v3(0.0, y * 0.5, (seed % 83).to_f32())), 73)
                 let r = girth(base, tall, y) * k * (0.60 + 0.56 * rib)
                 // Its head is broken off unevenly.
-                let high = y + 0.15 * tall * noise3(e.scale(1.3).add(v3(0.0, 5.0, (seed % 67).to_f32())), 86) * step01(0.45, 1.0, y / tall)
-                s.dots.push(Corner { pos: at.add(v3(e.x * r, high, e.z * r)), color: v3(0.0, 1.0, 0.0), kind: LAND, sky: mix(0.62, 1.0, sat(rib)) * mix(0.7, 1.0, sat(y / 4.0 + 0.2)) })
+                let high = y + 0.15 * tall * kit.noise3(e.scale(1.3).add(kit.v3(0.0, 5.0, (seed % 67).to_f32())), 86) * kit.step01(0.45, 1.0, y / tall)
+                s.dots.push(kit.Corner28 { pos: at.add(kit.v3(e.x * r, high, e.z * r)), color: kit.v3(0.0, 1.0, 0.0), kind: LAND, sky: kit.mix(0.62, 1.0, kit.sat(rib)) * kit.mix(0.7, 1.0, kit.sat(y / 4.0 + 0.2)) })
             }
             rows += 1
         }
@@ -120,20 +120,20 @@ priv fn tower(mut m: Mesh, at: math.Vec3, seed: u32, base: f32, tall: f32) {
     }
     s.weave(0, cols, rows)
     let tip = s.dots.len()
-    s.dots.push(Corner { pos: at.add(v3(0.0, tall + 0.25, 0.0)), color: v3(0.0, 1.0, 0.0), kind: LAND })
+    s.dots.push(kit.Corner28 { pos: at.add(kit.v3(0.0, tall + 0.25, 0.0)), color: kit.v3(0.0, 1.0, 0.0), kind: LAND })
     for i in 0..cols { s.face((rows - 1) * cols + i, tip, (rows - 1) * cols + (i + 1) % cols) }
     s.bake(mut m, 0.72)
 }
 
 /// What a spire is built from: up to four towers, each with its place, width and height.
 pub fn towers(seed: u32) -> Vec<(f32, f32, f32, f32)> {
-    let d = Dice.new(seed)
+    let d = kit.Dice.new(seed)
     let tall = d.range(17.0, 34.0)
     let base = tall * d.range(0.13, 0.175)
     let out: Vec<(f32, f32, f32, f32)> = [(0.0, 0.0, base, tall)]
     let turn = d.range(0.0, std.f32.TAU)
     for i in 0..(d.unit() * 3.99).to_u64() {
-        let e = around(turn + i.to_f32() * 2.2 + d.range(-0.4, 0.4)).scale(base * d.range(1.25, 1.75))
+        let e = kit.around(turn + i.to_f32() * 2.2 + d.range(-0.4, 0.4)).scale(base * d.range(1.25, 1.75))
         let k = d.range(0.34, 0.68)
         out.push((e.x, e.z, base * d.range(0.55, 0.80), tall * k))
     }
@@ -141,11 +141,11 @@ pub fn towers(seed: u32) -> Vec<(f32, f32, f32, f32)> {
 }
 
 /// A spire: a thin tower of the same layers as the walls, with lower ones leaning on it.
-pub fn spire(seed: u32, lod: u64) -> Mesh {
-    let m = Mesh.new(lod)
+pub fn spire(seed: u32, lod: u64) -> kit.Mesh28 {
+    let m = kit.Mesh28.new(lod)
     let n: u32 = 0
     for (x, z, base, tall) in towers(seed) {
-        tower(mut m, v3(x, 0.0, z), seed + n * 17, base, tall)
+        tower(mut m, kit.v3(x, 0.0, z), seed + n * 17, base, tall)
         n += 1
     }
     m
@@ -153,32 +153,32 @@ pub fn spire(seed: u32, lod: u64) -> Mesh {
 
 /// The size of a ring: from its middle to the middle of its stone, half its stone, and how high its middle lies.
 pub fn ring_size(seed: u32) -> (f32, f32, f32) {
-    let r = 3.4 + 2.2 * rnd(seed.to_i64(), 1, 21)
-    (r, r * (0.21 + 0.05 * rnd(seed.to_i64(), 2, 21)), r * 0.80)
+    let r = 3.4 + 2.2 * kit.rnd(seed.to_i64(), 1, 21)
+    (r, r * (0.21 + 0.05 * kit.rnd(seed.to_i64(), 2, 21)), r * 0.80)
 }
 
 /// A ring of stone that stands upright. The wind sings in it.
-pub fn ring(seed: u32, lod: u64) -> Mesh {
-    let m = Mesh.new(lod)
+pub fn ring(seed: u32, lod: u64) -> kit.Mesh28 {
+    let m = kit.Mesh28.new(lod)
     let (r, fat, high) = ring_size(seed)
     let rows: u64 = [40u64, 28, 18, 12][lod]
     let cols: u64 = [12u64, 9, 6, 4][lod]
-    let s = Skin.new()
+    let s = kit.Skin28.new()
     let off = (seed % 97).to_f32()
     for j in 0..=rows {
         let a = -(j % rows).to_f32() / rows.to_f32() * std.f32.TAU
         let (sa, ca) = std.f32.sin_cos(a)
-        let out = v3(ca, sa, 0.0)
+        let out = kit.v3(ca, sa, 0.0)
         // It is made of blocks: deep joints, and each block a little different.
         let w = (a / std.f32.TAU + 1.0) * 13.0 + 0.6 * std.f32.sin(a * 3.0 + off)
         let block = std.f32.floor(w)
         let joint = std.f32.min(w - block, block + 1.0 - w)
-        let size = fat * (0.78 + 0.48 * rnd((block.to_i64() + 13) % 13, seed.to_i64(), 22)) * mix(0.80, 1.0, step01(0.0, 0.18, joint)) * (1.0 + 0.35 * step01(0.0, -0.9, sa))
+        let size = fat * (0.78 + 0.48 * kit.rnd((block.to_i64() + 13) % 13, seed.to_i64(), 22)) * kit.mix(0.80, 1.0, kit.step01(0.0, 0.18, joint)) * (1.0 + 0.35 * kit.step01(0.0, -0.9, sa))
         for i in 0..cols {
             let (sb, cb) = std.f32.sin_cos(i.to_f32() / cols.to_f32() * std.f32.TAU)
-            let n = out.scale(cb).add(v3(0.0, 0.0, -sb))
-            let k = size * (1.0 + 0.24 * noise3(out.scale(r).add(n.scale(1.1)).add(v3(off, 0.0, 0.0)), 74))
-            s.dots.push(Corner { pos: out.scale(r).add(n.scale(k)).add(v3(0.0, high, 0.0)), color: sand(0.55 + 0.4 * rnd((block.to_i64() + 13) % 13, seed.to_i64(), 23)), kind: ROCK, sky: mix(0.62, 1.0, step01(0.0, 0.16, joint)) * mix(0.8, 1.0, sat(0.5 - 0.5 * cb * sa)) })
+            let n = out.scale(cb).add(kit.v3(0.0, 0.0, -sb))
+            let k = size * (1.0 + 0.24 * kit.noise3(out.scale(r).add(n.scale(1.1)).add(kit.v3(off, 0.0, 0.0)), 74))
+            s.dots.push(kit.Corner28 { pos: out.scale(r).add(n.scale(k)).add(kit.v3(0.0, high, 0.0)), color: sand(0.55 + 0.4 * kit.rnd((block.to_i64() + 13) % 13, seed.to_i64(), 23)), kind: ROCK, sky: kit.mix(0.62, 1.0, kit.step01(0.0, 0.16, joint)) * kit.mix(0.8, 1.0, kit.sat(0.5 - 0.5 * cb * sa)) })
         }
     }
     s.weave(0, cols, rows + 1)
@@ -191,14 +191,14 @@ pub fn floater_reach(shape: u32) -> f32 { match shape - FLOATER { 0 => 8.0, 1 =>
 
 /// How far a floating rock reaches to one side, `a` being the angle, at `t` of its height: 1 on top, 0 at the lowest point of its stone.
 priv fn bulk(seed: u32, reach: f32, a: f32, t: f32) -> f32 {
-    let e = around(a)
-    let off = v3((seed % 71).to_f32(), 0.0, (seed % 59).to_f32())
-    let wide = 1.0 + 0.26 * noise3(e.scale(1.1).add(off), 75) + 0.34 * (std.f32.min(3.2 * noise3(e.scale(2.6).add(off), 76).abs(), 1.0) - 0.7) + 0.14 * noise3(e.scale(7.0).add(v3(0.0, t * 0.8, 0.0)).add(off), 84)
+    let e = kit.around(a)
+    let off = kit.v3((seed % 71).to_f32(), 0.0, (seed % 59).to_f32())
+    let wide = 1.0 + 0.26 * kit.noise3(e.scale(1.1).add(off), 75) + 0.34 * (std.f32.min(3.2 * kit.noise3(e.scale(2.6).add(off), 76).abs(), 1.0) - 0.7) + 0.14 * kit.noise3(e.scale(7.0).add(kit.v3(0.0, t * 0.8, 0.0)).add(off), 84)
     // Layers that stand out and layers that are worn back, then broken teeth toward its underside.
     let n = std.f32.floor(t * 9.0)
-    let layer = 0.84 + 0.12 * t + 0.09 * rnd(n.to_i64(), seed.to_i64(), 24) + 0.10 * noise3(e.scale(1.7).add(v3(0.0, n * 3.7, 0.0)).add(off), 85)
-    let under = std.f32.pow(sat(t / 0.52), 0.62)
-    let tooth = 1.0 + 0.70 * noise3(e.scale(2.6).add(v3(0.0, t * 2.4, 0.0)).add(off), 77) * step01(0.62, 0.15, t)
+    let layer = 0.84 + 0.12 * t + 0.09 * kit.rnd(n.to_i64(), seed.to_i64(), 24) + 0.10 * kit.noise3(e.scale(1.7).add(kit.v3(0.0, n * 3.7, 0.0)).add(off), 85)
+    let under = std.f32.pow(kit.sat(t / 0.52), 0.62)
+    let tooth = 1.0 + 0.70 * kit.noise3(e.scale(2.6).add(kit.v3(0.0, t * 2.4, 0.0)).add(off), 77) * kit.step01(0.62, 0.15, t)
     reach * wide * (if t > 0.55 { layer } else { 1.0 }) * under * tooth
 }
 /// How high the stone of a floating rock is from its lowest point to its rim.
@@ -222,12 +222,12 @@ pub fn floater_holds(shape: u32, x: f32, y: f32, z: f32) -> bool {
 }
 
 /// A floating rock. Violet crystals grow from its underside and hold it up; its rim lies at height 0.
-pub fn floater(seed: u32, lod: u64, reach: f32) -> Mesh {
-    let m = Mesh.new(lod)
-    let d = Dice.new(seed)
+pub fn floater(seed: u32, lod: u64, reach: f32) -> kit.Mesh28 {
+    let m = kit.Mesh28.new(lod)
+    let d = kit.Dice.new(seed)
     let deep = floater_deep(reach)
     let cols: u64 = [40u64, 26, 15, 9][lod]
-    let s = Skin.new()
+    let s = kit.Skin28.new()
     let rows: u64 = 0
     let heights: Vec<f32> = [0.005, 0.10, 0.22, 0.36, 0.50, 0.56]
     if lod == 3 { heights = [0.005, 0.22, 0.50] }
@@ -241,8 +241,8 @@ pub fn floater(seed: u32, lod: u64, reach: f32) -> Mesh {
         for i in 0..cols {
             let a = i.to_f32() / cols.to_f32() * std.f32.TAU
             let r = bulk(seed, reach, a, t)
-            let hang = 0.20 * deep * noise3(around(a).scale(3.0).add(v3(t * 3.0, 0.0, (seed % 47).to_f32())), 78) * step01(0.6, 0.3, t)
-            s.dots.push(Corner { pos: v3(std.f32.cos(a) * r, (t - 1.0) * deep + hang, std.f32.sin(a) * r), color: v3(0.0, 1.0, 0.0), kind: LAND, sky: mix(0.45, 1.0, step01(0.1, 0.8, t)), glow: 0.95 * step01(0.60, 0.05, t) })
+            let hang = 0.20 * deep * kit.noise3(kit.around(a).scale(3.0).add(kit.v3(t * 3.0, 0.0, (seed % 47).to_f32())), 78) * kit.step01(0.6, 0.3, t)
+            s.dots.push(kit.Corner28 { pos: kit.v3(std.f32.cos(a) * r, (t - 1.0) * deep + hang, std.f32.sin(a) * r), color: kit.v3(0.0, 1.0, 0.0), kind: LAND, sky: kit.mix(0.45, 1.0, kit.step01(0.1, 0.8, t)), glow: 0.95 * kit.step01(0.60, 0.05, t) })
         }
         rows += 1
     }
@@ -250,7 +250,7 @@ pub fn floater(seed: u32, lod: u64, reach: f32) -> Mesh {
         for i in 0..cols {
             let a = i.to_f32() / cols.to_f32() * std.f32.TAU
             let r = bulk(seed, reach, a, 0.995) * k
-            s.dots.push(Corner { pos: v3(std.f32.cos(a) * r, dome(reach, k), std.f32.sin(a) * r), color: v3(0.75, 0.8, 0.0), kind: LAND })
+            s.dots.push(kit.Corner28 { pos: kit.v3(std.f32.cos(a) * r, dome(reach, k), std.f32.sin(a) * r), color: kit.v3(0.75, 0.8, 0.0), kind: LAND })
         }
         rows += 1
     }
@@ -258,7 +258,7 @@ pub fn floater(seed: u32, lod: u64, reach: f32) -> Mesh {
     s.bake(mut m, 0.76)
     // The crystals: one great one, others around it, small ones up to the rim.
     let long = reach * d.range(0.90, 1.10)
-    bunch(mut m, mut d, v3(0.0, -deep * 0.80, 0.0), long, 21, reach * 0.60, true)
+    bunch(mut m, mut d, kit.v3(0.0, -deep * 0.80, 0.0), long, 21, reach * 0.60, true)
     // Stones that hang in the air below it.
     let n = 13 + (d.unit() * 6.0).to_u64()
     for i in 0..n {
@@ -269,8 +269,8 @@ pub fn floater(seed: u32, lod: u64, reach: f32) -> Mesh {
         if lod == 3 && i % 3 > 0 { continue }
         let at = m.corners.len()
         let stone = boulder(seed + i.to_u32() * 7, std.num.min(lod + 1, 3), size)
-        m.join(stone, v3(std.f32.cos(a) * far, y, std.f32.sin(a) * far), a, 1.0, 1.0, 0.45, 1.0)
-        for c in at..m.corners.len() { m.corners[c].sway = 0.25 + 0.75 * rnd(i.to_i64(), 3, seed) }
+        m.join(stone, kit.v3(std.f32.cos(a) * far, y, std.f32.sin(a) * far), a, 1.0, 1.0, 0.45, 1.0)
+        for c in at..m.corners.len() { m.corners[c].sway = 0.25 + 0.75 * kit.rnd(i.to_i64(), 3, seed) }
     }
     // Bushes on its top.
     if lod < 3 {
@@ -280,15 +280,15 @@ pub fn floater(seed: u32, lod: u64, reach: f32) -> Mesh {
             let r = bulk(seed, reach, a, 0.995) * k
             let size = d.range(0.9, 1.7)
             if lod == 2 && i % 2 == 0 { continue }
-            m.join(sage(seed + 50 + i.to_u32(), std.num.min(lod + 1, 2)), v3(std.f32.cos(a) * r, dome(reach, k) - 0.05, std.f32.sin(a) * r), a, size, 1.0, 0.0, 1.0)
+            m.join(sage(seed + 50 + i.to_u32(), std.num.min(lod + 1, 2)), kit.v3(std.f32.cos(a) * r, dome(reach, k) - 0.05, std.f32.sin(a) * r), a, size, 1.0, 0.0, 1.0)
         }
     }
     m
 }
 
 /// The light between a floating rock and the crystals below it, one metre high. The page stretches it, see SOLID_VS.
-pub fn beam(lod: u64) -> Mesh {
-    let m = Mesh.new(lod)
+pub fn beam(lod: u64) -> kit.Mesh28 {
+    let m = kit.Mesh28.new(lod)
     let cols: u64 = [18u64, 14, 10, 8][lod]
     for k in 0..(if lod < 2 { 3u64 } else { 2u64 }) {
         let r = [1.0f32, 0.62, 0.30][k]
@@ -296,8 +296,8 @@ pub fn beam(lod: u64) -> Mesh {
         for j in 0..2u64 {
             for i in 0..=cols {
                 let u = i.to_f32() / cols.to_f32()
-                let e = around(u * std.f32.TAU)
-                let _ = m.dot(Corner { pos: v3(e.x * r, j.to_f32(), e.z * r), nor: e, kind: BEAM, color: v3(u, k.to_f32() * 0.3, 0.0), u: u * 2.0 - 1.0, v: j.to_f32() })
+                let e = kit.around(u * std.f32.TAU)
+                let _ = m.dot(kit.Corner28 { pos: kit.v3(e.x * r, j.to_f32(), e.z * r), nor: e, kind: BEAM, color: kit.v3(u, k.to_f32() * 0.3, 0.0), u: u * 2.0 - 1.0, v: j.to_f32() })
             }
         }
         for i in 0..cols {
@@ -310,17 +310,17 @@ pub fn beam(lod: u64) -> Mesh {
 
 /// A geode: a boulder as high as a person that broke open, full of crystals. Its open side looks along +z. Something small
 /// and hard could live in there.
-pub fn geode(seed: u32, lod: u64) -> Mesh {
-    let m = Mesh.new(lod)
-    let d = Dice.new(seed)
+pub fn geode(seed: u32, lod: u64) -> kit.Mesh28 {
+    let m = kit.Mesh28.new(lod)
+    let d = kit.Dice.new(seed)
     let size = geode_size(seed)
     let cols: u64 = [20u64, 14, 9, 6][lod]
-    let axis = unit3(v3(d.range(-0.15, 0.15), 0.42, 1.0))
-    let x = unit3(axis.cross(math.Vec3.Y))
+    let axis = kit.unit3(kit.v3(d.range(-0.15, 0.15), 0.42, 1.0))
+    let x = kit.unit3(axis.cross(math.Vec3.Y))
     let y = x.cross(axis)
-    let off = v3((seed % 71).to_f32(), (seed % 53).to_f32(), (seed % 67).to_f32())
-    let mid = v3(0.0, size * 0.52, 0.0)
-    let s = Skin.new()
+    let off = kit.v3((seed % 71).to_f32(), (seed % 53).to_f32(), (seed % 67).to_f32())
+    let mid = kit.v3(0.0, size * 0.52, 0.0)
+    let s = kit.Skin28.new()
     let rows: u64 = 0
     // From the back of the shell over its broken edge into the hollow.
     let rings: Vec<(f32, bool)> = [(0.03, false), (0.55, false), (1.05, false), (1.50, false), (1.86, false), (1.90, true), (1.45, true), (0.90, true), (0.04, true)]
@@ -328,11 +328,11 @@ pub fn geode(seed: u32, lod: u64) -> Mesh {
         for i in 0..cols {
             let (sn, cs) = std.f32.sin_cos(i.to_f32() / cols.to_f32() * std.f32.TAU)
             let flat = x.scale(cs).add(y.scale(sn))
-            let edge = 0.22 * noise3(flat.scale(2.6).add(off), 79) * step01(1.2, 1.85, a)
+            let edge = 0.22 * kit.noise3(flat.scale(2.6).add(off), 79) * kit.step01(1.2, 1.85, a)
             let (sa, ca) = std.f32.sin_cos(a + edge)
             let n = axis.scale(-ca).add(flat.scale(sa))
-            let r = size * (1.0 + 0.28 * noise3(n.scale(1.5).add(off), 80) + 0.13 * noise3(n.scale(4.2).add(off), 81)) * (if inner { 0.76 } else { 1.0 })
-            s.dots.push(Corner { pos: mid.add(n.scale(r)), color: if inner { paint(0.36, 0.17, 0.50) } else { sand(0.25 + 0.4 * sat(n.y)) }, kind: ROCK, sky: if inner { 0.55 } else { mix(0.5, 1.0, sat(n.y * 0.6 + 0.6)) }, glow: if inner { 0.85 } else { 0.0 } })
+            let r = size * (1.0 + 0.28 * kit.noise3(n.scale(1.5).add(off), 80) + 0.13 * kit.noise3(n.scale(4.2).add(off), 81)) * (if inner { 0.76 } else { 1.0 })
+            s.dots.push(kit.Corner28 { pos: mid.add(n.scale(r)), color: if inner { kit.paint(0.36, 0.17, 0.50) } else { sand(0.25 + 0.4 * kit.sat(n.y)) }, kind: ROCK, sky: if inner { 0.55 } else { kit.mix(0.5, 1.0, kit.sat(n.y * 0.6 + 0.6)) }, glow: if inner { 0.85 } else { 0.0 } })
         }
         rows += 1
     }
@@ -348,12 +348,12 @@ pub fn geode(seed: u32, lod: u64) -> Mesh {
         let (sa, ca) = std.f32.sin_cos(a)
         let way = axis.scale(ca).sub(flat.scale(sa))
         let back = way.scale(-1.0)
-        let foot = mid.add(back.scale(size * 0.74 * (1.0 + 0.20 * noise3(back.scale(1.5).add(off), 80) + 0.07 * noise3(back.scale(4.2).add(off), 81))))
-        let low = sat(0.5 + way.y * 0.6)
-        let long = size * d.range(0.24, 0.42) * mix(0.75, 1.75, low * low)
-        let lean = unit3(way.add(d.dir().scale(0.28)).add(axis.scale(0.35)))
+        let foot = mid.add(back.scale(size * 0.74 * (1.0 + 0.20 * kit.noise3(back.scale(1.5).add(off), 80) + 0.07 * kit.noise3(back.scale(4.2).add(off), 81))))
+        let low = kit.sat(0.5 + way.y * 0.6)
+        let long = size * d.range(0.24, 0.42) * kit.mix(0.75, 1.75, low * low)
+        let lean = kit.unit3(way.add(d.dir().scale(0.28)).add(axis.scale(0.35)))
         // Those on the back wall point at whoever looks in: short and broad, they sit close like a crust.
-        let fat = d.range(0.15, 0.23) * mix(1.9, 1.0, low)
+        let fat = d.range(0.15, 0.23) * kit.mix(1.9, 1.0, low)
         let had = d.state
         if lod < 2 || i % (if lod == 2 { 2 } else { 4 }) == 0 { gem(mut m, mut d, foot, lean, long * (if lod > 1 { 1.25 } else { 1.0 }), long * fat, 0.85) }
         d.state = had ^ (0x9e37 * (i.to_u32() + 1)) | 1
@@ -364,28 +364,28 @@ pub fn geode(seed: u32, lod: u64) -> Mesh {
         let far = size * d.range(1.15, 1.55)
         let k = size * d.range(0.10, 0.24)
         if lod == 3 { continue }
-        m.join(boulder(seed + i, std.num.min(lod + 1, 3), k), v3(std.f32.cos(a) * far, -0.05, std.f32.sin(a) * far), a, 1.0, 1.0, 0.25, 1.0)
+        m.join(boulder(seed + i, std.num.min(lod + 1, 3), k), kit.v3(std.f32.cos(a) * far, -0.05, std.f32.sin(a) * far), a, 1.0, 1.0, 0.25, 1.0)
     }
     m
 }
-pub fn geode_size(seed: u32) -> f32 { 1.35 + 0.9 * rnd(seed.to_i64(), 4, 25) }
+pub fn geode_size(seed: u32) -> f32 { 1.35 + 0.9 * kit.rnd(seed.to_i64(), 4, 25) }
 
 /// A slab with chipped edges, `wide` by `deep` by `high` metres to each side, turned by `turn` and tipped by `tip`.
-priv fn slab_at(mut m: Mesh, seed: u32, at: math.Vec3, wide: f32, high: f32, deep: f32, turn: f32, tip: f32) {
+priv fn slab_at(mut m: kit.Mesh28, seed: u32, at: math.Vec3, wide: f32, high: f32, deep: f32, turn: f32, tip: f32) {
     let cols: u64 = [14u64, 10, 8, 6][m.lod]
-    let s = Skin.new()
+    let s = kit.Skin28.new()
     let (st, ct) = std.f32.sin_cos(turn)
     let (sp, cp) = std.f32.sin_cos(tip)
-    let tone = rnd(seed.to_i64(), 7, 26)
+    let tone = kit.rnd(seed.to_i64(), 7, 26)
     for (y, k) in [(-1.0f32, 0.02f32), (-0.96, 0.90), (-0.55, 1.0), (0.62, 0.99), (0.98, 0.92), (1.0, 0.02)] {
         for i in 0..cols {
-            let e = around(i.to_f32() / cols.to_f32() * std.f32.TAU)
+            let e = kit.around(i.to_f32() / cols.to_f32() * std.f32.TAU)
             // Between a circle and a square, so that it looks broken and not cut.
             let sq = 1.0 / std.f32.pow(std.f32.pow(e.x.abs(), 5.0) + std.f32.pow(e.z.abs(), 5.0), 0.2)
-            let r = mix(1.0, sq, 0.85) * k * (1.0 + 0.20 * noise3(e.scale(2.4).add(v3((seed % 61).to_f32(), y * 0.3, 0.0)), 82))
-            let p = v3(e.x * r * wide, y * high * (1.0 + 0.25 * noise3(e.scale(1.4).add(v3(0.0, 9.0, (seed % 43).to_f32())), 83)), e.z * r * deep)
-            let q = v3(p.x * cp - p.y * sp, p.x * sp + p.y * cp, p.z)
-            s.dots.push(Corner { pos: v3(q.x * ct + q.z * st, q.y, q.z * ct - q.x * st).add(at), color: sand(0.45 + 0.4 * tone), kind: ROCK, sky: mix(0.55, 1.0, sat(0.7 + 0.4 * y)) })
+            let r = kit.mix(1.0, sq, 0.85) * k * (1.0 + 0.20 * kit.noise3(e.scale(2.4).add(kit.v3((seed % 61).to_f32(), y * 0.3, 0.0)), 82))
+            let p = kit.v3(e.x * r * wide, y * high * (1.0 + 0.25 * kit.noise3(e.scale(1.4).add(kit.v3(0.0, 9.0, (seed % 43).to_f32())), 83)), e.z * r * deep)
+            let q = kit.v3(p.x * cp - p.y * sp, p.x * sp + p.y * cp, p.z)
+            s.dots.push(kit.Corner28 { pos: kit.v3(q.x * ct + q.z * st, q.y, q.z * ct - q.x * st).add(at), color: sand(0.45 + 0.4 * tone), kind: ROCK, sky: kit.mix(0.55, 1.0, kit.sat(0.7 + 0.4 * y)) })
         }
     }
     s.weave(0, cols, 6)
@@ -393,58 +393,45 @@ priv fn slab_at(mut m: Mesh, seed: u32, at: math.Vec3, wide: f32, high: f32, dee
 }
 
 /// A shelter: a great slab that came to rest on others, open toward +z. There is room for a herd below it.
-pub fn shelter(seed: u32, lod: u64) -> Mesh {
-    let m = Mesh.new(lod)
-    let d = Dice.new(seed)
+pub fn shelter(seed: u32, lod: u64) -> kit.Mesh28 {
+    let m = kit.Mesh28.new(lod)
+    let d = kit.Dice.new(seed)
     let k = d.range(0.9, 1.15)
-    slab_at(mut m, seed + 1, v3(-2.7 * k, 0.9 * k, -0.3), 0.75 * k, 1.5 * k, 2.1 * k, d.range(-0.15, 0.15), d.range(-0.10, 0.06))
-    slab_at(mut m, seed + 2, v3(2.6 * k, 0.75 * k, 0.0), 0.85 * k, 1.35 * k, 1.8 * k, d.range(-0.2, 0.2), d.range(-0.06, 0.12))
-    slab_at(mut m, seed + 3, v3(0.1, 0.8 * k, -2.3 * k), 2.3 * k, 1.4 * k, 0.65 * k, d.range(-0.12, 0.12), 0.0)
-    slab_at(mut m, seed + 4, v3(0.0, 2.75 * k, 0.1 * k), 4.2 * k, 0.55 * k, 3.4 * k, d.range(-0.2, 0.2), d.range(-0.08, 0.08))
-    slab_at(mut m, seed + 5, v3(-3.9 * k, 0.15, 2.6 * k), 0.95, 0.30, 0.75, d.range(0.0, 3.0), 0.10)
+    slab_at(mut m, seed + 1, kit.v3(-2.7 * k, 0.9 * k, -0.3), 0.75 * k, 1.5 * k, 2.1 * k, d.range(-0.15, 0.15), d.range(-0.10, 0.06))
+    slab_at(mut m, seed + 2, kit.v3(2.6 * k, 0.75 * k, 0.0), 0.85 * k, 1.35 * k, 1.8 * k, d.range(-0.2, 0.2), d.range(-0.06, 0.12))
+    slab_at(mut m, seed + 3, kit.v3(0.1, 0.8 * k, -2.3 * k), 2.3 * k, 1.4 * k, 0.65 * k, d.range(-0.12, 0.12), 0.0)
+    slab_at(mut m, seed + 4, kit.v3(0.0, 2.75 * k, 0.1 * k), 4.2 * k, 0.55 * k, 3.4 * k, d.range(-0.2, 0.2), d.range(-0.08, 0.08))
+    slab_at(mut m, seed + 5, kit.v3(-3.9 * k, 0.15, 2.6 * k), 0.95, 0.30, 0.75, d.range(0.0, 3.0), 0.10)
     m
 }
 
 /// A loose slab that slid off a ledge.
-pub fn loose_slab(seed: u32, lod: u64) -> Mesh {
-    let m = Mesh.new(lod)
-    let d = Dice.new(seed)
+pub fn loose_slab(seed: u32, lod: u64) -> kit.Mesh28 {
+    let m = kit.Mesh28.new(lod)
+    let d = kit.Dice.new(seed)
     let k = d.range(0.45, 1.05)
-    slab_at(mut m, seed, v3(0.0, 0.10 * k, 0.0), k, k * d.range(0.18, 0.32), k * d.range(0.6, 0.95), 0.0, d.range(-0.16, 0.16))
+    slab_at(mut m, seed, kit.v3(0.0, 0.10 * k, 0.0), k, k * d.range(0.18, 0.32), k * d.range(0.6, 0.95), 0.0, d.range(-0.16, 0.16))
     m
 }
 
 /// A stone with worn flat faces, `size` metres from its middle to its side.
-pub fn boulder(seed: u32, lod: u64, size: f32) -> Mesh {
-    let m = Mesh.new(lod)
-    let d = Dice.new(seed)
-    let s = Skin.new()
-    let cols: u64 = [9u64, 7, 5, 4][lod]
-    let rows: u64 = [6u64, 5, 4, 3][lod]
-    let off = v3((seed % 71).to_f32(), (seed % 53).to_f32(), (seed % 67).to_f32())
-    // Planes cut it to shape.
-    let cuts: Vec<(math.Vec3, f32)> = []
-    for _ in 0..9 { cuts.push((d.dir(), d.range(0.50, 0.90))) }
+pub fn boulder(seed: u32, lod: u64, size: f32) -> kit.Mesh28 {
+    let m = kit.Mesh28.new(lod)
+    let d = kit.Dice.new(seed)
+    let s = kit.Skin28.new()
+    let chips = kit.boulder28(mut d, seed, lod, size, 9, 0.50, 0.90)
     let flat = d.range(0.62, 0.9)
     let tone = d.unit()
     let low: f32 = 0.0
-    for j in 0..rows {
-        let e = (j.to_f32() / (rows - 1).to_f32() - 0.5) * std.f32.PI
-        for i in 0..cols {
-            let a = (i.to_f32() + 0.5 * (j % 2).to_f32()) / cols.to_f32() * std.f32.TAU
-            let w = std.f32.max(std.f32.cos(e), 0.02)
-            let n = v3(std.f32.cos(a) * w, std.f32.sin(e), std.f32.sin(a) * w)
-            let r: f32 = 1.0 + 0.18 * noise3(n.scale(1.6).add(off), 61)
-            for (c, far) in cuts { if n.dot(c) > 0.05 { r = std.f32.min(r, far / n.dot(c)) } }
-            let p = n.scale(r * size)
-            // It lies on a broad side.
-            let y = p.y * (if p.y < 0.0 { 0.5 * flat } else { flat })
-            low = std.f32.min(low, y)
-            s.dots.push(Corner { pos: v3(p.x, y, p.z), color: sand(tone * 0.8).lerp(paint(0.62, 0.42, 0.40), 0.35 * step01(0.7, 1.0, tone)), kind: PEBBLE, sky: mix(0.40, 1.0, sat(n.y * 0.8 + 0.6)) })
-        }
+    for c in chips {
+        // It lies on a broad side.
+        let y = c.pos.y * (if c.pos.y < 0.0 { 0.5 * flat } else { flat })
+        low = std.f32.min(low, y)
+        s.dots.push(kit.Corner28 { pos: kit.v3(c.pos.x, y, c.pos.z), color: sand(tone * 0.8).lerp(kit.paint(0.62, 0.42, 0.40), 0.35 * kit.step01(0.7, 1.0, tone)), kind: PEBBLE, sky: kit.mix(0.40, 1.0, kit.sat(c.way.y * 0.8 + 0.6)) })
     }
     // A little of it is buried, however it is cut.
     for i in 0..s.dots.len() { s.dots[i].pos.y -= low + 0.14 * size }
+    let (cols, rows) = kit.chips28(lod)
     s.weave(0, cols, rows)
     s.bake(mut m, 0.90)
     m

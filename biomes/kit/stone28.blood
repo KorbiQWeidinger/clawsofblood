@@ -1,0 +1,35 @@
+/// The form of a stone that planes cut to shape, as Cinderscar and Echospire share it. How it lies and looks is their own.
+namespace kit
+
+/// A dot on a stone: which way it lies from the middle, its place, and its angle around the stone.
+@derive(Copy)
+pub struct Chip28 {
+    pub way: math.Vec3
+    pub pos: math.Vec3
+    pub turn: f32
+}
+
+/// How many dots a boulder has around it and how many rows of them, at a distance.
+pub fn chips28(lod: u64) -> (u64, u64) { ([9u64, 7, 5, 4][lod], [6u64, 5, 4, 3][lod]) }
+
+/// The dots of a boulder around its middle, `size` metres from there to its side, row by row from below. `cuts` planes cut it,
+/// each at `near` to `far` of its size.
+pub fn boulder28(mut d: Dice, seed: u32, lod: u64, size: f32, cuts: u64, near: f32, far: f32) -> Vec<Chip28> {
+    let (cols, rows) = chips28(lod)
+    let off = v3((seed % 71).to_f32(), (seed % 53).to_f32(), (seed % 67).to_f32())
+    let planes: Vec<(math.Vec3, f32)> = []
+    for _ in 0..cuts { planes.push((d.dir(), d.range(near, far))) }
+    let all: Vec<Chip28> = Vec.with_capacity(cols * rows)
+    for j in 0..rows {
+        let e = (j.to_f32() / (rows - 1).to_f32() - 0.5) * std.f32.PI
+        for i in 0..cols {
+            let a = (i.to_f32() + 0.5 * (j % 2).to_f32()) / cols.to_f32() * std.f32.TAU
+            let w = std.f32.max(std.f32.cos(e), 0.02)
+            let n = v3(std.f32.cos(a) * w, std.f32.sin(e), std.f32.sin(a) * w)
+            let r: f32 = 1.0 + 0.18 * noise3(n.scale(1.6).add(off), 61)
+            for (c, k) in planes { if n.dot(c) > 0.05 { r = std.f32.min(r, k / n.dot(c)) } }
+            all.push(Chip28 { way: n, pos: n.scale(r * size), turn: a })
+        }
+    }
+    all
+}

@@ -1,76 +1,52 @@
 /// The small things that grow on basalt. Each stands at the origin and is made for looking at closely (0) or from afar (1).
 namespace cinderscar
 
-/// A narrow leaf that bends outward, from `foot` along `out`, `long` metres.
-priv fn blade_of(mut m: Mesh, foot: math.Vec3, out: math.Vec3, long: f32, wide: f32, droop: f32, low: math.Vec3, high: math.Vec3, bits: u64) {
-    let side = v3(-out.z, 0.0, out.x).scale(wide)
-    let last = (0u64, 0u64)
-    for j in 0..=bits {
-        let t = j.to_f32() / bits.to_f32()
-        let p = foot.add(out.scale(long * (0.25 * t + droop * t * t))).add(v3(0.0, long * (t - droop * 0.55 * t * t), 0.0))
-        let one = Corner { pos: p, nor: unit3(out.scale(0.5).add(math.Vec3.Y)), color: low.lerp(high, t), kind: BLADE, sky: mix(0.5, 1.0, t), sway: t, v: t }
-        if j == bits {
-            let tip = m.dot(one)
-            m.leaf(last.0, last.1, tip)
-            return
-        }
-        let w = side.scale(1.0 - 0.45 * t)
-        let a = m.dot(Corner { pos: p.sub(w), u: -1.0, ..one })
-        let b = m.dot(Corner { pos: p.add(w), u: 1.0, ..one })
-        if j > 0 {
-            m.leaf(last.0, last.1, b)
-            m.leaf(last.0, b, a)
-        }
-        last = (a, b)
-    }
-}
-
 /// Fire lilies: a few stems from one tuft of dark leaves, each with a flower of six petals that glows like coal.
-pub fn lily(seed: u32, lod: u64) -> Mesh {
-    let m = Mesh.new(lod)
-    let d = Dice.new(seed)
+pub fn lily(seed: u32, lod: u64) -> kit.Mesh28 {
+    let m = kit.Mesh28.new(lod)
+    let d = kit.Dice.new(seed)
     let turn = d.range(0.0, std.f32.TAU)
     for i in 0..6 {
         let long = d.range(0.28, 0.50)
         let a = turn + i.to_f32() * 1.05 + d.range(-0.3, 0.3)
         let droop = d.range(0.5, 0.9)
         if lod > 0 && i % 2 == 1 { continue }
-        blade_of(mut m, math.Vec3.ZERO, around(a), long, 0.028, droop, paint(0.10, 0.06, 0.06), paint(0.34, 0.12, 0.07), if lod == 0 { 3 } else { 2 })
+        m.blade(BLADE, math.Vec3.ZERO, kit.around(a), long, 0.028, droop, kit.paint(0.10, 0.06, 0.06), kit.paint(0.34, 0.12, 0.07), if lod == 0 { 3 } else { 2 })
     }
     for i in 0..2 + (d.unit() * 3.0).to_u64() {
         let a = turn + i.to_f32() * 2.2 + d.range(-0.5, 0.5)
         let tall = d.range(0.42, 0.78)
-        let out = around(a).scale(tall * d.range(0.18, 0.42))
-        let head = out.add(v3(0.0, tall, 0.0))
-        let mid = out.scale(0.35).add(v3(0.0, tall * 0.55, 0.0))
+        let out = kit.around(a).scale(tall * d.range(0.18, 0.42))
+        let head = out.add(kit.v3(0.0, tall, 0.0))
+        let mid = out.scale(0.35).add(kit.v3(0.0, tall * 0.55, 0.0))
         // The stem.
-        let s = v3(-out.z, 0.0, out.x)
-        let w = unit3(s).scale(0.010)
-        let stem = Corner { pos: math.Vec3.ZERO, nor: unit3(out), color: paint(0.20, 0.09, 0.06), kind: BLADE, sway: 0.0, sky: 0.7 }
-        let p0 = m.dot(Corner { pos: w.neg(), ..stem })
-        let p1 = m.dot(Corner { pos: w, ..stem })
-        let p2 = m.dot(Corner { pos: mid.sub(w), sway: 0.35, v: 0.4, ..stem })
-        let p3 = m.dot(Corner { pos: mid.add(w), sway: 0.35, v: 0.4, ..stem })
-        let p4 = m.dot(Corner { pos: head, sway: 0.7, v: 0.4, ..stem })
+        let s = kit.v3(-out.z, 0.0, out.x)
+        let w = kit.unit3(s).scale(0.010)
+        let stem = kit.Corner28 { pos: math.Vec3.ZERO, nor: kit.unit3(out), color: kit.paint(0.20, 0.09, 0.06), kind: BLADE, sway: 0.0, sky: 0.7 }
+        let p0 = m.dot(kit.Corner28 { pos: w.neg(), ..stem })
+        let p1 = m.dot(kit.Corner28 { pos: w, ..stem })
+        let p2 = m.dot(kit.Corner28 { pos: mid.sub(w), sway: 0.35, v: 0.4, ..stem })
+        let p3 = m.dot(kit.Corner28 { pos: mid.add(w), sway: 0.35, v: 0.4, ..stem })
+        let p4 = m.dot(kit.Corner28 { pos: head, sway: 0.7, v: 0.4, ..stem })
         m.leaf(p0, p1, p3)
         m.leaf(p0, p3, p2)
         m.leaf(p2, p3, p4)
         // The flower looks up and out.
         let size = d.range(0.13, 0.20)
-        let axis = unit3(out.scale(0.8 / tall).add(math.Vec3.Y))
-        let x = unit3(axis.cross(v3(0.3, 0.1, 1.0)))
+        let axis = kit.unit3(out.scale(0.8 / tall).add(math.Vec3.Y))
+        let x = kit.unit3(axis.cross(kit.v3(0.3, 0.1, 1.0)))
         let z = axis.cross(x)
         let spin = d.range(0.0, 1.0)
         for k in 0..6 {
             let (sn, cs) = std.f32.sin_cos(spin + k.to_f32() * 1.0472)
             let e = x.scale(cs).add(z.scale(sn))
             let f = x.scale(-sn).add(z.scale(cs))
-            let one = Corner { pos: head, nor: unit3(axis.add(e.scale(-0.4))), color: paint(1.0, 0.36, 0.08), kind: PETAL, sway: 0.7 }
+            let one = kit.Corner28 { pos: head, nor: kit.unit3(axis.add(e.scale(-0.4))), color: kit.paint(1.0, 0.36, 0.08), kind: PETAL, sway: 0.7 }
             let heart = m.dot(one)
             let belly = head.add(e.scale(size * 0.50)).add(axis.scale(size * 0.42))
-            let l = m.dot(Corner { pos: belly.sub(f.scale(size * 0.20)), u: -1.0, v: 0.5, ..one })
-            let r = m.dot(Corner { pos: belly.add(f.scale(size * 0.20)), u: 1.0, v: 0.5, ..one })
-            let tip = m.dot(Corner { pos: head.add(e.scale(size * 1.12)).add(axis.scale(size * 0.30)), v: 1.0, ..one })
+            let l = m.dot(kit.Corner28 { pos: belly.sub(f.scale(size * 0.20)), u: -1.0, v: 0.5, ..one })
+            let r = m.dot(kit.Corner28 { pos: belly.add(f.scale(size * 0.20)), u: 1.0, v: 0.5, ..one })
+            let tip = m.dot(kit.Corner28 { pos: head.add(e.scale(size * 1.12)).add(axis.scale(size * 0.30)), v: 1.0, ..one })
             m.leaf(heart, l, r)
             m.leaf(l, tip, r)
         }
@@ -79,50 +55,38 @@ pub fn lily(seed: u32, lod: u64) -> Mesh {
 }
 
 /// Ash grass: a tuft of pale dry blades.
-pub fn grass(seed: u32, lod: u64) -> Mesh {
-    let m = Mesh.new(lod)
-    let d = Dice.new(seed)
-    let n = 9 + (d.unit() * 5.0).to_u64()
-    let tall = d.range(0.42, 0.86)
-    let tone = d.unit()
-    for i in 0..n {
-        let a = i.to_f32() * 2.39996 + d.range(-0.4, 0.4)
-        let long = tall * d.range(0.6, 1.15)
-        let droop = d.range(0.25, 1.0)
-        let foot = around(a).scale(d.range(0.0, 0.07))
-        if lod > 0 && i % 3 != 0 { continue }
-        blade_of(mut m, foot, around(a), long, if lod > 0 { 0.030 } else { 0.014 }, droop, paint(0.27, 0.21, 0.20), paint(0.86, 0.78, 0.72).lerp(paint(0.70, 0.56, 0.50), tone), if lod > 0 { 1 } else { 2 })
-    }
-    m
+pub fn grass(seed: u32, lod: u64) -> kit.Mesh28 {
+    let look = kit.Tuft28 { kind: BLADE, many: 9, more: 5.0, tall: (0.42, 0.86), droop: (0.25, 1.0), apart: 0.07, every: 3, near: 0.014, far: 0.030, low: kit.paint(0.27, 0.21, 0.20), high: kit.paint(0.86, 0.78, 0.72), other: kit.paint(0.70, 0.56, 0.50) }
+    look.grow(seed, lod)
 }
 
 /// Cinder thorn: black twigs that fork, with berries that glow.
-pub fn thorn(seed: u32, lod: u64) -> Mesh {
-    let m = Mesh.new(lod)
-    let d = Dice.new(seed)
+pub fn thorn(seed: u32, lod: u64) -> kit.Mesh28 {
+    let m = kit.Mesh28.new(lod)
+    let d = kit.Dice.new(seed)
     let tall = d.range(0.55, 1.05)
     for i in 0..5 + (d.unit() * 3.0).to_u64() {
         let a = i.to_f32() * 2.39996 + d.range(-0.4, 0.4)
-        let way = unit3(around(a).scale(d.range(0.35, 1.0)).add(math.Vec3.Y))
+        let way = kit.unit3(kit.around(a).scale(d.range(0.35, 1.0)).add(math.Vec3.Y))
         let long = tall * d.range(0.45, 0.65)
         twig(mut m, mut d, math.Vec3.ZERO, way, long, 0.022, 3)
     }
     m
 }
 
-priv fn twig(mut m: Mesh, mut d: Dice, from: math.Vec3, way: math.Vec3, long: f32, wide: f32, left: u32) {
+priv fn twig(mut m: kit.Mesh28, mut d: kit.Dice, from: math.Vec3, way: math.Vec3, long: f32, wide: f32, left: u32) {
     let kink = way.add(d.dir().scale(0.30))
-    let to = from.add(unit3(kink).scale(long))
+    let to = from.add(kit.unit3(kink).scale(long))
     let had = d.state
     if m.lod == 0 || left > 1 {
-        let one = Corner { pos: from, nor: unit3(v3(way.x, 0.5, way.z)), color: paint(0.13, 0.095, 0.095), kind: BLADE, sway: 0.15, sky: 0.75 }
+        let one = kit.Corner28 { pos: from, nor: kit.unit3(kit.v3(way.x, 0.5, way.z)), color: kit.paint(0.13, 0.095, 0.095), kind: BLADE, sway: 0.15, sky: 0.75 }
         // Two flat strips crossed look round enough at this size.
         for k in 0..(if m.lod == 0 { 2u32 } else { 1u32 }) {
-            let e = unit3(way.cross(if k == 0 { v3(0.2, 0.1, 1.0) } else { v3(1.0, 0.1, -0.2) })).scale(wide * (if m.lod == 0 { 1.0 } else { 1.6 }))
-            let a = m.dot(Corner { pos: from.sub(e), ..one })
-            let b = m.dot(Corner { pos: from.add(e), ..one })
-            let c = m.dot(Corner { pos: to.sub(e.scale(0.55)), sway: 0.4, v: 0.3, ..one })
-            let f = m.dot(Corner { pos: to.add(e.scale(0.55)), sway: 0.4, v: 0.3, ..one })
+            let e = kit.unit3(way.cross(if k == 0 { kit.v3(0.2, 0.1, 1.0) } else { kit.v3(1.0, 0.1, -0.2) })).scale(wide * (if m.lod == 0 { 1.0 } else { 1.6 }))
+            let a = m.dot(kit.Corner28 { pos: from.sub(e), ..one })
+            let b = m.dot(kit.Corner28 { pos: from.add(e), ..one })
+            let c = m.dot(kit.Corner28 { pos: to.sub(e.scale(0.55)), sway: 0.4, v: 0.3, ..one })
+            let f = m.dot(kit.Corner28 { pos: to.add(e.scale(0.55)), sway: 0.4, v: 0.3, ..one })
             m.leaf(a, b, f)
             m.leaf(a, f, c)
         }
@@ -131,18 +95,18 @@ priv fn twig(mut m: Mesh, mut d: Dice, from: math.Vec3, way: math.Vec3, long: f3
     d.state = had ^ 0x51ed | 1
     if left == 0 { return }
     for _ in 0..2 {
-        let e = unit3(way.add(d.dir().scale(0.75)).add(v3(0.0, 0.15, 0.0)))
+        let e = kit.unit3(way.add(d.dir().scale(0.75)).add(kit.v3(0.0, 0.15, 0.0)))
         let far = long * d.range(0.55, 0.80)
         if left > 1 || m.lod == 0 { twig(mut m, mut d, to, e, far, wide * 0.62, left - 1) }
     }
 }
 
 /// A berry: eight small faces.
-priv fn berry(mut m: Mesh, at: math.Vec3, r: f32) {
-    let one = Corner { pos: at, color: paint(1.0, 0.22, 0.05), kind: BERRY, sway: 0.4 }
-    let n: [math.Vec3; 6] = [v3(1.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(-1.0, 0.0, 0.0), v3(0.0, 0.0, -1.0), v3(0.0, 1.0, 0.0), v3(0.0, -1.0, 0.0)]
+priv fn berry(mut m: kit.Mesh28, at: math.Vec3, r: f32) {
+    let one = kit.Corner28 { pos: at, color: kit.paint(1.0, 0.22, 0.05), kind: BERRY, sway: 0.4 }
+    let n: [math.Vec3; 6] = [kit.v3(1.0, 0.0, 0.0), kit.v3(0.0, 0.0, 1.0), kit.v3(-1.0, 0.0, 0.0), kit.v3(0.0, 0.0, -1.0), kit.v3(0.0, 1.0, 0.0), kit.v3(0.0, -1.0, 0.0)]
     let from = m.corners.len()
-    for k in 0..6 { let _ = m.dot(Corner { pos: at.add(n[k].scale(r)), nor: n[k], ..one }) }
+    for k in 0..6 { let _ = m.dot(kit.Corner28 { pos: at.add(n[k].scale(r)), nor: n[k], ..one }) }
     for k in 0..4 {
         m.leaf(from + k, from + 4, from + (k + 1) % 4)
         m.leaf(from + k, from + (k + 1) % 4, from + 5)

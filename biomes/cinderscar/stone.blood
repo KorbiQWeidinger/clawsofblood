@@ -1,17 +1,17 @@
 /// Stone: blades of obsidian, towers of basalt, broken columns, boulders, vents, and the den of a snake.
 namespace cinderscar
 
-pub fn basalt(tone: f32) -> math.Vec3 { paint(0.092, 0.086, 0.100).lerp(paint(0.185, 0.168, 0.180), tone) }
+pub fn basalt(tone: f32) -> math.Vec3 { kit.paint(0.092, 0.086, 0.100).lerp(kit.paint(0.185, 0.168, 0.180), tone) }
 
 /// One blade of black glass, `tall` metres long, that leans the way of `lean`.
-priv fn blade(mut m: Mesh, mut d: Dice, at: math.Vec3, tall: f32, lean: math.Vec3, ember: f32) {
+priv fn blade(mut m: kit.Mesh28, mut d: kit.Dice, at: math.Vec3, tall: f32, lean: math.Vec3, ember: f32) {
     let sides: u64 = 5 + (d.unit() * 2.0).to_u64()
     let w = tall * d.range(0.115, 0.17)
-    let way = unit3(v3(0.0, 1.0, 0.0).add(lean))
+    let way = kit.unit3(kit.v3(0.0, 1.0, 0.0).add(lean))
     let a0 = d.range(0.0, std.f32.TAU)
-    let x = unit3(around(a0).sub(way.scale(way.dot(around(a0)))))
+    let x = kit.unit3(kit.around(a0).sub(way.scale(way.dot(kit.around(a0)))))
     let z = x.cross(way)
-    let s = Skin.new()
+    let s = kit.Skin28.new()
     // How far up each ring lies and how wide it is; the blade is broadest a little above the ground.
     let rings: [(f32, f32); 4] = [(-0.12, 0.80), (0.22, 1.0), (0.66, 0.66), (0.86, 0.30)]
     let odd: Vec<f32> = []
@@ -24,29 +24,29 @@ priv fn blade(mut m: Mesh, mut d: Dice, at: math.Vec3, tall: f32, lean: math.Vec
             let chip = d.range(0.86, 1.12)
             let p = x.scale(std.f32.cos(a) * w * r * odd[i] * chip).add(z.scale(std.f32.sin(a) * w * 0.52 * r * odd[i] * chip))
             let up = t + d.range(-0.05, 0.05) * (if j == 0 { 0.0 } else { 1.0 })
-            s.dots.push(Corner { pos: at.add(way.scale(tall * up)).add(x.scale(slip * tall * t * t)).add(p), color: paint(0.040, 0.036, 0.050), kind: GLASS, sky: mix(0.45, 1.0, sat(t * 2.0)), ember: ember * step01(0.5, 0.0, t) })
+            s.dots.push(kit.Corner28 { pos: at.add(way.scale(tall * up)).add(x.scale(slip * tall * t * t)).add(p), color: kit.paint(0.040, 0.036, 0.050), kind: GLASS, sky: kit.mix(0.45, 1.0, kit.sat(t * 2.0)), shine: ember * kit.step01(0.5, 0.0, t) })
         }
     }
     s.weave(0, sides, 4)
     let tip = s.dots.len()
-    s.dots.push(Corner { pos: at.add(way.scale(tall)).add(x.scale(slip * tall + w * 0.18)), color: paint(0.045, 0.040, 0.055), kind: GLASS })
+    s.dots.push(kit.Corner28 { pos: at.add(way.scale(tall)).add(x.scale(slip * tall + w * 0.18)), color: kit.paint(0.045, 0.040, 0.055), kind: GLASS })
     for i in 0..sides { s.face(3 * sides + i, tip, 3 * sides + (i + 1) % sides) }
     s.bake(mut m, 0.985)
 }
 
 /// Blades of obsidian that lean away from one root: one large, a few small.
-pub fn obsidian(seed: u32, lod: u64) -> Mesh {
-    let m = Mesh.new(lod)
-    let d = Dice.new(seed)
+pub fn obsidian(seed: u32, lod: u64) -> kit.Mesh28 {
+    let m = kit.Mesh28.new(lod)
+    let d = kit.Dice.new(seed)
     let a = d.range(0.0, std.f32.TAU)
     let tall = d.range(3.6, 7.4)
     let much = d.range(0.22, 0.55)
-    blade(mut m, mut d, math.Vec3.ZERO, tall, around(a).scale(much), 0.9)
+    blade(mut m, mut d, math.Vec3.ZERO, tall, kit.around(a).scale(much), 0.9)
     for i in 0..3 + (d.unit() * 3.0).to_u64() {
         let b = a + 1.1 + i.to_f32() * 1.75 + d.range(-0.4, 0.4)
         let long = tall * d.range(0.18, 0.52)
-        let at = around(b).scale(tall * d.range(0.10, 0.20))
-        let lean = around(b).scale(d.range(0.3, 0.9))
+        let at = kit.around(b).scale(tall * d.range(0.10, 0.20))
+        let lean = kit.around(b).scale(d.range(0.3, 0.9))
         if lod == 3 && i > 1 { continue }
         blade(mut m, mut d, at, long, lean, 0.6)
     }
@@ -54,26 +54,26 @@ pub fn obsidian(seed: u32, lod: u64) -> Mesh {
 }
 
 /// Moves a point of a column to where it stands, tipped over the way of `lean` the further it is above `foot`.
-priv fn tipped(p: math.Vec3, x: f32, z: f32, foot: f32, lean: math.Vec3) -> math.Vec3 { v3(x + p.x + lean.x * (p.y - foot), p.y, z + p.z + lean.z * (p.y - foot)) }
+priv fn tipped(p: math.Vec3, x: f32, z: f32, foot: f32, lean: math.Vec3) -> math.Vec3 { kit.v3(x + p.x + lean.x * (p.y - foot), p.y, z + p.z + lean.z * (p.y - foot)) }
 
 /// A single column of basalt from `foot` to `top` around `(x, z)`, with a slanting head. `lean` tips it over. In a `crowded`
 /// tower whose columns grow toward the middle nobody sees the sides that face inward, so far forms leave them out.
-pub fn pillar(mut m: Mesh, mut d: Dice, x: f32, z: f32, wide: f32, foot: f32, top: f32, lean: math.Vec3, sky: f32, crowded: bool = false) {
+pub fn pillar(mut m: kit.Mesh28, mut d: kit.Dice, x: f32, z: f32, wide: f32, foot: f32, top: f32, lean: math.Vec3, sky: f32, crowded: bool = false) {
     let turn = d.range(-0.12, 0.12)
     let sx = d.range(-0.22, 0.22)
     let sz = d.range(-0.22, 0.22)
     let tone = d.unit()
     let ring: Vec<math.Vec3> = []
-    for k in 0..6 { ring.push(around(turn - (k.to_f32() + d.range(-0.13, 0.13)) / 6.0 * std.f32.TAU).scale(wide * d.range(0.90, 1.08))) }
+    for k in 0..6 { ring.push(kit.around(turn - (k.to_f32() + d.range(-0.13, 0.13)) / 6.0 * std.f32.TAU).scale(wide * d.range(0.90, 1.08))) }
     let cut = 0.05
-    let up = unit3(v3(-sx, 1.0, -sz))
+    let up = kit.unit3(kit.v3(-sx, 1.0, -sz))
     let head: Vec<u64> = []
     let rim: Vec<u64> = []
     for k in 0..6 {
         let p = ring[k]
         let y = top + p.x * sx + p.z * sz
-        head.push(m.dot(Corner { pos: tipped(v3(p.x * 0.9, y, p.z * 0.9), x, z, foot, lean), nor: up, color: basalt(tone), kind: TOP, sky, u: 0.8 }))
-        rim.push(m.dot(Corner { pos: tipped(v3(p.x, y - cut, p.z), x, z, foot, lean), nor: unit3(up.add(unit3(p).scale(0.9))), color: basalt(tone).scale(1.5), kind: TOP, sky, u: 1.0 }))
+        head.push(m.dot(kit.Corner28 { pos: tipped(kit.v3(p.x * 0.9, y, p.z * 0.9), x, z, foot, lean), nor: up, color: basalt(tone), kind: TOP, sky, u: 0.8 }))
+        rim.push(m.dot(kit.Corner28 { pos: tipped(kit.v3(p.x, y - cut, p.z), x, z, foot, lean), nor: kit.unit3(up.add(kit.unit3(p).scale(0.9))), color: basalt(tone).scale(1.5), kind: TOP, sky, u: 1.0 }))
     }
     for k in 1..5 { m.tri(head[0], head[k], head[k + 1]) }
     for k in 0..6 {
@@ -84,24 +84,24 @@ pub fn pillar(mut m: Mesh, mut d: Dice, x: f32, z: f32, wide: f32, foot: f32, to
         }
         let a = ring[k]
         let b = ring[n]
-        let nor = unit3(a.add(b))
+        let nor = kit.unit3(a.add(b))
         if crowded && m.lod > 1 && nor.x * x + nor.z * z < -0.2 { continue }
         let ya = top + a.x * sx + a.z * sz - (if m.lod < 2 { cut } else { 0.0 })
         let yb = top + b.x * sx + b.z * sz - (if m.lod < 2 { cut } else { 0.0 })
-        let one = Corner { pos: math.Vec3.ZERO, nor, color: basalt(tone * 0.8), kind: WALL, sky: sky * 0.9 }
-        let p0 = m.dot(Corner { pos: tipped(v3(a.x, ya, a.z), x, z, foot, lean), u: -1.0, v: 1.0, ..one })
-        let p1 = m.dot(Corner { pos: tipped(v3(b.x, yb, b.z), x, z, foot, lean), u: 1.0, v: 1.0, ..one })
-        let p2 = m.dot(Corner { pos: tipped(v3(a.x, foot, a.z), x, z, foot, lean), u: -1.0, sky: sky * 0.35, ..one })
-        let p3 = m.dot(Corner { pos: tipped(v3(b.x, foot, b.z), x, z, foot, lean), u: 1.0, sky: sky * 0.35, ..one })
+        let one = kit.Corner28 { pos: math.Vec3.ZERO, nor, color: basalt(tone * 0.8), kind: WALL, sky: sky * 0.9 }
+        let p0 = m.dot(kit.Corner28 { pos: tipped(kit.v3(a.x, ya, a.z), x, z, foot, lean), u: -1.0, v: 1.0, ..one })
+        let p1 = m.dot(kit.Corner28 { pos: tipped(kit.v3(b.x, yb, b.z), x, z, foot, lean), u: 1.0, v: 1.0, ..one })
+        let p2 = m.dot(kit.Corner28 { pos: tipped(kit.v3(a.x, foot, a.z), x, z, foot, lean), u: -1.0, sky: sky * 0.35, ..one })
+        let p3 = m.dot(kit.Corner28 { pos: tipped(kit.v3(b.x, foot, b.z), x, z, foot, lean), u: 1.0, sky: sky * 0.35, ..one })
         m.tri(p0, p2, p3)
         m.tri(p0, p3, p1)
     }
 }
 
 /// A tower of thin columns that lava once pushed up: two or three needles of unequal height on a broad foot.
-pub fn spire(seed: u32, lod: u64) -> Mesh {
-    let m = Mesh.new(lod)
-    let d = Dice.new(seed)
+pub fn spire(seed: u32, lod: u64) -> kit.Mesh28 {
+    let m = kit.Mesh28.new(lod)
+    let d = kit.Dice.new(seed)
     let wide: f32 = 0.56
     // Each needle: where it stands, how tall it is and how fat.
     let tips: [(f32, f32, f32, f32); 3] = [(0.0, 0.0, 0.0, 1.0); 3]
@@ -109,11 +109,11 @@ pub fn spire(seed: u32, lod: u64) -> Mesh {
     let tall = d.range(19.0, 31.0)
     let n: u64 = 2 + (d.unit() * 1.999).to_u64()
     for i in 0..3 {
-        let e = around(first + i.to_f32() * 2.3 + d.range(-0.4, 0.4)).scale(if i == 0 { d.range(0.0, 0.5) } else { d.range(2.0, 2.9) })
+        let e = kit.around(first + i.to_f32() * 2.3 + d.range(-0.4, 0.4)).scale(if i == 0 { d.range(0.0, 0.5) } else { d.range(2.0, 2.9) })
         let share: f32 = if i == 0 { 1.0 } else { d.range(0.34, 0.68) }
-        tips[i] = (e.x, e.z, if i < n { tall * share } else { 0.0 }, d.range(1.45, 2.0) * mix(0.72, 1.0, share))
+        tips[i] = (e.x, e.z, if i < n { tall * share } else { 0.0 }, d.range(1.45, 2.0) * kit.mix(0.72, 1.0, share))
     }
-    let lean = around(d.range(0.0, std.f32.TAU)).scale(d.range(0.0, 0.035))
+    let lean = kit.around(d.range(0.0, std.f32.TAU)).scale(d.range(0.0, 0.035))
     for r in -5..=5i64 {
         for q in -5..=5i64 {
             let x = (q.to_f32() + r.to_f32() * 0.5) * 1.7320508 * wide
@@ -128,7 +128,7 @@ pub fn spire(seed: u32, lod: u64) -> Mesh {
                 let here = high * std.f32.exp(-far * far / (fat * fat * fat * fat))
                 if here > y {
                     y = here
-                    open = mix(0.7, 1.0, sat(std.f32.sqrt(far) / fat))
+                    open = kit.mix(0.7, 1.0, kit.sat(std.f32.sqrt(far) / fat))
                 }
             }
             // A broad foot of broken columns, a quarter as high, carries the needles: without it they are masts.
@@ -139,22 +139,22 @@ pub fn spire(seed: u32, lod: u64) -> Mesh {
             }
             y *= luck
             if y > 0.9 { pillar(mut m, mut d, x, z, wide * 1.01, -1.2, y, lean, open, true) }
-            d.state = had ^ hash(q, r, seed) | 1
+            d.state = had ^ kit.hash(q, r, seed) | 1
         }
     }
     m
 }
 
 /// A piece of a column that broke off and lies on its side.
-pub fn broken_column(seed: u32, lod: u64) -> Mesh {
-    let upright = Mesh.new(lod)
-    let d = Dice.new(seed)
+pub fn broken_column(seed: u32, lod: u64) -> kit.Mesh28 {
+    let upright = kit.Mesh28.new(lod)
+    let d = kit.Dice.new(seed)
     let long = d.range(1.0, 2.6)
     let wide = d.range(0.42, 0.68)
     pillar(mut upright, mut d, 0.0, 0.0, wide, 0.0, long, math.Vec3.ZERO, 1.0)
     // Its far end is closed too.
     let end: Vec<u64> = []
-    for k in 0..6 { end.push(upright.dot(Corner { pos: around(k.to_f32() / 6.0 * std.f32.TAU).scale(wide * 0.97), nor: v3(0.0, -1.0, 0.0), color: basalt(0.5), kind: TOP, sky: 0.8 })) }
+    for k in 0..6 { end.push(upright.dot(kit.Corner28 { pos: kit.around(k.to_f32() / 6.0 * std.f32.TAU).scale(wide * 0.97), nor: kit.v3(0.0, -1.0, 0.0), color: basalt(0.5), kind: TOP, sky: 0.8 })) }
     for k in 1..5 { upright.tri(end[0], end[k], end[k + 1]) }
     let tip = d.range(0.05, 0.28)
     let (s, c) = std.f32.sin_cos(tip)
@@ -162,8 +162,8 @@ pub fn broken_column(seed: u32, lod: u64) -> Mesh {
         let p = upright.corners[i].pos
         let n = upright.corners[i].nor
         let y = p.y - long * 0.5
-        upright.corners[i].pos = v3(y * c - p.x * s, y * s + p.x * c + wide * 0.62, p.z)
-        upright.corners[i].nor = v3(n.y * c - n.x * s, n.y * s + n.x * c, n.z)
+        upright.corners[i].pos = kit.v3(y * c - p.x * s, y * s + p.x * c + wide * 0.62, p.z)
+        upright.corners[i].nor = kit.v3(n.y * c - n.x * s, n.y * s + n.x * c, n.z)
     }
     // Lying down mirrors nothing, but it turned x into height: the triangles go round the other way.
     for f in 0..upright.solid.len() / 3 {
@@ -175,56 +175,41 @@ pub fn broken_column(seed: u32, lod: u64) -> Mesh {
 }
 
 /// A lump of old lava with flat faces, `size` metres from its middle to its side.
-pub fn boulder(seed: u32, lod: u64, size: f32) -> Mesh {
-    let m = Mesh.new(lod)
-    let d = Dice.new(seed)
-    let s = Skin.new()
-    let cols: u64 = [9u64, 7, 5, 4][lod]
-    let rows: u64 = [6u64, 5, 4, 3][lod]
-    let off = v3((seed % 71).to_f32(), (seed % 53).to_f32(), (seed % 67).to_f32())
-    // Planes cut it to shape.
-    let cuts: Vec<(math.Vec3, f32)> = []
-    for _ in 0..7 { cuts.push((d.dir(), d.range(0.62, 0.95))) }
+pub fn boulder(seed: u32, lod: u64, size: f32) -> kit.Mesh28 {
+    let m = kit.Mesh28.new(lod)
+    let d = kit.Dice.new(seed)
+    let s = kit.Skin28.new()
+    let chips = kit.boulder28(mut d, seed, lod, size, 7, 0.62, 0.95)
     let flat = d.range(0.62, 0.9)
     let tone = d.unit()
-    for j in 0..rows {
-        let e = (j.to_f32() / (rows - 1).to_f32() - 0.5) * std.f32.PI
-        for i in 0..cols {
-            let a = (i.to_f32() + 0.5 * (j % 2).to_f32()) / cols.to_f32() * std.f32.TAU
-            let w = std.f32.max(std.f32.cos(e), 0.02)
-            let n = v3(std.f32.cos(a) * w, std.f32.sin(e), std.f32.sin(a) * w)
-            let r: f32 = 1.0 + 0.18 * noise3(n.scale(1.6).add(off), 61)
-            for (c, far) in cuts { if n.dot(c) > 0.05 { r = std.f32.min(r, far / n.dot(c)) } }
-            let p = n.scale(r * size)
-            s.dots.push(Corner { pos: v3(p.x, (p.y * flat + 0.42 * size), p.z), color: basalt(tone * 0.7 + 0.15 * std.f32.sin(a)), kind: STONE, sky: mix(0.35, 1.0, sat(n.y * 0.8 + 0.6)), ember: 0.12 * step01(0.1, -0.6, n.y) })
-        }
-    }
+    for c in chips { s.dots.push(kit.Corner28 { pos: kit.v3(c.pos.x, c.pos.y * flat + 0.42 * size, c.pos.z), color: basalt(tone * 0.7 + 0.15 * std.f32.sin(c.turn)), kind: STONE, sky: kit.mix(0.35, 1.0, kit.sat(c.way.y * 0.8 + 0.6)), shine: 0.12 * kit.step01(0.1, -0.6, c.way.y) }) }
+    let (cols, rows) = kit.chips28(lod)
     s.weave(0, cols, rows)
     s.bake(mut m, 0.90)
     m
 }
 
 /// A chimney where the ground breathes out smoke, with fire in its throat.
-pub fn vent(seed: u32, lod: u64) -> Mesh {
-    let m = Mesh.new(lod)
-    let d = Dice.new(seed)
+pub fn vent(seed: u32, lod: u64) -> kit.Mesh28 {
+    let m = kit.Mesh28.new(lod)
+    let d = kit.Dice.new(seed)
     let tall = d.range(1.1, 2.6)
     let wide = tall * d.range(0.9, 1.25)
     let throat = 0.24 + 0.10 * tall
     let cols: u64 = [18u64, 12, 8, 6][lod]
-    let s = Skin.new()
-    let off = v3((seed % 71).to_f32(), 0.0, (seed % 67).to_f32())
+    let s = kit.Skin28.new()
+    let off = kit.v3((seed % 71).to_f32(), 0.0, (seed % 67).to_f32())
     // How far out each ring lies and how high, then the way down into the throat.
     let rings: [(f32, f32, f32); 8] = [(1.35, -0.25, 0.0), (1.0, 0.06, 0.0), (0.68, 0.34, 0.0), (0.44, 0.68, 0.0), (0.30, 0.98, 0.15), (0.19, 0.95, 0.75), (0.15, 0.60, 1.0), (0.02, 0.45, 1.0)]
     for j in 0..8 {
         let (r, y, hot) = rings[j]
-        let far = if j < 5 { mix(throat, wide, (r - 0.30) / 1.05) } else { throat * r / 0.25 }
+        let far = if j < 5 { kit.mix(throat, wide, (r - 0.30) / 1.05) } else { throat * r / 0.25 }
         for i in 0..cols {
-            let e = around(i.to_f32() / cols.to_f32() * std.f32.TAU)
-            let rough = noise3(e.scale(1.8).add(off).add(v3(0.0, y * 2.2, 0.0)), 62) * 0.34 + noise3(e.scale(4.5).add(off).add(v3(0.0, y * 4.0, 0.0)), 63) * 0.16
+            let e = kit.around(i.to_f32() / cols.to_f32() * std.f32.TAU)
+            let rough = kit.noise3(e.scale(1.8).add(off).add(kit.v3(0.0, y * 2.2, 0.0)), 62) * 0.34 + kit.noise3(e.scale(4.5).add(off).add(kit.v3(0.0, y * 4.0, 0.0)), 63) * 0.16
             let k = far * (1.0 + rough * (if j < 5 { 1.0 } else { 0.4 }))
-            let h = tall * y * (1.0 + (if j > 2 && j < 6 { 0.35 * noise3(e.scale(1.3).add(off), 64) } else { 0.0 }))
-            s.dots.push(Corner { pos: v3(e.x * k, h, e.z * k), color: basalt(0.3 + 0.5 * rough).lerp(paint(0.30, 0.13, 0.06), 0.35 * step01(0.5, 1.0, y)), kind: STONE, sky: if j > 5 { 0.2 } else { 1.0 }, glow: hot, ember: std.f32.max(hot, 0.5 * step01(0.2, 0.9, y)) })
+            let h = tall * y * (1.0 + (if j > 2 && j < 6 { 0.35 * kit.noise3(e.scale(1.3).add(off), 64) } else { 0.0 }))
+            s.dots.push(kit.Corner28 { pos: kit.v3(e.x * k, h, e.z * k), color: basalt(0.3 + 0.5 * rough).lerp(kit.paint(0.30, 0.13, 0.06), 0.35 * kit.step01(0.5, 1.0, y)), kind: STONE, sky: if j > 5 { 0.2 } else { 1.0 }, glow: hot, shine: std.f32.max(hot, 0.5 * kit.step01(0.2, 0.9, y)) })
         }
     }
     s.weave(0, cols, 8)
@@ -233,21 +218,21 @@ pub fn vent(seed: u32, lod: u64) -> Mesh {
 }
 
 /// The den of a snake: broken columns in a ring around a hollow of warm ash, open toward +z.
-pub fn den(seed: u32, lod: u64) -> Mesh {
-    let m = Mesh.new(lod)
-    let d = Dice.new(seed)
+pub fn den(seed: u32, lod: u64) -> kit.Mesh28 {
+    let m = kit.Mesh28.new(lod)
+    let d = kit.Dice.new(seed)
     let r = d.range(2.7, 3.3)
     // The hollow: ash that rises to the ring and glows in its middle.
     let cols: u64 = [24u64, 16, 10, 7][lod]
-    let s = Skin.new()
-    let off = v3((seed % 71).to_f32(), 0.0, (seed % 67).to_f32())
+    let s = kit.Skin28.new()
+    let off = kit.v3((seed % 71).to_f32(), 0.0, (seed % 67).to_f32())
     for j in 0..6 {
         let t = j.to_f32() / 5.0
         for i in 0..cols {
-            let e = around(-(i.to_f32() / cols.to_f32()) * std.f32.TAU)
-            let gate = step01(0.5, 0.95, e.z)
-            let y = 0.12 + 0.55 * step01(0.15, 0.85, t) * (1.0 - 0.75 * gate) - 0.95 * step01(0.80, 1.0, t) + 0.10 * noise3(e.scale(3.0 * t).add(off), 65)
-            s.dots.push(Corner { pos: v3(e.x * t * r * 1.18, y, e.z * t * r * 1.18), color: paint(0.31, 0.27, 0.27).lerp(paint(0.20, 0.15, 0.15), step01(0.5, 0.0, t)), kind: ASH, sky: mix(0.6, 1.0, t), glow: 0.75 * step01(0.75, 0.0, t), ember: step01(0.55, 0.0, t) })
+            let e = kit.around(-(i.to_f32() / cols.to_f32()) * std.f32.TAU)
+            let gate = kit.step01(0.5, 0.95, e.z)
+            let y = 0.12 + 0.55 * kit.step01(0.15, 0.85, t) * (1.0 - 0.75 * gate) - 0.95 * kit.step01(0.80, 1.0, t) + 0.10 * kit.noise3(e.scale(3.0 * t).add(off), 65)
+            s.dots.push(kit.Corner28 { pos: kit.v3(e.x * t * r * 1.18, y, e.z * t * r * 1.18), color: kit.paint(0.31, 0.27, 0.27).lerp(kit.paint(0.20, 0.15, 0.15), kit.step01(0.5, 0.0, t)), kind: ASH, sky: kit.mix(0.6, 1.0, t), glow: 0.75 * kit.step01(0.75, 0.0, t), shine: kit.step01(0.55, 0.0, t) })
         }
     }
     s.weave(0, cols, 6)
@@ -255,18 +240,18 @@ pub fn den(seed: u32, lod: u64) -> Mesh {
     let n: u64 = 15
     for i in 0..n {
         let a = std.f32.PI * 0.5 + (i.to_f32() + 0.5) / n.to_f32() * std.f32.TAU
-        let e = around(a + d.range(-0.05, 0.05))
+        let e = kit.around(a + d.range(-0.05, 0.05))
         // Tallest at the back, low beside the way in.
-        let back = sat(0.5 - 0.5 * e.z)
+        let back = kit.sat(0.5 - 0.5 * e.z)
         let high = 0.5 + 2.6 * back * d.range(0.6, 1.15)
         let had = d.state
         if e.z < 0.90 {
             let wide = d.range(0.42, 0.62)
-            pillar(mut m, mut d, e.x * r, e.z * r, wide, -0.9, high, v3(e.x, 0.0, e.z).scale(0.16 + 0.10 * back), 0.95)
+            pillar(mut m, mut d, e.x * r, e.z * r, wide, -0.9, high, kit.v3(e.x, 0.0, e.z).scale(0.16 + 0.10 * back), 0.95)
             if i % 2 == 0 && lod < 2 {
                 let slim = d.range(0.35, 0.5)
                 let low = high * d.range(0.3, 0.6)
-                pillar(mut m, mut d, e.x * (r + 0.85), e.z * (r + 0.85), slim, -0.9, low, v3(e.x, 0.0, e.z).scale(0.25), 0.9)
+                pillar(mut m, mut d, e.x * (r + 0.85), e.z * (r + 0.85), slim, -0.9, low, kit.v3(e.x, 0.0, e.z).scale(0.25), 0.9)
             }
         }
         d.state = had ^ (0x9e37 * (i.to_u32() + 1)) | 1

@@ -1,0 +1,182 @@
+/// The parts that trees, bushes and grass of Coralmere and Rimefall are put together from: limbs and their skin, roots, twigs and
+/// tufts. A tree is a short recipe over them in its own biome, which brings the numbers and the colours.
+namespace kit
+
+/// How tall a tree stands, how wide its crown reaches and how thick its trunk is.
+@derive(Copy)
+pub struct Tree24 {
+    pub tall: f32
+    pub crown: f32
+    pub trunk: f32
+}
+
+/// A bent rod on its way to become triangles.
+pub struct Limb24 {
+    pub at: Vec<math.Vec3>
+    pub r: Vec<f32>
+}
+pub fn Limb24.new() -> Limb24 { Limb24 { at: [], r: [] } }
+pub fn Limb24.to(mut l: Limb24, p: math.Vec3, r: f32) {
+    l.at.push(p)
+    l.r.push(r)
+}
+/// The same limb with `parts` pieces where it had one.
+pub fn Limb24.finer(l: Limb24, parts: u64) -> Limb24 {
+    let out = Limb24.new()
+    let last = l.at.len() - 1
+    for i in 0..last {
+        for k in 0..parts {
+            let t = k.to_f32() / parts.to_f32()
+            out.to(l.at[i].lerp(l.at[i + 1], t), mix(l.r[i], l.r[i + 1], t))
+        }
+    }
+    out.to(l.at[last], l.r[last])
+    out
+}
+/// Whether a point lies inside of it.
+pub fn Limb24.holds(l: Limb24, p: math.Vec3) -> bool {
+    for i in 0..l.at.len() - 1 {
+        let way = l.at[i + 1].sub(l.at[i])
+        let t = sat(p.sub(l.at[i]).dot(way) / way.length_sq())
+        let r = mix(l.r[i], l.r[i + 1], t) * 0.95
+        if p.distance_sq(l.at[i].add(way.scale(t))) < r * r { return true }
+    }
+    false
+}
+
+/// How a limb is covered.
+@derive(Copy)
+pub struct Skin24 {
+    pub kind: u8
+    /// Its colour at the foot and at the tip.
+    pub low: math.Vec3
+    pub high: math.Vec3
+    pub sides: u64
+    /// Which way around the limb its sides are counted, 1 or -1. Its triangles look outward with 1 and inward with -1, as the
+    /// limbs of Coralmere always have.
+    pub hand: f32
+    /// How far its surface swells and sinks, as a share of its radius, and how long those swells are, in metres.
+    pub rough: f32 = 0.0
+    pub grain: f32 = 1.0
+    /// Ribs around a flaring foot.
+    pub ribs: f32 = 0.0
+    pub sway: f32 = 0.0
+    pub open: f32 = 1.0
+}
+
+/// Wraps a limb. Its `v` runs from foot to tip.
+pub fn Mesh24.wrap(mut m: Mesh24, l: Limb24, s: Skin24, seed: u32) {
+    let n = l.at.len()
+    let from = m.dots.len()
+    let side = side_of(unit3(l.at[1].sub(l.at[0])))
+    for i in 0..n {
+        let way = unit3(l.at[std.num.min(i + 1, n - 1)].sub(l.at[if i == 0 { 0 } else { i - 1 }]))
+        side = unit3(side.sub(way.scale(side.dot(way))))
+        let up = side.cross(way).scale(s.hand)
+        let v = i.to_f32() / (n - 1).to_f32()
+        for k in 0..s.sides {
+            let a = k.to_f32() / s.sides.to_f32() * std.f32.TAU
+            let (sn, cs) = std.f32.sin_cos(a)
+            let out = side.scale(cs).add(up.scale(sn))
+            let r = l.r[i]
+            let bump = if s.rough == 0.0 { 0.0 } else { s.rough * noise3(l.at[i].add(out.scale(r)).scale(1.0 / s.grain).add(v3((seed & 63).to_f32(), 0.0, 7.0)), seed) }
+            let rib = s.ribs * (1.0 - v) * (1.0 - v) * std.f32.sin(a * 5.0 + 2.0 * v + (seed & 7).to_f32())
+            m.dots.push(Dot { pos: l.at[i].add(out.scale(r * (1.0 + bump + rib))), color: s.low.lerp(s.high, v), kind: s.kind, sky: s.open * (1.0 - 0.3 * sat(-rib * 3.0)), v, u: cs, sway: s.sway * v })
+        }
+    }
+    m.weave(from, s.sides, n, true)
+    // A round end.
+    let tip = m.dot(Dot { pos: l.at[n - 1].add(unit3(l.at[n - 1].sub(l.at[n - 2])).scale(l.r[n - 1] * 0.6)), color: s.high, kind: s.kind, sky: s.open, v: 1.0, sway: s.sway })
+    let last = from + (n - 1) * s.sides
+    for k in 0..s.sides { m.face(last + k, tip, last + (k + 1) % s.sides) }
+}
+
+/// The roots around the foot of a tree. All lengths are shares of the radius of its trunk.
+@derive(Copy)
+pub struct Roots24 {
+    pub many: u64
+    pub steps: u64
+    /// How far from the middle they begin, and how much further the shortest and the longest reach.
+    pub begin: f32
+    pub short: f32
+    pub long: f32
+    /// How far they bend to the side, how high they begin and how deep they end.
+    pub bend: f32
+    pub high: f32
+    pub deep: f32
+    /// How thick they begin, and how much of that is gone at their tips.
+    pub thick: f32
+    pub less: f32
+}
+/// Lays roots around a trunk of radius `trunk`, so that it holds on to the ground.
+pub fn Mesh24.roots(mut m: Mesh24, trunk: f32, r: Roots24, skin: Skin24, seed: u32) {
+    let turn = m.range(0.0, std.f32.TAU)
+    for k in 0..r.many {
+        let d = around(turn + (k.to_f32() + m.range(-0.25, 0.25)) / r.many.to_f32() * std.f32.TAU)
+        let far = trunk * m.range(r.short, r.long)
+        let bend = m.range(-r.bend, r.bend)
+        let l = Limb24.new()
+        for i in 0..r.steps {
+            let q = i.to_f32() / (r.steps - 1).to_f32()
+            let p = d.scale(trunk * r.begin + far * q).add(v3(-d.z, 0.0, d.x).scale(bend * q * q * trunk))
+            l.to(p.add(v3(0.0, trunk * (r.high * (1.0 - q) * (1.0 - q) - r.deep * q), 0.0)), trunk * (r.thick - r.less * q))
+        }
+        m.wrap(l, skin, seed + k.to_u32())
+    }
+}
+
+/// How a lesser bough grows out of a larger one.
+@derive(Copy)
+pub struct Twig24 {
+    pub steps: u64
+    /// How much of its height it climbs evenly, and how much only toward its tip.
+    pub even: f32
+    pub late: f32
+    /// The radius of the trunk, and how thick it is at its foot and at its tip, as shares of that.
+    pub trunk: f32
+    pub thick: f32
+    pub thin: f32
+}
+pub fn Twig24.limb(t: Twig24, from: math.Vec3, to: math.Vec3) -> Limb24 {
+    let l = Limb24.new()
+    for i in 0..t.steps {
+        let q = i.to_f32() / (t.steps - 1).to_f32()
+        l.to(v3(mix(from.x, to.x, q), mix(from.y, to.y, q * (t.even + t.late * q)), mix(from.z, to.z, q)), t.trunk * mix(t.thick, t.thin, q))
+    }
+    l
+}
+
+/// How one tuft of blades grows.
+@derive(Copy)
+pub struct Tuft24 {
+    pub kind: u8
+    pub n: u64
+    pub wide: f32
+    pub tall: f32
+    /// How far they spread from the middle, and how far their tips hang over.
+    pub spread: f32
+    pub droop: f32
+    pub sway: f32
+    pub low: math.Vec3
+    pub high: math.Vec3
+}
+pub fn Mesh24.blades(mut m: Mesh24, t: Tuft24) {
+    let n = if m.lod == 0 { t.n } else if m.lod == 1 { t.n * 3 / 5 } else { t.n / 4 }
+    let wide = t.wide * (if m.lod == 0 { 1.0 } else if m.lod == 1 { 1.5 } else { 3.2 })
+    let steps: u64 = [5u64, 4, 3][m.lod.to_u64()]
+    for k in 0..n {
+        let d = around(k.to_f32() * 2.39996)
+        let at = d.scale(t.spread * std.f32.sqrt((k.to_f32() + 0.4) / n.to_f32()))
+        let face = around(m.range(0.0, std.f32.TAU))
+        let lean = unit3(d.add(v3(m.range(-0.7, 0.7), 0.0, m.range(-0.7, 0.7)))).scale(t.droop * m.range(0.5, 1.2))
+        let tall = t.tall * m.range(0.6, 1.0)
+        let from = m.dots.len()
+        for j in 0..steps {
+            let q = j.to_f32() / (steps - 1).to_f32()
+            let w = wide * (1.0 - q * q) * 0.5 + 0.002
+            let p = at.add(lean.scale(q * q * tall)).add(v3(0.0, tall * q * (1.0 - 0.35 * t.droop * q) - 0.14, 0.0))
+            for s in [-1.0f32, 1.0] { m.dots.push(Dot { pos: p.add(face.scale(s * w)), color: t.low.lerp(t.high, q), kind: t.kind, sky: 0.45 + 0.55 * q, u: s, v: q, sway: t.sway * q * q }) }
+        }
+        m.weave(from, 2, steps, false)
+    }
+}

@@ -2,44 +2,28 @@
 /// river, slabs and stones below what they broke off from, and shards near larger crystals.
 namespace echospire
 
-/// The hearts of colonies lie on this grid, at most one in each field.
-priv const COLONY: f64 = 7.6
-
 /// How near a place is to the heart of a colony of sage, 0 to 1.
-pub fn colony(x: f64, z: f64) -> f32 {
-    let i0 = std.f64.floor(x / COLONY).to_i64()
-    let j0 = std.f64.floor(z / COLONY).to_i64()
-    let best: f32 = 0.0
-    for j in j0 - 1..=j0 + 1 {
-        for i in i0 - 1..=i0 + 1 {
-            if rnd(i, j, WORLD + 500) > 0.74 { continue }
-            let dx = (x - (i.to_f64() + rnd(i, j, WORLD + 501).to_f64()) * COLONY).to_f32()
-            let dz = (z - (j.to_f64() + rnd(i, j, WORLD + 502).to_f64()) * COLONY).to_f32()
-            best = std.f32.max(best, 1.0 - std.f32.sqrt(dx * dx + dz * dz) / (1.7 + 2.7 * rnd(i, j, WORLD + 503)))
-        }
-    }
-    best
-}
+pub fn colony(x: f64, z: f64) -> f32 { kit.heart28(x, z, 7.6, 0.74, WORLD + 500, (1.7, 2.7)) }
 
 /// Sets the small things on a square. They are looked for on a grid of their own, so every level of detail finds the same.
-pub fn sprout(mut m: Mesh, r: Relief, x0: f64, z0: f64, wide: f64, level: u32, round: f64) {
+pub fn sprout(mut m: kit.Mesh28, r: Relief, x0: f64, z0: f64, wide: f64, level: u32, round: f64) {
     let s = WORLD + 530
     let grid: f64 = 1.15
     let lod: u64 = level.to_u64()
     for j in std.f64.floor(z0 / grid).to_i64()..=std.f64.floor((z0 + wide) / grid).to_i64() {
         for i in std.f64.floor(x0 / grid).to_i64()..=std.f64.floor((x0 + wide) / grid).to_i64() {
-            let luck = rnd(i, j, s)
+            let luck = kit.rnd(i, j, s)
             if luck > 0.62 { continue }
-            let x = (i.to_f64() + 0.1 + 0.8 * rnd(i, j, s + 1).to_f64()) * grid
-            let z = (j.to_f64() + 0.1 + 0.8 * rnd(i, j, s + 2).to_f64()) * grid
-            if x < x0 || z < z0 || x >= x0 + wide || z >= z0 + wide || !border.stands(border.ECHOSPIRE, x, z, rnd(i, j, s + 6)) { continue }
+            let x = (i.to_f64() + 0.1 + 0.8 * kit.rnd(i, j, s + 1).to_f64()) * grid
+            let z = (j.to_f64() + 0.1 + 0.8 * kit.rnd(i, j, s + 2).to_f64()) * grid
+            if x < x0 || z < z0 || x >= x0 + wide || z >= z0 + wide || !border.stands(border.ECHOSPIRE, x, z, kit.rnd(i, j, s + 6)) { continue }
             if round > 0.0 {
                 let dx = x - x0 - wide * 0.5
                 let dz = z - z0 - wide * 0.5
                 if dx * dx + dz * dz > (round - 0.7) * (round - 0.7) { continue }
             }
             let heart = colony(x, z)
-            let roll = rnd(i, j, s + 3)
+            let roll = kit.rnd(i, j, s + 3)
             // Most places are ruled out before the land is asked, because that takes the longest.
             if heart <= 0.0 && luck > 0.12 && (luck > 0.30 || level > 0) { continue }
             if level == 2 && (heart < 0.25 || roll < 0.55) { continue }
@@ -49,22 +33,22 @@ pub fn sprout(mut m: Mesh, r: Relief, x0: f64, z0: f64, wide: f64, level: u32, r
             let a = land(x + 0.7, z) - y
             let b = land(x, z + 0.7) - y
             let steep = a.abs() + b.abs()
-            let at = v3((x - x0).to_f32(), y - 0.04, (z - z0).to_f32())
-            let (open, lit, glow) = r.light(at.add(v3(0.0, 0.3, 0.0)), x0, z0)
-            let turn = rnd(i, j, s + 4) * std.f32.TAU
-            let seed = hash(i, j, s + 5) % 9999 + 1
-            let river = step01(27.0, 14.0, l.f)
+            let at = kit.v3((x - x0).to_f32(), y - 0.04, (z - z0).to_f32())
+            let (open, lit, glow) = r.light(at.add(kit.v3(0.0, 0.3, 0.0)), x0, z0)
+            let turn = kit.rnd(i, j, s + 4) * std.f32.TAU
+            let seed = kit.hash(i, j, s + 5) % 9999 + 1
+            let river = kit.step01(27.0, 14.0, l.f)
             if steep > 2.2 { continue }
             if heart > 0.0 && luck < (0.20 + 0.42 * heart) * (1.0 - 0.6 * l.ramp) {
                 // The oldest stand in the middle of a colony.
-                let size = mix(0.75, 1.75, heart) * (0.8 + 0.4 * roll)
+                let size = kit.mix(0.75, 1.75, heart) * (0.8 + 0.4 * roll)
                 m.join(sage(seed, std.num.min(lod, 2)), at, turn, size, open, glow, lit)
                 continue
             }
             if level > 1 { continue }
             if glow > 0.10 && luck < 0.30 * glow {
                 if steep > 1.2 { continue }
-                m.join(shard(seed, lod), at.sub(v3(0.0, 0.06 + 0.28 * steep, 0.0)), turn, 0.7 + 0.9 * roll, open, 1.0, lit)
+                m.join(shard(seed, lod), at.sub(kit.v3(0.0, 0.06 + 0.28 * steep, 0.0)), turn, 0.7 + 0.9 * roll, open, 1.0, lit)
                 continue
             }
             // Down by the river there is water enough for single bushes too.
@@ -83,7 +67,7 @@ pub fn sprout(mut m: Mesh, r: Relief, x0: f64, z0: f64, wide: f64, level: u32, r
                 // The higher it fell from, the larger it is.
                 // This asks the land itself, so that it is as large at every level of detail.
                 let fell = land(x + 2.6, z) + land(x - 2.6, z) + land(x, z + 2.6) + land(x, z - 2.6) - 4.0 * y
-                let size = 0.26 + (0.8 + 1.0 * step01(3.0, 14.0, fell)) * roll * roll
+                let size = 0.26 + (0.8 + 1.0 * kit.step01(3.0, 14.0, fell)) * roll * roll
                 if roll < 0.35 && l.f > 25.0 { m.join(loose_slab(seed, lod + 1), at, turn, 0.8 + 1.6 * roll, open, glow, lit) }
                 else { m.join(boulder(seed, lod + 1, size), at, turn, 1.0, open, glow, lit) }
             } else if luck < 0.035 { m.join(boulder(seed, 2, 0.06 + 0.12 * roll), at, turn, 1.0, open, glow, lit) }

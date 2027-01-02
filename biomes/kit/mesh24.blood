@@ -1,0 +1,114 @@
+/// The mesh that Coralmere and Rimefall lay their things and their land into, with corners of 24 bytes ([[Dot]]). What the kinds of
+/// surface mean is up to each of them. Whatever belongs to this family ends in 24.
+namespace kit
+
+/// A shape on its way to the graphics card, and the dice that vary it.
+pub struct Mesh24 {
+    pub dots: Vec<Dot>
+    /// Three dots a triangle: solid things, and what lies on the water or is the water.
+    pub faces: Vec<u32>
+    pub water: Vec<u32>
+    /// How far away it is made for: 0 close, 2 at the horizon.
+    pub lod: u32
+    pub state: u32
+}
+
+pub fn Mesh24.new(seed: u32, lod: u32) -> Mesh24 { Mesh24 { dots: [], faces: [], water: [], lod, state: seed | 1 } }
+
+pub fn Mesh24.bits(mut m: Mesh24) -> u32 { roll(mut m.state) }
+/// Uniform in `[0, 1)`.
+pub fn Mesh24.unit(mut m: Mesh24) -> f32 { (m.bits() >> 8).to_f32() / 16777216.0 }
+/// Uniform in `[a, b)`.
+pub fn Mesh24.range(mut m: Mesh24, a: f32, b: f32) -> f32 { a + (b - a) * m.unit() }
+
+pub fn Mesh24.dot(mut m: Mesh24, d: Dot) -> u64 {
+    m.dots.push(d)
+    m.dots.len() - 1
+}
+pub fn Mesh24.face(mut m: Mesh24, a: u64, b: u64, c: u64) {
+    m.faces.push(a.to_u32())
+    m.faces.push(b.to_u32())
+    m.faces.push(c.to_u32())
+}
+
+/// Two triangles between four dots, `a` and `b` in one row and `c` and `d` behind them, across the shorter diagonal.
+pub fn Mesh24.cell(mut m: Mesh24, a: u64, b: u64, c: u64, d: u64) {
+    if m.dots[a].pos.distance_sq(m.dots[d].pos) < m.dots[b].pos.distance_sq(m.dots[c].pos) {
+        m.face(a, c, d)
+        m.face(a, d, b)
+    } else {
+        m.face(a, c, b)
+        m.face(b, c, d)
+    }
+}
+
+/// Joins `rows` rows of `cols` dots, the first of them at `from`. With `round`, the last of a row meets the first.
+pub fn Mesh24.weave(mut m: Mesh24, from: u64, cols: u64, rows: u64, round: bool) {
+    let wide = if round { cols } else { cols - 1 }
+    for j in 0..rows - 1 {
+        for i in 0..wide {
+            let a = from + j * cols + i
+            let b = from + j * cols + (i + 1) % cols
+            m.cell(a, b, a + cols, b + cols)
+        }
+    }
+}
+
+/// Adds to the dots of all faces from `first` on the way their faces look.
+pub fn Mesh24.smooth(m: Mesh24, mut lean: Vec<math.Vec3>, first: u64) {
+    for f in first / 3..m.faces.len() / 3 {
+        let a = m.faces[f * 3].to_u64()
+        let b = m.faces[f * 3 + 1].to_u64()
+        let c = m.faces[f * 3 + 2].to_u64()
+        let x = m.dots[b].pos.sub(m.dots[a].pos).cross(m.dots[c].pos.sub(m.dots[a].pos))
+        for d in [a, b, c] { lean[d] = lean[d].add(x) }
+    }
+}
+
+/// Words a corner takes: place, light, colour, place on the thing.
+pub const CORNER24: u64 = 6
+
+/// Writes corners and triangles: solid ones first, then the water. `counts` gets how many corners and how many indices of each
+/// kind, then the lowest and highest point as float bits. Which way each corner looks is in `ready`, or follows from its faces
+/// when that is empty. Returns 0 when a buffer is too small.
+pub fn Mesh24.bake(m: Mesh24, mut out: [u32], mut index: [u32], mut counts: [u32], ready: Vec<math.Vec3>) -> u32 {
+    let n = m.dots.len()
+    if n * CORNER24 > out.len() || m.faces.len() + m.water.len() > index.len() || counts.len() < 5 { return 0 }
+    let lean: Vec<math.Vec3> = Vec.with_capacity(n)
+    if ready.len() < n {
+        for _ in 0..n { lean.push(math.Vec3.ZERO) }
+        m.smooth(mut lean, 0)
+    }
+    let lo: f32 = 1.0e9
+    let hi: f32 = -1.0e9
+    for i in 0..n {
+        let d = m.dots[i]
+        let at = i * CORNER24
+        let raw = if ready.len() >= n { ready[i] } else { lean[i] }
+        let e = if raw.length_sq() < 1.0e-16 { math.Vec3.Y } else { raw.scale(1.0 / raw.length()) }
+        lo = std.f32.min(lo, d.pos.y)
+        hi = std.f32.max(hi, d.pos.y)
+        out[at] = std.f32.to_bits(d.pos.x)
+        out[at + 1] = std.f32.to_bits(d.pos.y)
+        out[at + 2] = std.f32.to_bits(d.pos.z)
+        out[at + 3] = sbyte(e.x) | (sbyte(e.y) << 8) | (sbyte(e.z) << 16) | (d.kind.to_u32() << 24)
+        // Colours are stored as square roots, so dark ones keep their steps.
+        out[at + 4] = byte(std.f32.sqrt(sat(d.color.x))) | (byte(std.f32.sqrt(sat(d.color.y))) << 8) | (byte(std.f32.sqrt(sat(d.color.z))) << 16) | (byte(d.sky) << 24)
+        out[at + 5] = byte(d.sun) | (byte(d.u * 0.5 + 0.5) << 8) | (byte(d.v) << 16) | (byte(d.sway) << 24)
+    }
+    let at: u64 = 0
+    for i in m.faces {
+        index[at] = i
+        at += 1
+    }
+    for i in m.water {
+        index[at] = i
+        at += 1
+    }
+    counts[0] = n.to_u32()
+    counts[1] = m.faces.len().to_u32()
+    counts[2] = m.water.len().to_u32()
+    counts[3] = std.f32.to_bits(lo)
+    counts[4] = std.f32.to_bits(hi)
+    1
+}
