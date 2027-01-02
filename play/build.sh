@@ -16,7 +16,6 @@ module ../engine/drops drops
 module ../creatures/hoozap hoozap
 module ../creatures/hoovolt hoovolt
 module ../creatures/thunderhoo thunderhoo
-module ../creatures/slizzle slizzle
 module ../creatures/evolutions evolutions
 module ../sounds sounds
 # The plugged creatures: every folder in creatures/ here is one, named as its folder in ../creatures, see plugs.ts.
@@ -44,7 +43,7 @@ cp "$js/biomes/cinderscar/draw.js" "$build/cinder.js"
 cp "$js/biomes/rimefall/host.js" "$build/fjord.js"
 cp "$js/biomes/echospire/draw.js" "$build/canyon.js"
 cp "$js/biomes/lands.js" "$build/"
-files="play.wasm net.wasm drops.wasm border.wasm voltwood.wasm coralmere.wasm cinderscar.wasm rimefall.wasm echospire.wasm hoozap.wasm hoovolt.wasm thunderhoo.wasm slizzle.wasm evolutions.wasm bolt.js plugs.js controls.js looks.js fights.js collection.js attacks.js forms.js left.js flock.js evolve.js rings.js drops.js drop.js menu.js words.js player.js chain.js pledge.js news.js helper.js together.js duels.js birth.js letters.js title.js play.js reef.js cinder.js fjord.js canyon.js lands.js forest.js"
+files="play.wasm net.wasm drops.wasm border.wasm voltwood.wasm coralmere.wasm cinderscar.wasm rimefall.wasm echospire.wasm hoozap.wasm hoovolt.wasm thunderhoo.wasm evolutions.wasm bolt.js plugs.js controls.js looks.js fights.js collection.js attacks.js forms.js left.js flock.js evolve.js rings.js drops.js drop.js menu.js words.js player.js chain.js pledge.js news.js helper.js together.js duels.js birth.js letters.js title.js play.js reef.js cinder.js fjord.js canyon.js lands.js forest.js"
 for name in $plugs; do files="$files $name.wasm"; done
 # The number of this version: of everything a page takes from here. `version.txt` tells pages that are already open that there
 # is a newer one, see news.ts, and whether it still meets them online.

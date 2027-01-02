@@ -10,10 +10,6 @@ const Attacks = (() => {
     { kind: 1, name: 'Thunder Jump', place: 1, level: 1 }, { kind: 6, name: 'Storm Dive', place: 1, level: 10 },
     { kind: 3, name: 'Storm Burst', place: 2, level: 1 }, { kind: 7, name: 'Static Shield', place: 2, level: 20 },
     { kind: 4, name: 'Lightning Strike', place: 3, level: 1 }, { kind: 8, name: 'Chain Lightning', place: 3, level: 30 },
-    { kind: 32, name: 'Ember Spit', place: 0, level: 1 }, { kind: 37, name: 'Flame Breath', place: 0, level: 25, form: 7 },
-    { kind: 33, name: 'Blaze Lunge', place: 1, level: 1 }, { kind: 36, name: 'Fire Portal', place: 1, level: 15, form: 7 },
-    { kind: 34, name: 'Heat Wave', place: 2, level: 1 },
-    { kind: 35, name: 'Eruption', place: 3, level: 1 }, { kind: 38, name: 'Meteor', place: 3, level: 40, form: 8 },
     // The plugged creatures bring their own, see plugs.ts.
     ...Plugs.all.flatMap(p => p.moves),
   ], listeners: (() => void)[] = [];

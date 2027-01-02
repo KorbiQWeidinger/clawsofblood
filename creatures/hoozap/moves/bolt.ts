@@ -16,8 +16,7 @@ type Strike = {
 };
 
 /** What each attack sounds like, by its number in the book.blood of its creature. A creature that is plugged into the game adds its own, see play/plugs.ts. */
-const CRIES: Record<number, string> = { 1: 'hoozap.jump', 2: 'hoozap.volley', 3: 'hoozap.burst', 4: 'hoozap.bolt', 5: 'hoozap.feather', 6: 'hoozap.dive', 7: 'hoozap.shield', 8: 'hoozap.chain',
-  32: 'snake.spit', 33: 'snake.lunge', 34: 'snake.wave', 35: 'snake.eruption', 36: 'snake.portal', 37: 'snake.breath', 38: 'snake.meteor' };
+const CRIES: Record<number, string> = { 1: 'hoozap.jump', 2: 'hoozap.volley', 3: 'hoozap.burst', 4: 'hoozap.bolt', 5: 'hoozap.feather', 6: 'hoozap.dive', 7: 'hoozap.shield', 8: 'hoozap.chain' };
 const cry = (kind: number, how?: { metres: number }) => { const name = CRIES[kind]; if (name) window.Sound?.play(name, how); };
 
 const Bolt = (gl: WebGL2RenderingContext, p: WebGLProgram) => {

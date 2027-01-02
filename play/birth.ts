@@ -14,7 +14,6 @@ const Births = (() => {
   // One line for each species that is not plugged in, `Way` is told in plugs.ts; its shaders stand in creatures/<name>/moves/birth.blood and death.blood. `birth` in birth.blood keeps the time.
   const WAYS: Record<string, Way> = {
     hoozap: { sparks: 2, count: 1300, threads: 3, many: 44, call: 'hoozap.hello', gone: 300, dust: 500 },
-    slizzle: { sparks: 200, count: 1500, threads: 201, many: 28, call: 'snake.spit', sky: false, strike: 'snake.eruption', gone: 301, dust: 900 },
   };
   for (const p of Plugs.all) WAYS[p.forms[0].key] = p.way;
   const PIECES = 6000, LONG = 16, STRIKE = 2.4, WHOLE = 4.7, LEAD = .3, PARTS = 2.4;

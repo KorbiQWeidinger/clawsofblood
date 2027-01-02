@@ -14,8 +14,8 @@ type Way = { sparks: number; count: number; threads: number; many: number; call:
  *  `room` memory in the game's module, and `dye` the numbers of somebody's colours in one of the forms. */
 type PlugTools = { gl: WebGL2RenderingContext; x: PlayModule; program(vertex: string, fragment: string): Paint; shader(n: number): string; scene(fragment: string): string; room<A>(bytes: number): At<A>; dye(seed: number, form: number): Float32Array };
 /** One picture: the flight, the wild ones and the other players to ask the game about, the player's number, the lens from
- *  the camera on, the clock and the height of the picture in points. */
-type PlugFrame = { id: bigint; flock: bigint; others: bigint; me: number; lens: Float32Array; clock: number; high: number };
+ *  the camera on, where the camera is in the world, the clock and the height of the picture in points. */
+type PlugFrame = { id: bigint; flock: bigint; others: bigint; me: number; lens: Float32Array; cam: { x: number; y: number; z: number }; clock: number; high: number };
 type Plug = {
   /** Its number in play/families.blood. */
   family: number;
@@ -32,12 +32,14 @@ type Plug = {
   evolves?: Record<number, { step: number; strike: readonly [number, string] }>;
   /** Gets ready what its own attacks are drawn with, once, and returns what draws them in every picture. Blending is on and adds light when it is called, and has to be so again afterwards. */
   attacks?(tools: PlugTools): (frame: PlugFrame) => void;
+  /** When that is drawn among those of the other creatures: the lowest first, so a higher one lies over it. 0 if nothing is said; the same ones in the order of their families. */
+  layer?: number;
 };
 
 const Plugs = (() => {
   const all: Plug[] = [];
   return {
-    /** In the order of their numbers: so they are drawn, whatever their folders are called. */
+    /** In the order of their numbers, whatever their folders are called. What they draw has an order of its own, see `layer`. */
     all,
     /** The number `play_shader` knows one of a family's own shaders by, see `PLUGGED` in play/look.blood. */
     shader: (family: number, n: number) => { if (n < 0 || n > 15) throw Error('a plug has sixteen shaders'); return 1000 + 16 * family + n; },

@@ -1,0 +1,690 @@
+/// How the fire snakes (Slizzle, Scorchiss and Infernaconda) move in the game, and what their attacks do. Their own rules are in
+/// creatures/slizzle/moves: a [[slizzle_moves.Snake]] says where the long body goes, over the ground and through the air. Here
+/// it is told what the forest is like where it is, and what comes of it is written into the [[hoozap_moves.Bird]] that
+/// everybody has as his body.
+///
+/// The flap button throws a snake up, high enough for the next step of a cliff, and in the air it steers with the stick. What
+/// is no higher than `slizzle_moves.CLIMBS` it climbs.
+///
+/// A dash goes up too: from the air always, and from the ground when somebody is up there or a wall stands in the way. One after
+/// the other they carry it to any height, but each costs twice as much as the last until it lies on something again, see [[dearer]].
+///
+/// What is seen of an attack and what moves its owner both come from [[fire]].
+namespace play
+
+/// How fast he falls, in metres a second each second.
+const HEAVY: f32 = 15.0
+/// How fast the rest of his body sinks while he himself rises, in metres a second.
+const SAGS: f32 = 2.5
+/// Whoever is moved from elsewhere has landed when he has neither risen nor fallen for so long, in seconds.
+const LASTS_LEVEL: f32 = 0.12
+/// So much higher the land can be a metre further on, in metres.
+const RISES: f64 = 2.4
+/// A step down deeper than this he falls.
+const EDGE: f32 = 0.8
+/// What a climb costs for each metre beyond the easy ones, in parts of the stamina at the beginning.
+const CLIMB_COST: f32 = 0.08
+/// How far above him he still sees ground that steps may lead up to, in metres.
+const SEES_UP: f32 = 7.0
+/// How fast he climbs, in parts of his speed over the ground.
+const CLIMB_SPEED: f32 = 0.75
+/// How far to the side the breath goes that misses, as an angle beyond the one that is larger the closer he is.
+const ASTRAY: f32 = 0.80
+/// From ground further below its target than this no fire reaches up to him, in metres. Then it begins in the air.
+const DEEPEST: f64 = 16.0
+
+/// So many of the numbers of [[limbs]] are the pose of its joints.
+const POSE: u64 = 108
+
+/// At a face he goes up along it, over its edge, or down it.
+@derive(Copy, std.Eq)
+enum Climb { No, Up, Over, Down }
+
+/// The snakes' own state in the limbs of the game.
+@derive(Copy)
+pub struct Slizzle {
+    pub body: slizzle_moves.Snake = slizzle_moves.Snake {}
+    /// The attack that moves him.
+    pub act: slizzle_moves.Attack = slizzle_moves.Attack {}
+    near: slizzle_moves.Around = slizzle_moves.Around {}
+    /// Whether he is in the air, and how fast he rises there.
+    pub air: bool = false
+    up: f32 = 0.0
+    /// For how many seconds his body still comes down after he has.
+    sinks: f32 = 0.0
+    /// While he falls: how high the ground lies under each part of his body, or far above it where there is none; whether that
+    /// is known, and how often he has asked.
+    lows: [f64; 24] = [0.0; 24]
+    fresh: bool = false
+    asked: u64 = 0
+    /// For how many seconds somebody who is moved from elsewhere has neither risen nor fallen.
+    level: f32 = 1.0
+    /// What he does at a face, how high its top lies, and how far he still goes on at that height.
+    face: Climb = .No
+    high: f32 = 0.0
+    left: f32 = 0.0
+}
+
+/// Their row in the one list, see kin.blood.
+pub fn slizzle() -> Kin {
+    Kin {
+        facts: slizzle_moves.facts, frame: snake_frame, plan: plan_fire, leaves: leaves_snake, shader: snake_shader
+        gait: .Some(Gait { way_of: Limbs.way_of_snake, mirror: Limbs.mirror_snake, hover: Limbs.hover_snake, step: Limbs.step_snake, follow: Limbs.follow_snake, joints: no_joints, long: .Some(Long { at: head_of_snake, lays: lays_snake, trails: trails_of_snake, frame: frame_of_snake, numbers: numbers_of_snake }) })
+        ..plain(SNAKES)
+    }
+}
+
+/// Their shaders: the two halves their fire is drawn with, the two they come into the world with, and the one they leave it with.
+fn snake_shader(n: u32) -> str { if n < 2 { slizzle_moves.shader(n) } else if n < 4 { slizzle_moves.birth_shader(n - 2) } else if n == 4 { slizzle_moves.death_shader() } else { "" } }
+
+// ---- The long body, see `Long` in kin.blood ----
+
+fn head_of_snake(m: Limbs) -> [f64; 3] { [m.own.slizzle.body.x, m.own.slizzle.body.y, m.own.slizzle.body.z] }
+fn lays_snake(b: hoozap_moves.Bird) -> Limbs {
+    Limbs { form: b.form, own: Bodies { slizzle: Slizzle { body: slizzle_moves.Snake.at(stage_of(b.form).to_u64(), b.x, b.y - b.body().stand().to_f64(), b.z, bearing(b.yaw)) } } }
+}
+fn trails_of_snake(m: Limbs) -> math.Vec3 { m.own.slizzle.body.way().scale(slizzle_moves.body(m.own.slizzle.body.stage).long * 0.38 * m.own.slizzle.body.out) }
+fn frame_of_snake(m: Limbs) -> (math.Vec3, math.Vec3) { m.own.slizzle.body.frame() }
+fn numbers_of_snake(m: Limbs, shakes: f32) -> [f32; 114] {
+    let (s, a) = (m.own.slizzle.body, m.own.slizzle.act)
+    let out: [f32; 114] = [0.0; 114]
+    let pose = slizzle_moves.pose_of(s, a)
+    // From behind one sees his head go to the side better than turn.
+    pose[6] += 0.45 * shakes
+    pose[7] += 1.0 * shakes
+    for i in 0..POSE { out[i] = pose[i] }
+    let plane = a.plane(s, true)
+    let more = [if a.gone() { 1.0 } else { 0.0f32 }, plane[0], plane[1], plane[2], plane[3], a.posture().blaze]
+    for i in 0..6 { out[POSE + i] = more[i] }
+    out
+}
+
+// ---- Over the ground and through the air ----
+
+/// A snake's mesh is in metres.
+fn snake_frame(form: u32) -> Option<hoozap_moves.Body> {
+    let f = slizzle_moves.body(stage_of(form).to_u64())
+    // Its middle is halfway up its neck.
+    let stands = f.middle()
+    .Some(hoozap_moves.Body { unit: 1.0, ankle: stands, sole: 0.0, stands, large: f.rest * 1.5 + 0.2 })
+}
+
+/// The snake's direction for a yaw of the game, and the other way round.
+pub fn bearing(yaw: f32) -> f32 { slizzle_moves.round_turn(std.f32.PI - yaw) }
+
+/// What somebody without wings lies on at a place, whose feet are at height `y`: the ground or the top of a trunk or pillar.
+priv fn holds_up(mut floor: Floor, wood: Wood, x: f64, y: f32, z: f64) -> Step {
+    let s = floor.bears(wood.above, x, y, z)
+    if wood.seat(x, y, z) is .Some(high) { if !s.some || high > s.high { return Step { high, some: true } } }
+    if wood.root(x, y, z) is .Some(high) {
+        if high <= y + EDGE && (!s.some || high > s.high) { return Step { high, some: true } }
+    }
+    s
+}
+
+/// What the land is like at a place, for somebody whose feet are at height `y`.
+priv fn felt(mut floor: Floor, wood: Wood, x: f64, y: f32, z: f64) -> rules.Spot {
+    let low = felt_at(mut floor, wood, x, y, z)
+    // What he can't stand on there may lead up.
+    if low.solid { felt_at(mut floor, wood, x, y + SEES_UP, z) } else { low }
+}
+priv fn felt_at(mut floor: Floor, wood: Wood, x: f64, y: f32, z: f64) -> rules.Spot {
+    let s = holds_up(mut floor, wood, x, y, z)
+    if !s.some { return rules.Spot { height: y, solid: true } }
+    // Water throws him out as soon as he touches it, so all of it counts as deep.
+    let wet = s.wet > 0.06
+    rules.Spot { height: s.high, kind: if wet { rules.WATERY } else { rules.FIRM }, depth: if wet { 1.0 } else { 0.0 }, solid: wood.taken(x, s.high + 0.35, z, 0.75, 0.30) }
+}
+
+/// How high the land lies at a place, for somebody who came over it from close by, where he was at height `y`. Where it falls
+/// away too deep he stays as high as he was.
+priv fn goes_over(x: f64, y: f64, z: f64) -> f64 {
+    let high = under(x, y + RISES, z).to_f64()
+    if (high - y).abs() > slizzle_moves.DROPS.to_f64() { y } else { high }
+}
+
+/// How much higher than on flat land a ring across direction `yaw` has to stand at `at`, so that the land to its left and right hides
+/// nothing of it. It reaches `wide` metres from its middle. A wall beside it lifts it only a little.
+priv fn clears_land(at: [f64; 3], yaw: f32, wide: f32) -> f32 {
+    let (sn, cs) = std.f32.sin_cos(yaw)
+    let most: f32 = 0.0
+    for i in 0..9 {
+        let d = (i.to_f32() / 4.0 - 1.0) * wide
+        let land = (goes_over(at[0] + (cs * d).to_f64(), at[1], at[2] - (sn * d).to_f64()) - at[1]).to_f32()
+        most = std.f32.max(most, land + std.f32.sqrt(std.f32.max(wide * wide - d * d, 0.0)) - wide)
+    }
+    std.f32.min(most, wide * 0.6)
+}
+
+/// How high the land lies where a dash over it comes to `to`, from `from` at the height of his soles.
+fn comes_out(from: [f64; 3], to: [f64; 3]) -> f64 {
+    let (dx, dz) = (to[0] - from[0], to[2] - from[2])
+    let n = std.f64.ceil(std.f64.sqrt(dx * dx + dz * dz)).to_u64()
+    let y = from[1]
+    for i in 1..=n {
+        let t = i.to_f64() / n.to_f64()
+        y = goes_over(from[0] + dx * t, y, from[2] + dz * t)
+    }
+    y
+}
+
+/// Whether `a` is the attack that moves him now.
+pub fn Limbs.snake_does(m: Limbs, a: hoozap_moves.Attack) -> bool { a.mark == m.mark && m.own.slizzle.act.kind == a.kind }
+
+/// How far his way is free over the ground in direction `yaw`, at most `far` metres.
+pub fn Limbs.snake_free(m: Limbs, mut floor: Floor, wood: Wood, yaw: f32, far: f32) -> f32 {
+    let y = m.own.slizzle.body.y.to_f32()
+    slizzle_moves.clear(m.own.slizzle.body, bearing(yaw), far, { x, z => felt(mut floor, wood, x, y, z) })
+}
+
+fn Limbs.way_of_snake(m: Limbs, mut p: hoozap_moves.Plan, b: hoozap_moves.Bird, mut floor: Floor, wood: Wood, lives: [hoozap_moves.Life]) -> Option<(u64, f32)> {
+    if p.of.place == hoozap_moves.SHOT {
+        return .Some(low_way(p, b, wood, lives))
+    }
+    if p.of.place != hoozap_moves.DASH { return .Some(free_way(p, b, wood, lives)) }
+    let yaw = std.f32.atan2(p.ways[0].x, -p.ways[0].z)
+    m.lunge(mut p, b, if m.own.slizzle.air { .None } else { .Some(m.snake_free(mut floor, wood, yaw, p.far)) }, wood)
+}
+
+fn Limbs.mirror_snake(mut m: Limbs, b: hoozap_moves.Bird, _a: hoozap_moves.Attack, _dt: f32) {
+    let y = b.y - b.body().stand().to_f64()
+    let s = m.own.slizzle.body
+    let dx = b.x - s.x
+    let dy = y - s.y
+    let dz = b.z - s.z
+    if m.form == b.form && dx * dx + dy * dy + dz * dz < 9.0 {
+        // Something pushed him, or he turned toward somebody.
+        if dx != 0.0 || dy != 0.0 || dz != 0.0 { m.own.slizzle.body.shift([dx, dy, dz]) }
+        m.own.slizzle.body.yaw = bearing(b.yaw)
+        return
+    }
+    m = lays_snake(b)
+    m.own.slizzle.air = true
+    m.firm = [b.x, y, b.z]
+}
+
+fn Limbs.hover_snake(mut m: Limbs, b: hoozap_moves.Bird, go: f32, dt: f32) {
+    m.fit(b)
+    let y = b.y - b.body().stand().to_f64()
+    m.own.slizzle.body.step(rules.Wish { aim: bearing(b.yaw), go }, slizzle_moves.Around { ground: y.to_f32() }, dt)
+    m.own.slizzle.body.x = b.x
+    m.own.slizzle.body.y = y
+    m.own.slizzle.body.z = b.z
+}
+
+/// Writes where he is and how he moves into his body.
+priv fn Limbs.snake_tells(m: Limbs, mut b: hoozap_moves.Bird, quick: f32) {
+    let s = m.own.slizzle.body
+    b.on = .Ground
+    b.x = s.x
+    b.y = s.y + b.body().stand().to_f64()
+    b.z = s.z
+    b.yaw = bearing(s.yaw)
+    b.speed = if m.own.slizzle.face == .Up || m.own.slizzle.face == .Down { 0.0 } else { s.speed * quick }
+    b.climb = if m.own.slizzle.air { std.f32.clamp(std.f32.atan2(m.own.slizzle.up, std.f32.max(b.speed, 3.0)), -0.6, 0.6) } else { 0.0 }
+    b.spin = -s.spin
+    b.low = b.body().stand()
+    b.launch = 0.0
+    b.beating = false
+    b.effort = 0.0
+    b.stalled = false
+    b.tuck = 0.0
+}
+
+/// What is under way goes where `a` goes, so that it is seen where it hits: it follows whom it is aimed at, and until it leaves
+/// him it goes with his mouth.
+priv fn Limbs.snake_keeps_aim(mut m: Limbs, a: hoozap_moves.Attack) {
+    if !m.snake_does(a) || a.of.place != hoozap_moves.SHOT && a.of.place != hoozap_moves.BLOW { return }
+    if a.time < a.of.windup { m.own.slizzle.act.mouth = m.own.slizzle.body.mouth() }
+    let goes = fire(a, m.own.slizzle.body.out)
+    m.own.slizzle.act.at = goes.at
+    m.own.slizzle.act.due = goes.due
+    m.own.slizzle.act.yaw = goes.yaw
+}
+
+/// Over the ground and through the air, by the snakes' own rules.
+fn Limbs.step_snake(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack, wish: hoozap_moves.Wish, mut floor: Floor, wood: Wood, dt: f32) {
+    m.fit(b)
+    b.failed += dt
+    floor.near(m.own.slizzle.body.x, m.own.slizzle.body.z)
+    // What the ground under him does with him, as with everybody, see feet.blood.
+    let (go, aim) = m.treads(form_of(b.form), floor.lies_there(wood.above, m.own.slizzle.body.x, m.own.slizzle.body.y.to_f32() + 0.5, m.own.slizzle.body.z), m.own.slizzle.air, wish.go, wish.aim, dt)
+    let led = hoozap_moves.Wish { go, aim, ..wish }
+    let quick = m.quick(b)
+    // An attack of his own has begun: from now on it moves him.
+    if a.mark != m.mark && rules.family_of_attack(a.kind) == SNAKES && a.time < a.of.busy {
+        m.snake_takes(a, dt)
+    }
+    m.snake_keeps_aim(a)
+    let busy = m.own.slizzle.act.busy()
+    if m.own.slizzle.act.carries() {
+        m.snake_leaps(mut floor, wood, dt)
+        b.rest = 0.0
+        m.snake_tells(mut b, 1.0)
+        return
+    }
+    if led.flap <= 0.05 { m.ready = true }
+    if !m.own.slizzle.air && !busy && led.flap > 0.05 && m.ready {
+        m.ready = false
+        if b.too_tired(SPRING_COST * b.toll) { b.fail(false) } else {
+            b.spend(SPRING_COST * b.toll)
+            m.own.slizzle.air = true
+            m.thrown = false
+            m.own.slizzle.up = std.f32.sqrt(2.0 * HEAVY * SPRINGS)
+        }
+    }
+    if b.thrown.y > 2.0 && !m.own.slizzle.air {
+        m.own.slizzle.air = true
+        m.own.slizzle.up = b.thrown.y * 0.7
+    }
+    if m.own.slizzle.air {
+        b.rest = 0.0
+        m.own.slizzle.face = .No
+        m.own.slizzle.act.time += dt
+        m.snake_falls(mut b, led, mut floor, wood, quick, dt)
+    } else {
+        m.own.slizzle.fresh = false
+        b.breathe(dt)
+        m.snake_crawls(mut b, led, busy, mut floor, wood, quick, dt)
+        m.room = m.own.slizzle.near.free
+    }
+    m.snake_pushed(mut b, mut floor, wood, dt)
+    m.snake_tells(mut b, quick)
+}
+
+/// Begins `a`, an attack of his own.
+priv fn Limbs.snake_takes(mut m: Limbs, a: hoozap_moves.Attack, dt: f32) {
+    m.mark = a.mark
+    m.own.slizzle.act = fire(a, m.own.slizzle.body.out)
+    m.own.slizzle.act.time = std.f32.max(0.0, a.time - dt)
+    m.own.slizzle.act.from = [m.own.slizzle.body.x, m.own.slizzle.body.y, m.own.slizzle.body.z]
+    m.leapt(a)
+}
+
+/// A leap carries him. The land stops him where it reaches higher than he thought.
+priv fn Limbs.snake_leaps(mut m: Limbs, mut floor: Floor, wood: Wood, dt: f32) {
+    m.own.slizzle.act.step(mut m.own.slizzle.body, slizzle_moves.Around { ground: m.own.slizzle.body.y.to_f32() }, dt)
+    let below = holds_up(mut floor, wood, m.own.slizzle.body.x, m.own.slizzle.body.y.to_f32() + 1.0, m.own.slizzle.body.z)
+    if below.some && below.high.to_f64() > m.own.slizzle.body.y { m.own.slizzle.body.y = below.high.to_f64() }
+    m.own.slizzle.air = true
+    m.own.slizzle.face = .No
+    m.thrown = false
+    m.own.slizzle.up = m.own.slizzle.act.way.y * rules.LEAP_ON
+}
+
+fn Limbs.follow_snake(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack, dt: f32) -> bool {
+    let y = b.y - b.body().stand().to_f64()
+    let dx = (b.x - m.own.slizzle.body.x).to_f32()
+    let dz = (b.z - m.own.slizzle.body.z).to_f32()
+    let far = std.f32.sqrt(dx * dx + dz * dz)
+    if m.form != b.form || far > 12.0 { m.fit(b) }
+    if a.mark != m.mark && rules.family_of_attack(a.kind) == SNAKES && a.time < a.of.busy {
+        m.snake_takes(a, dt)
+    }
+    m.snake_keeps_aim(a)
+    // Out of the world he comes along at the height of the land, as on his own screen.
+    if m.own.slizzle.act.gone() && !m.own.slizzle.act.leaps { m.own.slizzle.body.y = goes_over(m.own.slizzle.body.x, m.own.slizzle.body.y, m.own.slizzle.body.z) }
+    let open = slizzle_moves.Around { ground: m.own.slizzle.body.y.to_f32() }
+    if m.own.slizzle.act.busy() && facts(m.own.slizzle.act.kind).place == hoozap_moves.DASH {
+        let leaps = m.own.slizzle.act.leaps
+        if !leaps || m.own.slizzle.act.carries() {
+            m.own.slizzle.act.step(mut m.own.slizzle.body, open, dt)
+            m.own.slizzle.air = leaps
+            m.own.slizzle.up = if leaps { m.own.slizzle.act.way.y * rules.LEAP_ON } else { 0.0 }
+            m.snake_tells(mut b, 1.0)
+            return true
+        }
+    }
+    // What else his attack does with him he has told already.
+    let still = m.own.slizzle.body
+    m.own.slizzle.act.step(mut still, open, dt)
+    // At the top of a leap he neither rises nor falls for a moment, so he has landed only when that lasts.
+    if b.climb.abs() > 0.04 { m.own.slizzle.level = 0.0 } else { m.own.slizzle.level += dt }
+    m.own.slizzle.air = m.own.slizzle.level < LASTS_LEVEL
+    if m.own.slizzle.air {
+        // His body follows, and what still lies on the ground he left stays there.
+        m.own.slizzle.sinks = 0.6
+        let up = b.speed * std.f32.sin(b.climb)
+        let low = std.f64.min(m.firm[1], y)
+        m.own.slizzle.body.yaw = bearing(b.yaw)
+        m.own.slizzle.body.speed = b.speed
+        m.own.slizzle.body.tips(b.climb, 9.0, dt)
+        m.own.slizzle.body.fly(math.Vec3.new(dx, (y - m.own.slizzle.body.y).to_f32(), dz), (SAGS + std.f32.max(0.0, -up)) * dt, [low; 24])
+        return false
+    }
+    let rises = (y - m.own.slizzle.body.y).to_f32()
+    if rises.abs() > std.f32.max(0.02, far * 1.5) && rises.abs() < 4.0 {
+        // He climbs, and so does his body.
+        m.own.slizzle.body.rise(rises, dt)
+        m.own.slizzle.body.x = b.x
+        m.own.slizzle.body.z = b.z
+        m.own.slizzle.body.yaw = bearing(b.yaw)
+        return false
+    }
+    if far > 0.001 && far <= 12.0 {
+        m.own.slizzle.body.yaw = std.f32.atan2(dx, dz)
+        m.own.slizzle.body.slide(far, y.to_f32())
+    }
+    m.own.slizzle.body.yaw = bearing(b.yaw)
+    m.own.slizzle.body.speed = b.speed
+    m.own.slizzle.body.y = y
+    m.firm = [b.x, y, b.z]
+    m.own.slizzle.body.settle(y.to_f32(), dt)
+    if m.own.slizzle.sinks > 0.0 {
+        m.own.slizzle.sinks -= dt
+        for i in 0..m.own.slizzle.body.trail.len() { m.own.slizzle.body.trail[i][1] += (y - m.own.slizzle.body.trail[i][1]) * slizzle_moves.ease(9.0, dt).to_f64() }
+    }
+    false
+}
+
+/// Over the ground, by the snakes' own rules.
+priv fn Limbs.snake_crawls(mut m: Limbs, mut b: hoozap_moves.Bird, wish: hoozap_moves.Wish, busy: bool, mut floor: Floor, wood: Wood, quick: f32, dt: f32) {
+    let y = m.own.slizzle.body.y.to_f32()
+    let here = holds_up(mut floor, wood, m.own.slizzle.body.x, y + slizzle_moves.EASY - EDGE, m.own.slizzle.body.z)
+    // A quick lunge uphill may have brought him under the ground.
+    if !here.some { here = holds_up(mut floor, wood, m.own.slizzle.body.x, y + slizzle_moves.CLIMBS, m.own.slizzle.body.z) }
+    // Whoever a dash has taken out of the world passes over edges and water: he comes along at the height of the land.
+    let gone = m.own.slizzle.act.gone()
+    let lost = gone && (!here.some || here.wet > 0.06)
+    if gone {
+        here = Step { high: if here.some { here.high } else { y }, some: true }
+        y = here.high
+        m.own.slizzle.body.y = y.to_f64()
+    }
+    let keeps = slizzle_moves.body(m.own.slizzle.body.stage).keeps()
+    let wants = !busy && wish.go > 0.05 && slizzle_moves.round_turn(bearing(wish.aim) - m.own.slizzle.body.yaw).abs() < 1.3
+    let fast = slizzle_moves.form(m.own.slizzle.body.stage).run * CLIMB_SPEED * quick * dt
+    let deep = y - here.high
+    if busy { m.own.slizzle.face = .No }
+    if m.own.slizzle.face == .No && !busy && here.some && m.own.slizzle.near.ground - here.high > 0.15 + slizzle_moves.STEEP * m.own.slizzle.body.speed * quick * dt {
+        // An edge: his neck goes on a little, so that his body has room to follow him down.
+        m.own.slizzle.face = .Over
+        m.own.slizzle.high = y
+        m.own.slizzle.left = keeps
+    }
+    if !wants && (m.own.slizzle.face == .Up || m.own.slizzle.face == .Over && deep >= 0.15) { m.own.slizzle.face = .Down }
+    if m.own.slizzle.face == .Over && (deep < 0.15 || m.own.slizzle.left <= 0.0) {
+        m.own.slizzle.face = if deep < 0.15 { .No } else { .Down }
+        m.felt = 0.0
+    }
+    if !here.some || deep > (if busy { slizzle_moves.EASY + 0.3 } else if m.own.slizzle.face == .No { EDGE } else if m.own.slizzle.face == .Over { 1.0e3 } else { slizzle_moves.CLIMBS + 0.2 }) {
+        m.own.slizzle.air = true
+        m.own.slizzle.up = 0.0
+        m.own.slizzle.face = .No
+        return
+    }
+    if here.wet > 0.06 {
+        m.snake_spat_out(1.2)
+        return
+    }
+    m.leaps = 0
+    if !lost {
+        m.firm = [m.own.slizzle.body.x, m.own.slizzle.body.y, m.own.slizzle.body.z]
+        m.stood = true
+    }
+    m.felt -= dt
+    if m.felt <= 0.0 {
+        // Too tired for a high wall he does not begin with it.
+        let up = if m.own.slizzle.face == .No && b.too_tired((slizzle_moves.CLIMBS - slizzle_moves.EASY) * CLIMB_COST * b.toll) { slizzle_moves.EASY } else { slizzle_moves.CLIMBS }
+        m.own.slizzle.near = slizzle_moves.Around.of(m.own.slizzle.body, up, { x, z => felt(mut floor, wood, x, y, z) })
+        m.felt = FEELS
+    }
+    m.own.slizzle.near.ground = if m.own.slizzle.face == .Over { m.own.slizzle.high } else { here.high }
+    let next = m.own.slizzle.near.face
+    let price = std.f32.max(0.0, next.top - y - slizzle_moves.EASY) * CLIMB_COST * b.toll
+    if price > 0.0 && b.too_tired(price) {
+        m.own.slizzle.near.free[1] = std.f32.min(m.own.slizzle.near.free[1], next.far)
+    } else if wants && (m.own.slizzle.face == .No || m.own.slizzle.face == .Over) && next.top > y + 0.15 && next.far - m.own.slizzle.body.speed * quick * dt <= keeps {
+        m.own.slizzle.face = .Up
+        m.own.slizzle.high = next.top
+        m.own.slizzle.left = next.far + next.wide + 0.1
+        b.spend(price)
+    }
+    if m.own.slizzle.face == .Up || m.own.slizzle.face == .Down {
+        let to = if m.own.slizzle.face == .Up { m.own.slizzle.high - y } else { here.high - y }
+        m.own.slizzle.body.rise(std.f32.clamp(to, -fast, fast), dt)
+        if to.abs() <= fast {
+            m.own.slizzle.face = if m.own.slizzle.face == .Up { .Over } else { .No }
+            m.felt = 0.0
+        }
+        return
+    }
+    if m.own.slizzle.sinks > 0.0 {
+        m.own.slizzle.sinks -= dt
+        for i in 0..m.own.slizzle.body.trail.len() {
+            let p = m.own.slizzle.body.trail[i]
+            let below = holds_up(mut floor, wood, p[0], std.f32.max(p[1].to_f32(), y), p[2])
+            // Over an edge there is no ground for it: there it goes on as the part before it.
+            let before = if i == 0 { m.own.slizzle.body.y } else { m.own.slizzle.body.trail[i - 1][1] }
+            let lies = if below.some && (below.high.to_f64() - before).abs() < 0.8 { below.high.to_f64() } else { before }
+            m.own.slizzle.body.trail[i][1] += (lies - p[1]) * slizzle_moves.ease(9.0, dt).to_f64()
+        }
+    }
+    m.own.slizzle.near.kind = rules.FIRM
+    let was = m.own.slizzle.body.gone
+    m.own.slizzle.act.step(mut m.own.slizzle.body, m.own.slizzle.near, dt)
+    if !busy {
+        let go = wish.go * (if wish.dive > 0.5 { 0.4 } else { 1.0 })
+        m.own.slizzle.body.step(rules.Wish { aim: bearing(wish.aim), go }, m.own.slizzle.near, dt * quick)
+    }
+    // Until he feels again he remembers how much of the free way he has used up.
+    let gone = m.own.slizzle.body.gone - was
+    for i in 0..3 { m.own.slizzle.near.free[i] = std.f32.max(0.0, m.own.slizzle.near.free[i] - gone) }
+    m.own.slizzle.near.face.far -= gone
+    m.own.slizzle.left -= gone
+}
+
+/// Through the air: he keeps his way, and the stick bends it.
+priv fn Limbs.snake_falls(mut m: Limbs, mut b: hoozap_moves.Bird, wish: hoozap_moves.Wish, mut floor: Floor, wood: Wood, quick: f32, dt: f32) {
+    let f = slizzle_moves.form(m.own.slizzle.body.stage)
+    let aim = bearing(wish.aim)
+    let go = slizzle_moves.sat(wish.go)
+    let most = f.run * 1.15
+    let back = [m.firm[0] - m.own.slizzle.body.x, m.firm[2] - m.own.slizzle.body.z]
+    let left = std.f64.sqrt(back[0] * back[0] + back[1] * back[1]).to_f32()
+    if m.thrown && go < 0.1 && left > 0.5 {
+        // Nobody steers: back to where he came from.
+        aim = std.f32.atan2(back[0].to_f32(), back[1].to_f32())
+        go = slizzle_moves.sat(left / 2.0)
+        most = std.f32.max(most, 9.0)
+        // Around what stands in the way there, always on the same side.
+        let ahead = std.f32.min(left, 5.0).to_f64()
+        for _ in 0..4 {
+            let (s, c) = std.f32.sin_cos(aim)
+            if !wood.taken(m.own.slizzle.body.x + s.to_f64() * ahead, m.own.slizzle.body.y.to_f32() + 0.3, m.own.slizzle.body.z + c.to_f64() * ahead, 0.4, 0.3) { break }
+            aim += 0.6
+        }
+    }
+    if go > 0.05 {
+        let off = slizzle_moves.round_turn(aim - m.own.slizzle.body.yaw)
+        m.own.slizzle.body.yaw = slizzle_moves.round_turn(m.own.slizzle.body.yaw + off * slizzle_moves.ease(6.0, dt))
+        let want = most * go * std.f32.max(0.0, std.f32.cos(off))
+        m.own.slizzle.body.speed += (want - m.own.slizzle.body.speed) * slizzle_moves.ease(4.0, dt)
+    }
+    m.own.slizzle.body.spin = 0.0
+    let d = m.own.slizzle.body.speed * quick * dt
+    let way = m.own.slizzle.body.way()
+    let y = m.own.slizzle.body.y.to_f32()
+    // What each part of his body can lie on. Asking takes a while, so it asks for a quarter of them in each step.
+    m.own.slizzle.asked += 1
+    for i in 0..m.own.slizzle.lows.len() {
+        if m.own.slizzle.fresh && i % 4 != m.own.slizzle.asked % 4 { continue }
+        let p = m.own.slizzle.body.trail[i]
+        let s = floor.bears(wood.above, p[0], p[1].to_f32(), p[2])
+        m.own.slizzle.lows[i] = if s.some { s.high.to_f64() } else { 1.0e6 }
+    }
+    m.own.slizzle.fresh = true
+    // Against a wall he only rises or falls.
+    if wood.taken(m.own.slizzle.body.x + (way.x * (d + 0.3)).to_f64(), y + 0.3, m.own.slizzle.body.z + (way.z * (d + 0.3)).to_f64(), 0.4, 0.3) {
+        m.own.slizzle.body.speed *= 1.0 - slizzle_moves.ease(12.0, dt)
+        d = 0.0
+    }
+    m.own.slizzle.up = std.f32.max(m.own.slizzle.up - HEAVY * dt, -26.0)
+    m.own.slizzle.body.still = 0.0
+    m.own.slizzle.body.out += (1.0 - m.own.slizzle.body.out) * slizzle_moves.ease(5.0, dt)
+    m.own.slizzle.body.tips(std.f32.clamp(std.f32.atan2(m.own.slizzle.up, std.f32.max(m.own.slizzle.body.speed, 5.0)), -1.1, 1.3), 7.0, dt)
+    m.own.slizzle.body.fly(math.Vec3.new(way.x * d, m.own.slizzle.up * dt, way.z * d), (SAGS + std.f32.max(0.0, -m.own.slizzle.up)) * dt, m.own.slizzle.lows)
+    let now = m.own.slizzle.body.y.to_f32()
+    if m.thrown && m.stood && go < 0.1 && left < 1.2 && m.own.slizzle.up <= 0.0 && y.to_f64() + 0.05 >= m.firm[1] && now.to_f64() < m.firm[1] + 0.6 {
+        // The last firm ground may lie right on the brink. Whoever doesn't steer comes down right on it, or he would be thrown for ever.
+        m.own.slizzle.body.shift([m.firm[0] - m.own.slizzle.body.x, 0.0, m.firm[2] - m.own.slizzle.body.z])
+    }
+    if m.own.slizzle.up <= 0.0 {
+        let below = holds_up(mut floor, wood, m.own.slizzle.body.x, y, m.own.slizzle.body.z)
+        if below.some && now <= below.high && y + 0.05 >= below.high - 0.8 {
+            if below.wet > 0.06 {
+                m.recall(m.own.slizzle.body.x, m.own.slizzle.body.z)
+                m.snake_spat_out(1.8)
+            } else {
+                m.own.slizzle.body.y = below.high.to_f64()
+                m.own.slizzle.near.ground = below.high
+                m.own.slizzle.face = .No
+                b.fell = -m.own.slizzle.up
+                m.own.slizzle.air = false
+                m.thrown = false
+                m.leaps = 0
+                m.own.slizzle.up = 0.0
+                m.felt = 0.0
+                m.own.slizzle.sinks = 0.6
+            }
+            return
+        }
+    }
+    if now < SEA + 0.4 && m.own.slizzle.up < 0.0 {
+        m.recall(m.own.slizzle.body.x, m.own.slizzle.body.z)
+        m.snake_spat_out(std.f32.max(m.firm[1].to_f32() - now, 0.0) + THROWS)
+    }
+}
+
+/// Mist or water throws him up so many metres.
+priv fn Limbs.snake_spat_out(mut m: Limbs, high: f32) {
+    m.own.slizzle.air = true
+    m.thrown = true
+    m.own.slizzle.up = std.f32.sqrt(2.0 * HEAVY * high)
+}
+
+/// Follows a push for a moment, as far as nothing stands in the way. It may push him over an edge.
+priv fn Limbs.snake_pushed(mut m: Limbs, mut b: hoozap_moves.Bird, mut floor: Floor, wood: Wood, dt: f32) {
+    let v = b.thrown
+    if v.length() < 0.4 {
+        b.thrown = math.Vec3.new(0.0, 0.0, 0.0)
+        return
+    }
+    let to = [m.own.slizzle.body.x + (v.x * dt).to_f64(), m.own.slizzle.body.z + (v.z * dt).to_f64()]
+    if !wood.taken(to[0], m.own.slizzle.body.y.to_f32() + 0.35, to[1], 0.75, 0.3) { m.own.slizzle.body.shift([to[0] - m.own.slizzle.body.x, 0.0, to[1] - m.own.slizzle.body.z]) }
+    b.thrown = v.scale(1.0 - hoozap_moves.ease(4.5, dt))
+    m.felt = 0.0
+}
+
+// ---- Their attacks ----
+
+/// The snakes' own: a shot or a blow at the closest one in front, a dash where the stick points.
+fn plan_fire(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hoozap_moves.Wish, lives: [hoozap_moves.Life], kept: u32) -> hoozap_moves.Plan {
+    let of = facts(kind)
+    if of.place != hoozap_moves.DASH {
+        let p = a.find(kind, of, b, lives, kept)
+        if kind == slizzle_moves.FLAME_BREATH {
+            // On which side the breath goes past him: the one he comes from, or he would fly into it.
+            p.finds = 0
+            for l in lives { if l.who == p.aimed && l.passed(p.ways[0]) > 0.0 { p.finds = 1 } }
+        }
+        return p
+    }
+    dash_over(a, kind, b, wish, lives, kept)
+}
+
+/// The snake that began attack `a`, as it stood then. `out` is how far it was uncoiled.
+pub fn snake_of(a: hoozap_moves.Attack, out: f32) -> slizzle_moves.Snake {
+    let stand: f64 = if frame_of(a.form) is .Some(f) { f.stand().to_f64() } else { 0.0 }
+    slizzle_moves.Snake { stage: stage_of(a.form).to_u64(), x: a.from[0], y: a.from[1] - stand, z: a.from[2], yaw: std.f32.atan2(a.way.x, a.way.z), out }
+}
+
+fn leaves_snake(a: hoozap_moves.Attack) -> [f64; 3] { snake_of(a, 1.0).mouth() }
+
+/// The attack as the snakes' own book knows it. `out` is how far its owner was uncoiled.
+pub fn fire(a: hoozap_moves.Attack, out: f32) -> slizzle_moves.Attack {
+    let s = snake_of(a, out)
+    let yaw = s.yaw
+    // What a wall stops ends there.
+    let past = a.missed && !a.walled
+    let at = a.now
+    // One that goes past does so where everybody can see it.
+    if past && a.of.place == hoozap_moves.BLOW { at = struck_at(a) } else if past && a.of.place != hoozap_moves.DASH {
+        let by = CLEARS * 0.5 * (if a.finds & hoozap_moves.OTHER_SIDE != 0 { 1.0 } else { -1.0 })
+        at[0] += (std.f32.cos(yaw) * by).to_f64()
+        at[2] -= (std.f32.sin(yaw) * by).to_f64()
+        if a.kind == slizzle_moves.EMBER_SPIT { at[1] += CLEARS.to_f64() }
+        if a.kind == slizzle_moves.FLAME_BREATH {
+            let (dx, dz) = (a.now[0] - s.x, a.now[2] - s.z)
+            let off = ASTRAY.to_f64() + std.f64.atan2(1.2, std.f64.sqrt(dx * dx + dz * dz))
+            let (si, co) = std.f64.sin_cos(if a.finds == 1 { off } else { -off })
+            at = [s.x + dx * co - dz * si, a.now[1], s.z + dz * co + dx * si]
+        }
+    }
+    if a.of.place == hoozap_moves.BURST || a.of.place == hoozap_moves.DASH { at = [s.x + (a.way.x * 9.0).to_f64(), s.y + (a.way.y * 9.0).to_f64() + 0.5, s.z + (a.way.z * 9.0).to_f64()] }
+    let made = if leaps_with(a) { slizzle_moves.Attack {}.leap(a.kind, s, math.Vec3.new(a.way.x, a.way.y, a.way.z), a.far) } else { slizzle_moves.Attack {}.begin(a.kind, s, at, a.far) }
+    // Fire that comes out of the ground comes out of the real one.
+    if a.kind == slizzle_moves.ERUPTION || a.kind == slizzle_moves.METEOR {
+        let high = under(made.at[0], made.at[1], made.at[2])
+        if made.at[1] - high.to_f64() < DEEPEST { made.ground = .Some(high.to_f64()) }
+    }
+    // Whoever vanishes comes out where the land is.
+    if a.of.vanishes && !made.leaps {
+        made.enters = .Some(comes_out([s.x, s.y, s.z], made.ring(s.stage, 0)))
+        made.ground = .Some(comes_out([s.x, s.y, s.z], made.ring(s.stage, 1)))
+        for k in 0..2u64 { made.lifts[k] = clears_land(made.ring(s.stage, k), made.yaw, slizzle_moves.ring_wide(s.stage) * slizzle_moves.RING_HIGH) }
+    }
+    made.past = past
+    // When a shot arrives the rules of its type say, so what is seen arrives then.
+    if a.of.place == hoozap_moves.SHOT && a.of.parts == 1 { made.due = lands(a, 0) }
+    made.time = a.time
+    made.mark = (a.mark % 65536).to_u32()
+    made
+}
+
+/// Numbers for one attack in [[fires]]: how many lights it has, the form of whoever it is from, and the lights.
+pub const FIRE: u64 = 146
+
+/// Adds the lights of attack `a`, counted from the camera at `c`. `m` is what moves its owner.
+priv fn burning(a: hoozap_moves.Attack, m: Limbs, c: hoozap_moves.Camera, who: u32, mut all: Vec<f32>, mut whose: Vec<u32>) {
+    if rules.family_of_attack(a.kind) != SNAKES || a.time > a.of.lasts { return }
+    let l = slizzle_moves.Lights {}
+    // The latest one moves its owner; the others have let go of it.
+    if m.snake_does(a) { m.own.slizzle.act.show(m.own.slizzle.body, mut l) } else { fire(a, 1.0).show(snake_of(a, 1.0), mut l) }
+    if l.n == 0 { return }
+    all.push(l.n.to_f32())
+    all.push(a.form.to_f32())
+    let eye = [c.x.to_f32(), c.y.to_f32(), c.z.to_f32()]
+    for i in 0..slizzle_moves.LIGHTS {
+        let o = i * slizzle_moves.LIGHT
+        for k in 0..3 {
+            l.all[o + 4 + k] -= eye[k]
+            // A track also ends somewhere.
+            if l.all[o] == slizzle_moves.TRACK { l.all[o + 8 + k] -= eye[k] }
+        }
+    }
+    for v in l.all { all.push(v) }
+    whose.push(who)
+}
+
+/// Writes every fire that burns, `FIRE` numbers for each attack, and into `whose` the look of whoever it is from. `mine` is that of the player. Returns
+/// how many.
+@export("play_fires")
+pub fn fires(id: u64, flock: u64, people: u64, mine: u32, mut out: [f32], mut whose: [u32]) -> u32 {
+    let .Some((c, m, s)) = std.hot.try_with_box<Flight, (hoozap_moves.Camera, Limbs, hoozap_moves.Strikes)>(id) { f => (f.camera, f.limbs, f.strikes) } else { return 0 }
+    let all: Vec<f32> = []
+    let looks: Vec<u32> = []
+    for a in [s.now, s.past[0], s.past[1]] { burning(a, m, c, mine, mut all, mut looks) }
+    let _ = std.hot.try_with_box<Others, bool>(people) { q =>
+        for o in q.all { for a in [o.attack, o.past[0], o.past[1]] { burning(a, o.limbs, c, o.look, mut all, mut looks) } }
+        true
+    }
+    let _ = std.hot.try_with_box<Flock, bool>(flock) { f =>
+        for w in f.all { burning(w.attack, w.limbs, c, w.seed, mut all, mut looks) }
+        true
+    }
+    let n = std.num.min(looks.len(), std.num.min(out.len() / FIRE, whose.len()))
+    for i in 0..n * FIRE { out[i] = all[i] }
+    for i in 0..n { whose[i] = looks[i] }
+    n.to_u32()
+}
