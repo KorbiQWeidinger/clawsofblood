@@ -622,7 +622,7 @@
       near = pulse;
       // Sounds that never stop: they only change with where you are.
       const f = fall();
-      window.Sound.keep?.('forest.fall', f && { metres: f.metres, pan: f.pan, strength: Math.min(1, .5 + f.width / 3) * own * (1 - (flyer?.dry?.[0] ?? 0)) });
+      window.Sound.keep?.('forest.fall', f && { metres: f.metres, pan: f.pan, strength: Math.min(1, .5 + f.width / 3) * own });
       window.Sound.keep?.('forest.wind', { strength: wind() / 1.3 * own });
       window.Sound.felt?.(own);
       if (lands) for (const l of LANDS) { const s = lands.share(l.biome); if (l.sound) window.Sound.keep?.(l.sound, s > .01 ? { strength: s } : null); if (l.near) window.Sound.keep?.(l.near, lands.hear(l.biome)); }

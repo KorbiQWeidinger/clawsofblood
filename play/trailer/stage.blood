@@ -43,12 +43,11 @@ pub fn Stage.new() -> Stage {
 }
 
 pub fn Stage.go(mut s: Stage, dt: f32) {
-    let left = std.f32.clamp(dt, 0.0, ENDS)
-    while left > 1.0e-5 {
-        let d = std.f32.min(left, STEP)
-        s.step(d)
-        left -= d
-    }
+    let whole = std.f32.clamp(dt, 0.0, ENDS)
+    if whole < 1.0e-4 { return }
+    // Even steps: speeds come from the way of the last one, and a tiny rest would make him seem slow.
+    let many = std.f32.max(1.0, std.f32.ceil(whole / STEP - 0.05))
+    for _ in 0..many.to_u64() { s.step(whole / many) }
 }
 
 priv fn Stage.step(mut s: Stage, dt: f32) {
@@ -160,7 +159,7 @@ priv fn looks(mut p: hoozap_moves.Pose, i: u64, t: f32) {
         wing(mut p, 1, over, -1.15, -0.7)
         wing(mut p, 0, over, hoozap_moves.mix(-0.62, 0.72, lifts), hoozap_moves.mix(-0.50, 0.10, lifts))
         // On the rim he makes himself large, and before he leaps.
-        let large = hump(t, 16.2, 16.9, 30.0, 31.0) * (if t < 17.35 { 1.0 } else { 0.0 }) + (if t >= DROPS && t < 22.0 { 1.0 } else { 0.0 })
+        let large = hump(t, 16.2, 16.9, 30.0, 31.0) * (1.0 - hoozap_moves.smooth(17.35, 17.5, t)) + (if t >= DROPS { 1.0 - hoozap_moves.smooth(22.0, 22.15, t) } else { 0.0 })
         for k in 0..2u64 { wing(mut p, k, large, 0.55 + 0.05 * std.f32.sin(t * 5.0), 0.15) }
     }
     // The hungriest begs: wings a little off, trembling.

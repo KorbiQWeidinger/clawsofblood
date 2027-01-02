@@ -213,7 +213,7 @@ var Sound = (() => {
     const it = events[name];
     if (!it) return complain(`there is no event "${name}"`);
     // All that happens in a film is in its own sound.
-    if (Object.values(rolls).some(r => r.source)) return;
+    if (place === 'film') return;
     if (!allowed()) { if (how.wait && !muted) postponed.set(name, how); return; }
     // Never more than a few at once: on a phone, sound must not get in the way of the picture.
     // One further away never holds back a closer one.
@@ -262,6 +262,7 @@ var Sound = (() => {
     const it = lasting[name];
     if (!it) return complain(`there is no lasting sound "${name}"`);
     if (it.later || !allowed()) return;
+    if (place === 'film') how = null;
     const k = kept[name], metres = how?.metres ?? 0, near = how ? Math.max(0, 1 - metres / it.reach) : 0, strength = Math.max(0, Math.min(1, how?.strength ?? 1));
     if (!k) {
       if (!near) return;
@@ -290,18 +291,21 @@ var Sound = (() => {
   };
 
   // The sound of a film is calculated as soon as it is asked for, because nobody waits for it: it joins in where the film is.
-  const FILM_RATE = 48000, rolls: Record<string, { made: Promise<SoundMade>; whole?: AudioBuffer; loading?: boolean; source?: AudioBufferSourceNode; from: number }> = {};
+  const FILM_RATE = 48000, rolls: Record<string, { made: Promise<SoundMade>; whole?: AudioBuffer; loading?: boolean; source?: AudioBufferSourceNode; gain?: GainNode; from: number }> = {};
+  /** Lets it fade, so that an echo is not cut off. */
+  const fade = (r: (typeof rolls)[string]) => { const now = audio!.currentTime; r.gain?.gain.setTargetAtTime(0, now, .35); r.source?.stop(now + 2); r.source = r.gain = undefined; };
   const film = (name: string, at: number | null): number | null => {
     begin();
     const it = films[name]; if (!it) { complain(`there is no film "${name}"`); return null; }
     let roll = rolls[name];
     if (!roll) { const own = workshop(); roll = rolls[name] = { from: 0, made: own.make({ id: it.id, strength: 1, metres: 0, seed: 1, rate: FILM_RATE }).finally(own.close) }; roll.made.catch(complain); }
-    if (!allowed() || at === null) { roll.source?.stop(); roll.source = undefined; return null; }
+    if (!allowed() || at === null) { if (roll.source) fade(roll); return null; }
     if (!roll.whole) { if (!roll.loading) { roll.loading = true; roll.made.then(m => buffer(m, FILM_RATE)).then(b => { roll.whole = b; }, complain); } return null; }
     const { audio, out } = speakers(), heard = audio.currentTime - roll.from;
     // The picture follows it, so only somebody who goes back, or far ahead, hears it from another place.
     if (roll.source && heard > at - .3 && heard < at + 3) return heard;
-    roll.source?.stop(); const source = roll.source = audio.createBufferSource(), gain = audio.createGain();
+    if (roll.source) fade(roll);
+    const source = roll.source = audio.createBufferSource(), gain = roll.gain = audio.createGain();
     source.buffer = roll.whole; gain.gain.value = it.level; source.connect(gain).connect(out); source.onended = () => gain.disconnect();
     source.start(0, at); roll.from = audio.currentTime - at; return at;
   };

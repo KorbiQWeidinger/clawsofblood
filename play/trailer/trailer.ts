@@ -1,6 +1,6 @@
 /// <reference path="../flock.ts" />
 // Plays the trailer in Voltwood. Who is where at which moment is in the `.blood` files beside this one; here it is brought to the picture.
-// It is calculated while it plays, so it is as sharp as the screen and the same on every device. A press plays it from the beginning.
+// It is calculated while it plays, so it is as sharp as the screen and the same on every device. The first press plays it again with sound, and after the end every press plays it again.
 // With #hold in the address nothing moves by itself, and `window.trailer.at(seconds)` goes to a moment.
 (() => {
   // Mirrored in root.blood.
@@ -20,7 +20,12 @@
     clock = now; if (!runs) { shot++; return; }
     // While it is heard the picture follows the sound, or a slow device would fall behind it.
     const second = window.Sound?.film('trailer', time < ENDS ? time : null) ?? null; if (second !== null) { heard = true; dt = Math.max(0, second - time); }
-    if (time < ENDS) time = x.trailer_go(id, dt);
+    if (time >= ENDS) return;
+    const was = time; time = x.trailer_go(id, dt);
+    // The lightning in the sky belongs to the film as well.
+    if (second !== null) window.voltwood!.clock = clock = CLOCK + time;
+    // By now the flock has taken the place of the lynx's full mesh.
+    if (was < 11 && time >= 11) birds.ready(0, LYNX).catch(console.error);
   }
 
   const load = async (file: string) => { const m = (await WebAssembly.instantiate(await own(file), {})).instance.exports as unknown as BloodModule; m.__wasm_call_ctors?.(); return m; };
