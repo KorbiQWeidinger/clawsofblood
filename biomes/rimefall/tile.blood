@@ -10,7 +10,7 @@ const LUMP: u64 = 4
 const MORE: u64 = 4
 
 /// How much of the sun reaches a height over a place, past the land and what stands on it.
-pub fn sunlit(l: Land, tall: Vec<Stand>, x: f64, y: f32, z: f64, fine: bool) -> f32 {
+pub fn sunlit(l: Land, tall: Vec<kit.Stand24>, x: f64, y: f32, z: f64, fine: bool) -> f32 {
     let s = sun()
     let flat = std.f32.sqrt(s.x * s.x + s.z * s.z)
     let climb = s.y / flat
@@ -26,19 +26,19 @@ pub fn sunlit(l: Land, tall: Vec<Stand>, x: f64, y: f32, z: f64, fine: bool) -> 
         light = std.f32.min(light, kit.sat(0.5 + (ray - h) / (0.25 + 0.09 * t.to_f32())))
         if light <= 0.0 { return 0.0 }
     }
-    for p in tall { light = std.f32.min(light, p.shade(x, y, z)) }
+    for p in tall { light = std.f32.min(light, past(p, x, y, z)) }
     light
 }
 
 /// A square of ground at `level`, counted in squares of that level. Places are measured from its corner.
-pub fn square(tx: i32, tz: i32, level: u32) -> (Mesh, Vec<math.Vec3>) {
+pub fn square(tx: i32, tz: i32, level: u32) -> (kit.Mesh24, Vec<math.Vec3>) {
     let size = TILE * (1u32 << level).to_f64()
     let ox = tx.to_f64() * size
     let oz = tz.to_f64() * size
     let step = (size / CELLS.to_f64())
     let l = Land.near(ox - 60.0, oz - 60.0, ox + size + 60.0, oz + size + 60.0)
     let tall = if level < 3 { large_in(ox - 60.0, oz - 60.0, ox + size + 60.0, oz + size + 60.0) } else { [] }
-    let m = Mesh.new(kit.hash(tx.to_i64(), tz.to_i64(), WORLD + level), level)
+    let m = kit.Mesh24.new(kit.hash(tx.to_i64(), tz.to_i64(), WORLD + level), level)
     let edge = CELLS + 1 + MORE * 2
     let g: Vec<Ground> = Vec.with_capacity(edge * edge)
     for j in 0..edge {
@@ -71,8 +71,11 @@ pub fn square(tx: i32, tz: i32, level: u32) -> (Mesh, Vec<math.Vec3>) {
             let top: f32 = -99.0
             for j in 0..=LUMP { for i in 0..=LUMP { top = std.f32.max(top, m.dots[(bj * LUMP + j) * cols + bi * LUMP + i].pos.y) } }
             let from = bj * LUMP * cols + bi * LUMP
-            if top < -3.0 { m.cell(from, LUMP, LUMP * cols) } else {
-                for j in 0..LUMP { for i in 0..LUMP { m.cell(from + j * cols + i, 1, cols) } }
+            if top < -3.0 { m.cell(from, from + LUMP, from + LUMP * cols, from + LUMP * cols + LUMP) } else {
+                for j in 0..LUMP { for i in 0..LUMP {
+                    let a = from + j * cols + i
+                    m.cell(a, a + 1, a + cols, a + cols + 1)
+                } }
             }
         }
     }
@@ -82,22 +85,8 @@ pub fn square(tx: i32, tz: i32, level: u32) -> (Mesh, Vec<math.Vec3>) {
     (m, lean)
 }
 
-/// Two triangles between four dots, across the shorter diagonal.
-priv fn Mesh.cell(mut m: Mesh, a: u64, right: u64, down: u64) {
-    let b = a + right
-    let c = a + down
-    let d = c + right
-    if m.dots[a].pos.distance_sq(m.dots[d].pos) < m.dots[b].pos.distance_sq(m.dots[c].pos) {
-        m.face(a, c, d)
-        m.face(a, d, b)
-    } else {
-        m.face(a, c, b)
-        m.face(b, c, d)
-    }
-}
-
 /// A curtain below the edges of a square, so that no gap opens to a neighbour of another width.
-priv fn skirt(mut m: Mesh, mut lean: Vec<math.Vec3>, cols: u64, step: f32) {
+priv fn skirt(mut m: kit.Mesh24, mut lean: Vec<math.Vec3>, cols: u64, step: f32) {
     let last = cols - 1
     for side in 0..4 {
         let from = m.dots.len()
@@ -187,7 +176,7 @@ priv fn thick(f: Fall, u: f32, q: f32) -> (f32, f32) {
 }
 
 /// Lays the ice of a fall over the rock behind it.
-priv fn curtain(mut m: Mesh, mut lean: Vec<math.Vec3>, l: Land, f: Fall, ox: f64, oz: f64, level: u32) {
+priv fn curtain(mut m: kit.Mesh24, mut lean: Vec<math.Vec3>, l: Land, f: Fall, ox: f64, oz: f64, level: u32) {
     let k = std.num.min(level.to_u64(), 4)
     let cols = std.num.max((f.wide * [2.3f32, 1.4, 0.8, 0.5, 0.35][k]).to_u64(), 5)
     let rows: u64 = [44u64, 28, 18, 12, 9][k]
@@ -253,17 +242,6 @@ priv fn curtain(mut m: Mesh, mut lean: Vec<math.Vec3>, l: Land, f: Fall, ox: f64
     m.smooth(mut lean, first)
 }
 
-/// Gives the dots of all faces from `first` on the way their faces look.
-priv fn Mesh.smooth(m: Mesh, mut lean: Vec<math.Vec3>, first: u64) {
-    for f in first / 3..m.faces.len() / 3 {
-        let a = m.faces[f * 3].to_u64()
-        let b = m.faces[f * 3 + 1].to_u64()
-        let c = m.faces[f * 3 + 2].to_u64()
-        let x = m.dots[b].pos.sub(m.dots[a].pos).cross(m.dots[c].pos.sub(m.dots[a].pos))
-        for d in [a, b, c] { lean[d] = lean[d].add(x) }
-    }
-}
-
 /// Whether a point lies in the ice of a fall.
 pub fn Land.in_fall(l: Land, x: f64, y: f64, z: f64) -> bool {
     let q = l.shore(x, z)
@@ -308,7 +286,7 @@ priv fn cut(p: Vec<Tip>, dx: f32, dz: f32, far: f32, free: f32) -> Vec<Tip> {
 }
 
 /// The plates whose middle lies in a square. They are flat shapes with straight edges, so they stay the same at every distance.
-priv fn sheet(mut m: Mesh, mut lean: Vec<math.Vec3>, l: Land, ox: f64, oz: f64, size: f64, level: u32) {
+priv fn sheet(mut m: kit.Mesh24, mut lean: Vec<math.Vec3>, l: Land, ox: f64, oz: f64, size: f64, level: u32) {
     let i0 = std.f64.floor(ox / SPAN).to_i64() - 1
     let j0 = std.f64.floor(oz / SPAN).to_i64() - 1
     let wide = std.f64.ceil(size / SPAN).to_i64() + 3
@@ -342,7 +320,7 @@ priv fn sheet(mut m: Mesh, mut lean: Vec<math.Vec3>, l: Land, ox: f64, oz: f64, 
 /// How far the edge of a plate is heaped up at a corner between two sides toward open water.
 priv fn heap(rim: Vec<Tip>, k: u64) -> f32 { 0.10 * std.f32.min(rim[k].free, rim[(k + rim.len() - 1) % rim.len()].free) }
 
-priv fn floe(mut m: Mesh, mut lean: Vec<math.Vec3>, shape: Vec<Tip>, x: f32, z: f32, tone: f32, wx: f64, wz: f64, level: u32) {
+priv fn floe(mut m: kit.Mesh24, mut lean: Vec<math.Vec3>, shape: Vec<Tip>, x: f32, z: f32, tone: f32, wx: f64, wz: f64, level: u32) {
     // Sides toward open water are broken unevenly.
     let rim: Vec<Tip> = []
     let n = shape.len()

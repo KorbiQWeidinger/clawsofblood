@@ -4,32 +4,8 @@
 /// and stay only where [[wants]] finds their reason. Every place comes out the same however the world is cut into squares.
 namespace coralmere
 
-/// Something standing somewhere: which shape, turned and scaled. A shape is ten thousand times the number of its asset, plus the
-/// number of its version.
-@derive(Copy)
-pub struct Stand {
-    pub shape: u32
-    pub x: f64
-    pub y: f32
-    pub z: f64
-    pub turn: f32
-    pub size: f32
-    pub tint: f32
-}
-
-/// A point of the world as the thing itself sees it.
-priv fn Stand.from(p: Stand, x: f64, y: f32, z: f64) -> math.Vec3 {
-    let (sn, cs) = std.f32.sin_cos(p.turn)
-    let dx = (x - p.x).to_f32() / p.size
-    let dz = (z - p.z).to_f32() / p.size
-    kit.v3(dx * cs - dz * sn, (y - p.y) / p.size, dz * cs + dx * sn)
-}
-/// How much of the sun gets past it to a point.
-pub fn Stand.shade(p: Stand, x: f64, y: f32, z: f64) -> f32 {
-    let s = sun()
-    let (sn, cs) = std.f32.sin_cos(p.turn)
-    shade(p.shape / 10000, p.shape % 10000, p.from(x, y, z), kit.v3(s.x * cs - s.z * sn, s.y, s.z * cs + s.x * sn))
-}
+/// How much of the sun gets past something that stands somewhere to a point.
+pub fn past(p: kit.Stand24, x: f64, y: f32, z: f64) -> f32 { shade(p.shape / 10000, p.shape % 10000, p.from(x, y, z), p.turned(sun())) }
 
 /// The lowest ground under a foot of radius `r`, so that nothing hangs over an edge.
 priv fn Land.footing(l: Land, x: f64, z: f64, r: f32) -> f32 {
@@ -64,8 +40,8 @@ const APART: f64 = 64.0
 const SHELLS: f32 = 0.30
 
 /// Trees, shells, and rocks as high as houses, whose middle lies in a rectangle.
-pub fn large_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Stand> {
-    let out: Vec<Stand> = []
+pub fn large_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<kit.Stand24> {
+    let out: Vec<kit.Stand24> = []
     let l = Land.near(x0 - 30.0, z0 - 30.0, x1 + 30.0, z1 + 30.0)
     let (i0, i1) = (std.f64.floor(x0 / CELL).to_i64(), std.f64.floor(x1 / CELL).to_i64())
     let (j0, j1) = (std.f64.floor(z0 / CELL).to_i64(), std.f64.floor(z1 / CELL).to_i64())
@@ -75,7 +51,7 @@ pub fn large_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Stand> {
                 if g.x < x0 || g.x >= x1 || g.z < z0 || g.z >= z1 || !border.stands(border.CORALMERE, g.x, g.z, kit.rnd(i, j, WORLD + 701 + g.number)) { continue }
                 let kind = if g.great { TREE } else { SMALL_TREE }
                 let k = kit.hash(i * 8 + g.number.to_i64(), j, WORLD + 700)
-                out.push(Stand { shape: kind * 10000 + g.number, x: g.x, y: l.footing(g.x, g.z, if g.great { 2.6 } else { 0.8 }) + 0.1, z: g.z, turn: (k & 1023).to_f32() / 163.0, size: 0.9 + 0.2 * (k >> 10 & 255).to_f32() / 255.0, tint: (k >> 18 & 255).to_f32() / 255.0 })
+                out.push(kit.Stand24 { shape: kind * 10000 + g.number, x: g.x, y: l.footing(g.x, g.z, if g.great { 2.6 } else { 0.8 }) + 0.1, z: g.z, turn: (k & 1023).to_f32() / 163.0, size: 0.9 + 0.2 * (k >> 10 & 255).to_f32() / 255.0, tint: (k >> 18 & 255).to_f32() / 255.0 })
             }
             for way in 0..2i64 {
                 let b = bar(i, j, way)
@@ -93,7 +69,7 @@ pub fn large_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Stand> {
                 if x < x0 || x >= x1 || z < z0 || z >= z1 || l.way(x, z) < 5.0 || !border.stands(border.CORALMERE, x, z, 0.5) { continue }
                 // Its mouth looks toward the way.
                 let to = std.f32.atan2((mx - x).to_f32(), (mz - z).to_f32())
-                out.push(Stand { shape: SPIRAL * 10000 + 1 + kit.hash(i, j, s + 3) % 3, x, y: l.footing(x, z, 1.4) - 0.15, z, turn: to + 0.7 * (kit.rnd(i, j, s + 4) - 0.5), size: 1.0, tint: 0.5 })
+                out.push(kit.Stand24 { shape: SPIRAL * 10000 + 1 + kit.hash(i, j, s + 3) % 3, x, y: l.footing(x, z, 1.4) - 0.15, z, turn: to + 0.7 * (kit.rnd(i, j, s + 4) - 0.5), size: 1.0, tint: 0.5 })
             }
         }
     }
@@ -107,7 +83,7 @@ pub fn large_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Stand> {
             // They stand in groups, as what is left of one old cliff.
             if kit.noise2(x / 260.0, z / 260.0, s + 2) < -0.05 { continue }
             let k = kit.hash(i, j, s + 3)
-            let stand = Stand { shape: STACK * 10000 + 1 + k % 5, x, y: 0.0, z, turn: (k >> 8 & 1023).to_f32() / 163.0, size: 0.75 + 0.4 * kit.rnd(i, j, s + 4), tint: 0.5 }
+            let stand = kit.Stand24 { shape: STACK * 10000 + 1 + k % 5, x, y: 0.0, z, turn: (k >> 8 & 1023).to_f32() / 163.0, size: 0.75 + 0.4 * kit.rnd(i, j, s + 4), tint: 0.5 }
             if kit.rnd(i, j, s + 5) < 0.30 && l.open_sea(x, z, 25.0) {
                 stand.shape = ARCH * 10000 + 1 + k % 3
                 stand.size = 1.0
@@ -172,10 +148,10 @@ priv fn wants(kind: u32, g: Ground, off: f32, roll: f32) -> bool {
 
 priv const FIRM: u32 = 1000
 
-pub fn small_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Stand> { chosen(x0, z0, x1, z1, 0) }
+pub fn small_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<kit.Stand24> { chosen(x0, z0, x1, z1, 0) }
 
 /// What the lot of one field of a kind's grid gives, before trees and rocks claim their room.
-priv fn Land.lot(l: Land, kind: u32, apart: f64, i: i64, j: i64) -> Option<Stand> {
+priv fn Land.lot(l: Land, kind: u32, apart: f64, i: i64, j: i64) -> Option<kit.Stand24> {
     let s = WORLD + 900 + kind * 11
     let x = (i.to_f64() + kit.rnd(i, j, s).to_f64()) * apart
     let z = (j.to_f64() + kit.rnd(i, j, s + 1).to_f64()) * apart
@@ -195,15 +171,15 @@ priv fn Land.lot(l: Land, kind: u32, apart: f64, i: i64, j: i64) -> Option<Stand
     if g.y - y > 0.9 * foot * size + 0.25 && kind != FAN { return .None }
     // A sea fan may stand on the wall of a hole, but its foot has to show.
     if g.y - y > 1.4 { return .None }
-    .Some(Stand { shape: kind * 10000 + 1 + (k & 1023) % versions(kind), x, y, z, turn: (k >> 10 & 1023).to_f32() / 163.0, size, tint: (k >> 20 & 255).to_f32() / 255.0 })
+    .Some(kit.Stand24 { shape: kind * 10000 + 1 + (k & 1023) % versions(kind), x, y, z, turn: (k >> 10 & 1023).to_f32() / 163.0, size, tint: (k >> 20 & 255).to_f32() / 255.0 })
 }
 
 /// How many metres lie between two chances for a boulder.
 priv const BOULDERS: f64 = 5.6
 
 /// All of them, or `only` one kind; [[FIRM]] stands for those that give no way.
-priv fn chosen(x0: f64, z0: f64, x1: f64, z1: f64, only: u32) -> Vec<Stand> {
-    let out: Vec<Stand> = []
+priv fn chosen(x0: f64, z0: f64, x1: f64, z1: f64, only: u32) -> Vec<kit.Stand24> {
+    let out: Vec<kit.Stand24> = []
     let l = Land.near(x0 - 12.0, z0 - 12.0, x1 + 12.0, z1 + 12.0)
     let tall = large_in(x0 - 14.0, z0 - 14.0, x1 + 14.0, z1 + 14.0)
     for (kind, apart) in LOTS {
@@ -259,8 +235,8 @@ pub fn within(x: f64, y: f64, z: f64) -> bool {
 
 /// Where creatures live: the empty shells in a rectangle, each big enough to sleep in. They lie half in the sand, so whoever
 /// lives there gets to the water and to the land.
-pub fn homes(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Stand> {
-    let out: Vec<Stand> = []
+pub fn homes(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<kit.Stand24> {
+    let out: Vec<kit.Stand24> = []
     for p in large_in(x0, z0, x1, z1) { if p.shape / 10000 == SPIRAL { out.push(p) } }
     out
 }

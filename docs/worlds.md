@@ -165,7 +165,7 @@ It does not look at what the game asks a biome (floor, rock, air, homes), at the
 
 ## Coralmere
 
-The second biome, the home of the water dragon: `biomes/coralmere/`. Its picture is `inspiration.png`, picked by Korbi on 30 December 2026. It is a package of its own and takes nothing from Voltwood but the maths they share in `biomes/kit/`; the form of `Mesh` began as a copy.
+The second biome, the home of the water dragon: `biomes/coralmere/`. Its picture is `inspiration.png`, picked by Korbi on 30 December 2026. It is a package of its own and takes nothing from Voltwood but the maths they share in `biomes/kit/`. What it has in common with Rimefall is there too, in the files and under the names that end in 24, after the 24 bytes of a corner: the mesh (`mesh24`), limbs, roots, twigs and tufts (`skin24`), things that stand and how a boulder breaks (`stand24`), the camera and the grain (`sky24`). A tree is a recipe over them with its own numbers and colours. A biome can't add methods to these types, because two biomes with the same one would clash, so its own parts are functions: `pad(mut m, …)`.
 
 | Rule | Where it lives |
 |---|---|
@@ -188,7 +188,7 @@ How it is drawn (`host.ts`): solid things and the sky first, then a copy of that
 
 ## Rimefall
 
-The biome of the type Frost: `biomes/rimefall/`, number 4. Its picture is `inspiration.png`, which Korbi said yes to on 31 December 2026. It is a package of its own; the way it is drawn, its pages and some shapes began as copies of Coralmere's.
+The biome of the type Frost: `biomes/rimefall/`, number 4. Its picture is `inspiration.png`, which Korbi said yes to on 31 December 2026. It is a package of its own; the way it is drawn and its pages began as copies of Coralmere's, and the parts of its shapes are shared with it, see there.
 
 | Rule | Where it lives |
 |---|---|
