@@ -64,10 +64,10 @@ const game = async (t, species, form = FORM[species]) => { await open(t, species
 const enter = species => async t => {
   await open(t, species); await t.picture('title');
   const chosen = () => t.page.evaluate(() => document.activeElement?.id);
-  t.at('the title'); if (await chosen() !== 'go-offline') fail(`"Solo" is not chosen at first but ${await chosen()}`);
+  t.at('the title'); if (await chosen() !== 'go-offline') fail(`"Campaign" is not chosen at first but ${await chosen()}`);
   await t.page.keyboard.press('ArrowDown'); if (await chosen() !== 'go-online') fail('the down arrow does not go to "Multiplayer"');
   // Never further than this with Multiplayer: nobody here may join real players.
-  await t.page.keyboard.press('ArrowUp'); if (await chosen() !== 'go-offline') fail('the up arrow does not go back to "Solo"');
+  await t.page.keyboard.press('ArrowUp'); if (await chosen() !== 'go-offline') fail('the up arrow does not go back to "Campaign"');
   await t.page.keyboard.press('Enter'); t.at('the entrance');
   await t.until('the blood to open', () => !document.documentElement.classList.contains('cover'), null, 30); await t.picture('entrance');
   await begin(t, FORM[species]); await t.picture('game');

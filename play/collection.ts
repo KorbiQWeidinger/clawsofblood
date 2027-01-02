@@ -138,7 +138,7 @@ const Collection = (() => {
     get trial() { return trial > 0; },
     /** 0 offline, 1 online. */
     get side() { return side; }, settle,
-    /** Another player goes on here. */
-    forget() { Saved.set(OWED, ''); Forms.forget(); },
+    /** Another player goes on here, or somebody new, who begins as any of the starters. */
+    forget(anew: boolean) { Saved.set(OWED, ''); if (anew) Saved.set(FIRST, ''); Forms.forget(); },
   };
 })();

@@ -32,6 +32,8 @@ type Stage = {
   wait(dt: number): void;
   /** The one who left the team, `t` seconds after he appeared before the blood: how much of him is there, below 0 once he is gone. */
   parting(seed: number, t: number, dt: number, calm: number): number;
+  /** He leaves the game for the home screen. */
+  leaves(): void;
   /** After the farewell he is whole again and back where the home screen is. */
   home(): void;
   /** A place to be born at, moved to the ground nearby for somebody without wings. */
@@ -56,7 +58,7 @@ const Title = (() => {
   /** The numbers of `Ride` in title.blood. */
   let ride = new Float32Array(4), again = false, alive = true, next: Promise<unknown> | null = null, born: ReturnType<typeof Births.begin> | null = null;
   /** He was there before, so he is not born. Whether the first forest has grown, and which way in this is. */
-  let returns = false, grown = false, trip = 0;
+  let returns = false, grown = false, quits = false, trip = 0;
   /** Those who have left the team and were not seen leaving yet: who, what stands below him, how many stayed, and whether he can be drawn in full. */
   type Parted = { seed: number; name: string; kind: string; same: number; still: number; there: boolean };
   let parted: Parted[] = [], leaves = 0, part = 0, cuts = false;
@@ -200,7 +202,7 @@ const Title = (() => {
 
   // ---- the page around it
 
-  // Two buttons, and with a press on one of them it begins. "Multiplayer" is the player's yes to being connected, "Solo" takes
+  // Two buttons, and with a press on one of them it begins. "Multiplayer" is the player's yes to being connected, "Campaign" takes
   // an earlier yes back. Whoever was online last time is connected while the forest loads, so the number is known here.
   const box = $('choose'), logo = box.querySelector('.logo') as HTMLElement, heart = box.querySelector('.heart') as HTMLElement, told = $('told'), many = $('many'), online = $('go-online') as HTMLButtonElement, offline = $('go-offline') as HTMLButtonElement, glide = Look.glide(box, true);
   const ready = () => kind === 'title' && since >= RESTED;
@@ -235,6 +237,8 @@ const Title = (() => {
 
   /** Moves the title on. Returns false once the game has taken over. */
   const step = (dt: number) => {
+    // Before anything else in this picture, so that nothing of the game goes on after it.
+    if (quits && kind === 'play') { stage.leaves(); mourn(undefined, false); } quits = false;
     Births.step(dt); if (kind === 'play') return false;
     pad(); t += dt; clock += calm ? 0 : dt; if (home() || Drop.out) flows(dt); named = kind === 'farewell' ? 0 : Math.min(1, named + dt * 2);
     if (kind === 'farewell') { waits(dt); return true; }
@@ -274,6 +278,8 @@ const Title = (() => {
     },
     /** The page was loaded again while the game ran: straight back into it, without the title. */
     resume() { const f = friends(); f?.changed(tell); if (f?.agreed) void f.join(); kind = 'ride'; again = true; t = 0; placed = opened = -1; spot = null; burst = Math.random(); dye = who.tint; arrive(); },
+    /** The world shrinks into the drop of the home screen, where he chooses again. */
+    quit() { quits = true; },
     /** He goes on as somebody else, because he has lost on the way. */
     become(comer: Comer, ready: Promise<unknown>) { become(comer); next = ready; },
     /** It turns out that he was beaten while he was away, at this place: the new one appears in the same kind of biome. */
