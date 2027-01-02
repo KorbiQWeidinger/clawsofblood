@@ -7,17 +7,11 @@
 type Evolving = { form: number; step: number; t: number };
 
 const Evolve = (gl: WebGL2RenderingContext, birds: Flock, load: (file: string) => Promise<BloodModule>, /** How high his middle is above his soles now, in metres, for those who stand on the ground. */ stands: () => number) => {
-  /** The step in creatures/evolutions/evolutions.blood with which a form becomes the next one. */
-  const STEPS: Record<number, number> = { 0: 0, 1: 1, 18: 7, 19: 8, 24: 6, 27: 9 }, stepOf = (form: number) => STEPS[form];
-  /** From this step on it is no owl. */
-  const STANDS = 2;
+  /** For each form that evolves: the step in creatures/evolutions/evolutions.blood that shows it, and what else its plug says of it. */
+  const STEPS = Object.fromEntries(Plugs.all.flatMap(p => Object.entries(p.evolves ?? {}))), BY_STEP = new Map(Object.values(STEPS).map(e => [e.step, e])), stepOf = (form: number) => STEPS[form].step;
   const MOMENT = 136, STANCE = 48, COMES = .9, GOES = .8, TAN = .21333, NONE = gl.createVertexArray();
-  /** When it is heard, in seconds, by step: `STRIKE` in creatures/evolutions/hoovolt.blood, `STRUCK` in thunderhoo.blood. */
-  const STRIKES: Record<number, readonly [number, string]> = { 0: [5.55, 'forest.thunder'], 1: [3.2, 'forest.thunder'] };
-  // The plugged creatures bring their own, see plugs.ts.
-  for (const p of Plugs.all) for (const [form, e] of Object.entries(p.evolves ?? {})) { STEPS[Number(form)] = e.step; STRIKES[e.step] = e.strike; }
   // The page of the evolutions shows light as it comes out of the shaders. In the forest what is bright shines beyond its edge,
-  // so there the same light has to be weaker, as `level` in creatures/hoozap/moves/bolt.blood.
+  // so there the same light has to be weaker, or it would blind.
   const dimmed = (code: string, dim: string) => `${code.replace('void main(){', 'void bright_(){')}\nvoid main(){ bright_(); ${dim} }`;
   type Pass = { pass: number; corners: number; p: Paint };
   const programs = Programs(gl);
@@ -27,7 +21,7 @@ const Evolve = (gl: WebGL2RenderingContext, birds: Flock, load: (file: string) =
   const see = (step: number, t: number) => { if (!x!.evolutions_see(step, t, at, MOMENT)) throw Error('no such moment'); m = new Float32Array(x!.memory.buffer, at, MOMENT).slice(); };
   const smooth = (v: number) => { const k = Math.min(1, Math.max(0, v)); return k * k * (3 - 2 * k); };
   /** How high his middle is above his soles there, in metres. */
-  const middle = (step: number) => step >= STANDS ? stands() : step === 0 ? m[108] - m[3] : .71;
+  const middle = (step: number) => BY_STEP.get(step)?.hangs?.(m) ?? stands();
   /** Draws what is around him: 0 is solid, 1 lies over the picture, 2 is added to it. His place is seen from the camera, `yaw` the way he faces. */
   const around = (step: number, which: number, t: number, lens: Float32Array, place: ArrayLike<number>, yaw: number, high: number, wide: number, kin: Float32Array) => {
     const all = passes[step]?.filter(p => p.pass === which); if (!all?.length) return;
@@ -57,7 +51,7 @@ const Evolve = (gl: WebGL2RenderingContext, birds: Flock, load: (file: string) =
       /** Moves it on. Returns how far the camera is at his front, how many metres it sees up and down, how high above his middle that is, and whether more of the new one is there; and nothing once it is over. */
     step(dt: number) {
       if (!now) return null; const n = now; n.t += dt; const seconds = x!.evolutions_seconds(n.step), t = Math.min(seconds, n.t); see(n.step, t);
-      const [when, what] = STRIKES[n.step] ?? [Infinity, '']; if (!struck && t >= when) { struck = true; window.Sound?.play(what, { metres: 25, wait: true }); }
+      const [when, what] = STEPS[n.form].strike; if (!struck && t >= when) { struck = true; window.Sound?.play(what, { metres: 25, wait: true }); }
       if (n.t > seconds + GOES) { now = null; return null; }
       return { k: smooth(n.t / COMES) * (1 - smooth((n.t - seconds) / GOES)), half: m[96] * TAN * 1.1, over: m[97] - middle(n.step), grown: m[STANCE] >= .5 };
     },
@@ -65,8 +59,8 @@ const Evolve = (gl: WebGL2RenderingContext, birds: Flock, load: (file: string) =
     show(seed: number, body: (form: number, metre: number, tall: number) => Float32Array, limbs?: Float32Array): InFlock[] {
       if (!now) return []; const { form, t } = now, all: InFlock[] = [];
       for (const [k, tall] of [m[101], m[102]].entries()) { const o = k * STANCE, there = m[o]; if (there <= 0) continue; const numbers = body(form + k, m[o + 2], tall), lies = limbs?.slice(); lies?.set(m.subarray(o + 12, o + 48));
-        // How much of Thunderhoo's storm is held back.
-        if (now.step < STANDS) numbers[59] = m[o + 39];
+        // Of somebody with wings the moment only says how much of his storm is held back.
+        if (STEPS[form].hangs) numbers[59] = m[o + 39];
         // The moment says how it holds itself, and how high it floats. For a long body that stands in `lies`.
         else if (!lies) { numbers.set(m.subarray(o + 12, o + 40), 32); numbers.set(m.subarray(o + 40, o + 48), 64); const up = m[o + 3] / (m[o + 2] * tall); for (let r = 0; r < 4; r++) numbers[12 + r] += numbers[4 + r] * up; numbers[17] -= up; }
         all.push({ seed, me: true, form: form + k, numbers, body: lies, charge: m[o + 4], evolve: [there, m[o + 1], k ? 0 : 1, 2 + t] }); }

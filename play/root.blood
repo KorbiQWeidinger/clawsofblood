@@ -1,10 +1,10 @@
-/// The doors of the game page: Hoozap flying in Voltwood. One flight is kept behind a handle; the page asks it to move and
+/// The doors of the game page: the player in his world. One flight is kept behind a handle; the page asks it to move and
 /// then reads what to draw.
 namespace play
 
 pub struct Flight {
     bird: hoozap_moves.Bird = hoozap_moves.Bird {}
-    /// What moves him when he is no owl.
+    /// What moves him when he walks.
     limbs: Limbs = Limbs {}
     pose: hoozap_moves.Pose = hoozap_moves.Pose {}
     camera: hoozap_moves.Camera = hoozap_moves.Camera {}
@@ -185,7 +185,7 @@ priv fn Flight.own_wish(mut f: Flight, near: hoozap_moves.Around, d: f32) -> hoo
                 f.me.wind = 0.0
                 f.me.kind = kind
             }
-            .Dodge { side } => { if !walks(f.bird) { f.begin(hoozap_moves.THUNDER, hoozap_moves.Wish { turn: side, climb: 0.2 }) } }
+            .Dodge { side } => { if !walks(f.bird) { f.begin(first(family_of(f.bird.form))[1], hoozap_moves.Wish { turn: side, climb: 0.2 }) } }
         }
     }
     if f.me.wind >= f.me.glows() {
@@ -607,7 +607,7 @@ pub fn body(id: u64, which: u32, metre: f32, tall: f32, high: f32, mut out: [f32
     let one = hoozap_moves.Bird { form: which, ..b }
     // Whoever stands keeps his soles where they are, however large he is.
     let soles = form_of(which).soles
-    if family_of(which) != OWLS && soles > 0.0 { one.y += (soles * metre * tall - b.body().stand()).to_f64() }
+    if walks(one) && soles > 0.0 { one.y += (soles * metre * tall - b.body().stand()).to_f64() }
     stretched(one, p, c, c.lens(aspect, voltwood.NEAR, voltwood.FAR), aspect, high, metre, tall, mut out, 0)
     1
 }
@@ -838,7 +838,7 @@ pub fn where_(id: u64, mut at: [f64]) -> u32 {
 /// The player's bird and camera, and the picture's shape.
 priv fn seen_by(id: u64) -> Option<(hoozap_moves.Bird, hoozap_moves.Camera, f32)> { std.hot.try_with_box<Flight, (hoozap_moves.Bird, hoozap_moves.Camera, f32)>(id) { f => (f.bird, f.camera, f.aspect) } }
 
-/// Opens a flock of wild Hoozaps. Returns its handle, 0 when there is no room.
+/// Opens a flock of wild ones. Returns its handle, 0 when there is no room.
 @export("play_wild_open")
 pub fn wild_open() -> u64 {
     match std.hot.try_box_new(Flock {}) {

@@ -8,6 +8,10 @@ pub const DRAGONS: u32 = 1
 pub const SNAKES: u32 = 2
 pub const LYNXES: u32 = 3
 
+/// Who lives at the nests, and what somebody was who wrote down what he has before there was more than one family.
+pub const NESTING: u32 = OWLS
+pub const OLDEST: u32 = OWLS
+
 /// The family of a form, and which one of it, counted from 0.
 pub fn family_of(form: u32) -> u32 { rules.family_of(form + 1) }
 pub fn stage_of(form: u32) -> u32 { rules.stage_of(form + 1) }
@@ -19,6 +23,7 @@ pub fn form_of(form: u32) -> rules.Form {
         DRAGONS => puddrake_moves.form(stage),
         SNAKES => slizzle_moves.form(stage.to_u64()),
         LYNXES => joltlynx_moves.JOLTLYNX,
+        // So does a number that is not in the game, see [[known]].
         _ => hoozap_moves.form(stage),
     }
 }
@@ -32,8 +37,8 @@ pub fn starts(family: u32) -> bool { family <= SNAKES && known(family) }
 /// from there besides.
 @derive(Copy)
 pub struct Dweller { pub family: u32, pub of_hundred: u32 }
-/// Who lives in a biome, and how many may be around a player there at the same time: of those that fly as the owls do, and of
-/// the others.
+/// Who lives in a biome, and how many may be around a player there at the same time: of those that fly from their first form
+/// on, see [[soars]], and of the others.
 pub struct Habitat { pub lives: Vec<Dweller> = [], pub flyers: u64 = 14, pub others: u64 = 6 }
 
 /// The wild creatures of every biome. A new family adds its line to its home, and a new biome a row. A biome can be home to
@@ -53,7 +58,7 @@ pub fn habitat_at(x: f64, z: f64) -> Habitat {
     let homes: u32 = 0
     for biome in border.VOLTWOOD..=border.ECHOSPIRE { if habitat(biome).walked() > 0 { homes += 1 } }
     // So that the one land is not more crowded than each of them alone.
-    for biome in border.VOLTWOOD..=border.ECHOSPIRE { for d in habitat(biome).lives { all.lives.push(if d.family == OWLS { d } else { Dweller { family: d.family, of_hundred: d.of_hundred / homes } }) } }
+    for biome in border.VOLTWOOD..=border.ECHOSPIRE { for d in habitat(biome).lives { all.lives.push(if soars(d.family) { d } else { Dweller { family: d.family, of_hundred: d.of_hundred / homes } }) } }
     all
 }
 
@@ -69,21 +74,23 @@ pub fn Habitat.share(h: Habitat, family: u32) -> u32 {
     for d in h.lives { if d.family == family && known(family) { return d.of_hundred } }
     0
 }
-/// How many of a hundred squares are home to somebody who is no owl.
-pub fn Habitat.walked(h: Habitat) -> u32 {
+/// How many of a hundred squares are home to somebody who flies from his first form on, and how many to one of the others.
+pub fn Habitat.flown(h: Habitat) -> u32 { h.homes(true) }
+pub fn Habitat.walked(h: Habitat) -> u32 { h.homes(false) }
+priv fn Habitat.homes(h: Habitat, fly: bool) -> u32 {
     let sum: u32 = 0
-    for d in h.lives { if d.family != OWLS { sum += h.share(d.family) } }
+    for d in h.lives { if soars(d.family) == fly { sum += h.share(d.family) } }
     std.num.min(sum, 100)
 }
 
-/// Who of those that are no owls is at home there, by the number `seed`: each as often as its share.
-pub fn dweller(seed: u32, x: f64, z: f64) -> Option<u32> {
+/// Who of those is at home there, by the number `seed`: each as often as its share. `fly` asks for those who fly from their first form on.
+pub fn dweller(seed: u32, x: f64, z: f64, fly: bool) -> Option<u32> {
     let h = habitat_at(x, z)
-    let sum = h.walked()
+    let sum = h.homes(fly)
     if sum == 0 { return .None }
     let k = seed / 7 % sum
     for d in h.lives {
-        if d.family == OWLS { continue }
+        if soars(d.family) != fly { continue }
         let share = h.share(d.family)
         if k < share { return .Some(d.family) }
         k -= share
@@ -107,5 +114,9 @@ pub fn gives(form: u32) -> u32 { form_of(form).gives }
 /// What a family is made of.
 pub fn element_of(family: u32) -> u32 { form_of(family * rules.FORMS_EACH).element }
 
-/// Whether somebody who is no owl has wings.
-pub fn winged(form: u32) -> bool { family_of(form) != OWLS && form_of(form).fly > 0.0 }
+/// Whether a form has wings.
+pub fn winged(form: u32) -> bool { form_of(form).fly > 0.0 }
+/// Whether a family is at home in the air: whoever has wings from its first form on. They all move by the one flight of
+/// [[hoozap_moves.Bird]], roam the sky when they are wild and come down to rest. All others are moved by their own [[Gait]], on
+/// wings too if a later form has some.
+pub fn soars(family: u32) -> bool { winged(family * rules.FORMS_EACH) }

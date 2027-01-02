@@ -25,14 +25,14 @@ pub struct Joltlynx { body: joltlynx_moves.Lynx = joltlynx_moves.Lynx {}, pose: 
 /// Its row in the one list, see kin.blood.
 pub fn joltlynx() -> Kin {
     Kin {
-        facts: lynx_facts, frame: on_legs, plan: plan_spark, holds: hangs, poised: turned_away, shader: lynx_shader
-        gait: .Some(Gait { way_of: Limbs.way_of_lynx, mirror: Limbs.mirror_lynx, hover: Limbs.hover_lynx, step: Limbs.step_lynx, follow: Limbs.follow_lynx, joints: lynx_joints })
+        facts: lynx_facts, frame: on_legs, plan: plan_spark, way_of: Limbs.way_of_lynx, holds: hangs, poised: turned_away, shader: lynx_shader
+        gait: .Some(Gait { mirror: Limbs.mirror_lynx, hover: Limbs.hover_lynx, step: Limbs.step_lynx, follow: Limbs.follow_lynx, joints: lynx_joints })
         ..plain(LYNXES)
     }
 }
 
-/// Its shaders: the two halves its attacks are drawn with, then the two it comes into the world with.
-fn lynx_shader(n: u32) -> str { if n < 2 { joltlynx_moves.spark_shader(n + 2) } else if n < 4 { joltlynx_moves.birth_shader(n - 2) } else { "" } }
+/// Its shaders: the two halves its attacks are drawn with, then the two it comes into the world with, and the one it leaves it with, which is the owls'.
+fn lynx_shader(n: u32) -> str { if n < 2 { joltlynx_moves.spark_shader(n + 2) } else if n < 4 { joltlynx_moves.birth_shader(n - 2) } else if n == 4 { hoozap_moves.death_shader() } else { "" } }
 
 /// Whether it hangs on a trunk, so that it does not push it away.
 fn hangs(b: hoozap_moves.Bird) -> bool { b.on == .Ground && b.climb.abs() > HUNG }
@@ -200,7 +200,7 @@ fn Limbs.way_of_lynx(m: Limbs, mut p: hoozap_moves.Plan, b: hoozap_moves.Bird, m
         b.x += std.f32.sin(b.yaw).to_f64() * OFF_BARK
         b.z -= std.f32.cos(b.yaw).to_f64() * OFF_BARK
     }
-    if p.of.place != hoozap_moves.DASH { return .Some(if p.of.place == hoozap_moves.SHOT && !held { low_way(p, b, wood, lives) } else { free_way(p, b, wood, lives) }) }
+    if p.of.place != hoozap_moves.DASH { return .Some(if p.of.place == hoozap_moves.SHOT && !held { low_way(p, b, wood, lives) } else { free_way(p, b, wood) }) }
     let f = Feet { x: b.x, y: b.y - b.body().stand().to_f64(), z: b.z }
     // From a trunk it leaps as from the air.
     let up = m.own.joltlynx.body.on != .Ground

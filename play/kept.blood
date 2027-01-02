@@ -53,7 +53,7 @@ pub struct Won { pub species: u32, pub seed: u32, pub time: f64 }
 @derive(Copy)
 pub struct Line { pub experience: u64 = 0, pub powers: Powers = Powers {} }
 
-pub struct Kept { pub all: Vec<Won> = [], pub worn: u32 = 0, pub species: u32 = OWLS, pub deaths: u32 = 0, pub paid: f64 = 0.0, pub lines: [Line; 10] = [Line {}; 10] }
+pub struct Kept { pub all: Vec<Won> = [], pub worn: u32 = 0, pub species: u32 = OLDEST, pub deaths: u32 = 0, pub paid: f64 = 0.0, pub lines: [Line; 10] = [Line {}; 10] }
 
 /// Somebody who has only the one they begin as.
 pub fn begin(species: u32, own: u32) -> Kept { Kept { all: [Won { species, seed: own, time: 0.0 }], worn: own, species } }
@@ -219,7 +219,7 @@ priv fn beyond(n: [f64], all: bool) -> bool {
 }
 
 /// Reads it again. What makes no sense is left out, so a damaged note never stops the game. With nobody in it the player
-/// begins as `own`. Up to form 4 there were only Hoozaps, up to form 3 there was no attack, up to form 2 no speed, and a
+/// begins as `own`. Up to form 4 there was only the first family, up to form 3 there was no attack, up to form 2 no speed, and a
 /// level gave one point that was worth two of today's.
 pub fn kept_from(n: [f64], species: u32, own: u32) -> Kept { read(n, species, own, false) }
 priv fn read(n: [f64], species: u32, own: u32, all: bool) -> Kept {
@@ -243,9 +243,9 @@ priv fn read(n: [f64], species: u32, own: u32, all: bool) -> Kept {
     }
     if k.all.len() == 0 { return begin(species, own) }
     let _ = k.wear(k.all[0].species, k.all[0].seed)
-    if whole(n[1]) is .Some(seed) { let _ = k.wear(if n[0] >= WITH_SPECIES { whole(n[3]) ?? OWLS } else { OWLS }, seed) }
+    if whole(n[1]) is .Some(seed) { let _ = k.wear(if n[0] >= WITH_SPECIES { whole(n[3]) ?? OLDEST } else { OLDEST }, seed) }
     k.deaths = whole(n[2]) ?? 0
-    if n[0] == 4.0 { k.lines[OWLS.to_u64()] = line_from(n, 3) } else {
+    if n[0] == 4.0 { k.lines[OLDEST.to_u64()] = line_from(n, 3) } else {
         if n[0] == FORM && n[5] >= 0.0 && n[5] < 1.0e12 { k.paid = std.f64.floor(n[5]) }
         for i in 0..(at - head_of(n)) / EACH {
             let o = head_of(n) + i * EACH
@@ -283,13 +283,13 @@ priv fn takes(from: u64, to: u64, person: bool) -> u64 {
 /// follow at all. An empty `before` means a new player. The page writes it into the note that others shall sign.
 pub fn bill(before: [f64], after: [f64], since: f64) -> Option<f64> {
     if beyond(before, true) || beyond(after, true) { return .None }
-    let b = read(after, OWLS, 0, true)
+    let b = read(after, OLDEST, 0, true)
     // Read and written again it has to be the same, so nothing in it was left out as nonsense.
     let same = b.numbers()
     if same.len() != after.len() { return .None }
     for i in 0..same.len() { if same[i] != after[i] { return .None } }
     if before.len() == 0 { return if b.deaths == 0 && starts(b.species) && same_as(b, begin(b.species, b.worn)) { .Some(0.0) } else { .None } }
-    let a = read(before, OWLS, 0, true)
+    let a = read(before, OLDEST, 0, true)
     if b.deaths < a.deaths { return .None }
     let deaths = (b.deaths - a.deaths).to_u64()
     // Who stays keeps his place and his time, and whoever is new comes behind them.

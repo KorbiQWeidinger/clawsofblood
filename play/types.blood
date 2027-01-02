@@ -186,11 +186,11 @@ priv fn burst(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_mo
 }
 
 /// A dash of somebody who flies: it hits whom he came by in the last step, wherever his wings took him. Until he sets off he
-/// still turns a little to where whom he is aimed at goes meanwhile.
+/// still turns a little to where whom he is aimed at goes meanwhile, unless he plunges.
 priv fn flown_into(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
     let of = a.of
     let mine = a.aimed != 0 && l.who == a.aimed
-    if mine && !a.missed && a.time < of.windup && a.kind == hoozap_moves.THUNDER {
+    if mine && !a.missed && a.time < of.windup && of.weak == 0 {
         let to = math.Vec3.new((l.x - a.from[0]).to_f32(), (l.y - a.from[1]).to_f32(), (l.z - a.from[2]).to_f32()).add(l.go.scale(of.windup - a.time + 0.08))
         let far = to.length()
         if far > 0.5 && to.dot(a.way) > far * 0.85 { a.way = to.scale(1.0 / far) }
@@ -216,7 +216,7 @@ const FINDS: f32 = 1.0
 
 /// Lets attack `a` reach `l` in the last step by the rules of its type. A dash over the ground is in feet.blood, see [[run_into]].
 pub fn deal(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
-    // An owl's attack may have been made without its numbers: its book knows them.
+    // An attack may have been made without its numbers: then the shared book knows them.
     a.of = a.facts()
     if l.health <= 0 || a.of.hurt <= 0 || a.before > a.of.lasts { return .Nothing }
     let place = a.of.place

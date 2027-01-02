@@ -10,10 +10,8 @@
 /// both agree.
 namespace play
 
-/// How a family without an owl's wings moves: each of these stands in for the owl's own flight.
+/// How a family moves that is not at home in the air from its first form on: each of these stands in for the flight that all others share.
 pub struct Gait {
-    /// Which way of a plan he takes and how far it is free, see [[Limbs.way_of]].
-    pub way_of: fn(Limbs, mut hoozap_moves.Plan, hoozap_moves.Bird, mut Floor, Wood, [hoozap_moves.Life]) -> Option<(u64, f32)>
     /// Makes the limbs those of a body where it is, and lets its attack show on them, see [[Limbs.fit]].
     pub mirror: fn(mut Limbs, hoozap_moves.Bird, hoozap_moves.Attack, f32)
     /// Moves on the spot, see [[Limbs.hover]].
@@ -50,13 +48,15 @@ pub struct Kin {
     pub family: u32
     /// The facts of one of its attacks, from its own book.
     pub facts: fn(u32) -> rules.Facts
-    /// The body of one of its forms, for whoever is no owl.
+    /// The body of one of its forms, nothing for those that the shared flight knows by itself, see `body` in creatures/hoozap/moves.
     pub frame: fn(u32) -> Option<hoozap_moves.Body>
     /// Whom one of its attacks is aimed at and where it goes.
     pub plan: fn(hoozap_moves.Attack, u32, hoozap_moves.Bird, hoozap_moves.Wish, [hoozap_moves.Life], u32) -> hoozap_moves.Plan
+    /// Which way of such a plan he takes and how far it is free, or nothing when he can't begin it here, see [[Limbs.way_of]].
+    pub way_of: fn(Limbs, mut hoozap_moves.Plan, hoozap_moves.Bird, mut Floor, Wood, [hoozap_moves.Life]) -> Option<(u64, f32)>
     /// Where its shots and blows leave it: its mouth.
     pub leaves: fn(hoozap_moves.Attack) -> [f64; 3]
-    /// How it moves, nothing for the owls.
+    /// How it moves, nothing for those who are at home in the air: they share one flight, see [[soars]].
     pub gait: Option<Gait> = .None
     /// Whether it holds on to something, so that nothing pushes it away and others see it turn at once.
     pub holds: fn(hoozap_moves.Bird) -> bool
@@ -66,6 +66,10 @@ pub struct Kin {
     pub poised: fn(hoozap_moves.Bird, hoozap_moves.Wish) -> (hoozap_moves.Bird, hoozap_moves.Wish)
     /// Whether one of its strikes is worth trying for a wild one from where he is, at somebody who is `low` enough for what stays on the ground.
     pub reaches: fn(u32, hoozap_moves.Bird, bool) -> bool
+    /// Which of its attacks a wild one takes against somebody, 0 for none, by a die from 0 to 1, see [[choose_on_foot]].
+    pub chooses: fn([u32; 4], hoozap_moves.Bird, hoozap_moves.Bird, f32) -> u32
+    /// Whether wild ones have some of their later attacks, see [[wild_set]].
+    pub learns: bool = true
 }
 
 /// What each plugged creature keeps of its own in the limbs of the game: one entry each, of a type from its own folder.
@@ -83,19 +87,20 @@ fn holds_nothing(_b: hoozap_moves.Bird) -> bool { false }
 fn reaches_all(_kind: u32, _b: hoozap_moves.Bird, _low: bool) -> bool { true }
 fn as_it_is(b: hoozap_moves.Bird, wish: hoozap_moves.Wish) -> (hoozap_moves.Bird, hoozap_moves.Wish) { (b, wish) }
 
-/// The row of a family. A family that is not in the game gets the owls' row; none such comes into the game, see `known`.
+/// The row of a family. A family that is not in the game gets the first one's; none such comes into the game, see `known`.
 pub fn kin(family: u32) -> Kin {
     match family {
         DRAGONS => puddrake(),
         SNAKES => slizzle(),
         LYNXES => joltlynx(),
-        _ => plain(OWLS),
+        _ => hoozap(),
     }
 }
 
-/// What a family is when it says nothing else: an owl. Every row starts from this one and replaces what is its own.
+/// What a family is when it says nothing else: it strikes straight ahead and flies, if its first form has wings. Every row starts
+/// from this one and replaces what is its own.
 pub fn plain(family: u32) -> Kin {
-    Kin { family, facts: hoozap_moves.facts, frame: no_frame, plan: plan_owl, leaves: leaves_there, gait: .None, holds: holds_nothing, poised: as_it_is, shader: no_shader, reaches: reaches_all }
+    Kin { family, facts: no_book, frame: no_frame, plan: straight_on, way_of: any_way, leaves: leaves_there, gait: .None, holds: holds_nothing, poised: as_it_is, shader: no_shader, reaches: reaches_all, chooses: choose_on_foot }
 }
 
 /// The body of a form that goes on legs: its mesh stands on its soles.
@@ -105,5 +110,11 @@ fn on_legs(form: u32) -> Option<hoozap_moves.Body> {
 }
 fn no_frame(_form: u32) -> Option<hoozap_moves.Body> { .None }
 fn leaves_there(a: hoozap_moves.Attack) -> [f64; 3] { a.from }
-fn plan_owl(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hoozap_moves.Wish, lives: [hoozap_moves.Life], kept: u32) -> hoozap_moves.Plan { a.plan_at(kind, b, wish, lives, kept) }
+/// A book without attacks: whatever is asked for does not exist in it.
+fn no_book(_kind: u32) -> rules.Facts { rules.Facts { number: 0, key: "", name: "", element: rules.STORM, place: rules.SHOT, cost: 1.0, hurt: 0, reach: 0.0, windup: 0.0, busy: 0.0, lasts: 0.0 } }
+fn straight_on(_a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, _wish: hoozap_moves.Wish, _lives: [hoozap_moves.Life], _kept: u32) -> hoozap_moves.Plan {
+    let of = facts(kind)
+    hoozap_moves.Plan { kind, of, ways: [b.way(); 4], far: of.reach }
+}
+fn any_way(_m: Limbs, mut p: hoozap_moves.Plan, b: hoozap_moves.Bird, mut _floor: Floor, wood: Wood, _lives: [hoozap_moves.Life]) -> Option<(u64, f32)> { .Some(free_way(p, b, wood)) }
 fn no_joints(_m: Limbs) -> [f32; 36] { [0.0; 36] }

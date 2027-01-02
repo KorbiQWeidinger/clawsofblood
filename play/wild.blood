@@ -1,4 +1,4 @@
-/// Wild creatures, each in the biome that is its home: Hoozaps, and those that have no wings, see on_foot.blood. The Hoozaps fly by the same rules as the player (creatures/hoozap/moves/flight.blood) and are steered
+/// Wild creatures, each in the biome that is its home: those at home in the air, and those that are not, see on_foot.blood. The first fly by the same rules as the player (creatures/hoozap/moves/flight.blood) and are steered
 /// from here: they roam round the place they live at, keep above the ground, rest their wings, come down now and then to
 /// walk about, and make off when a stranger comes close. The bold ones go for strangers instead, and everyone fights back,
 /// see fight.blood.
@@ -6,7 +6,7 @@
 /// Most belong to a nest, see nests.blood. Those of one nest are friends; everybody else is a stranger to them, and a
 /// player is always one. A few live alone: the world is cut into squares, and now and then one is the home of a loner.
 ///
-/// Who lives where follows from the place and the time of day alone, so everyone who is nearby finds the same Hoozaps at
+/// Who lives where follows from the place and the time of day alone, so everyone who is nearby finds the same wild ones at
 /// home without a word between them. Only where nobody can come for a player somebody new does, for him alone. Where each one flies after that is calculated on every device by itself for now.
 namespace play
 
@@ -17,7 +17,7 @@ pub const STRETCH: f64 = 900.0
 /// They are there from the near distance on, and forgotten beyond the far one.
 const COMES: f64 = 280.0
 const GOES: f64 = 370.0
-/// The most of all together. How many of them may be owls and how many others is told for each biome, see [[habitat]].
+/// The most of all together. How many of them fly and how many others is told for each biome, see [[habitat]].
 const TOGETHER: u64 = 17
 /// The last ones of these are kept free for those who hatch.
 const SPARE: u64 = 3
@@ -55,12 +55,12 @@ const NEWCOMER: [f32; 2] = [125.0, 80.0]
 /// Further away than this he is forgotten when the next one has to come.
 const FORGETS: f32 = 110.0
 
-/// The number of the Hoozap that lives in square `(i, j)` in a stretch of time, 0 when nobody does. It decides how he looks,
+/// The number of the one that lives in square `(i, j)` in a stretch of time, 0 when nobody does. It decides how he looks,
 /// so the odds of the rare looks are those of shape/looks.blood.
 pub fn lives_in(i: i64, j: i64, stretch: u64) -> u32 {
     let time = (stretch % 1000003).to_u32()
     let s = voltwood.WORLD + 7001 + time * 8
-    if voltwood.hash(i, j, s) % 100 >= habitat_at(middle(i), middle(j)).share(OWLS) { return 0 }
+    if voltwood.hash(i, j, s) % 100 >= habitat_at(middle(i), middle(j)).flown() { return 0 }
     voltwood.hash(i, j, s + 1) % 2147483646 + 1
 }
 
@@ -72,7 +72,7 @@ pub fn crawls_in(i: i64, j: i64, stretch: u64) -> u32 {
 }
 priv fn middle(i: i64) -> f64 { (i.to_f64() + 0.5) * SQUARE }
 
-/// Flies a Hoozap when no player does: all the wild ones, and the player's own while the menu is open. It has the same four
+/// Flies one who is at home in the air when no player does: all the wild ones, and the player's own while the menu is open. It has the same four
 /// wishes a player has.
 @derive(Copy)
 pub struct Pilot {
@@ -129,9 +129,9 @@ pub struct Wild {
     pub age: f32 = 1.0e6
     bed: [f64; 3] = [0.0; 3]
     pub bird: hoozap_moves.Bird
-    /// What moves him when he is no owl, the attacks he has, and for how long and where to he still springs aside.
+    /// What moves him when he walks, the attacks he has, and for how long and where to he still springs aside.
     pub limbs: Limbs = Limbs {}
-    set: [u32; 4] = hoozap_moves.FIRST
+    set: [u32; 4]
     hop: f32 = 0.0
     aside: f32 = 0.0
     pub pose: hoozap_moves.Pose = hoozap_moves.Pose {}
@@ -166,7 +166,7 @@ pub struct Flock {
     /// The last ones who have fallen here, whoever beat them, so that no light stands over a home without them.
     pub dead: Vec<u32> = []
     sky: Sky = Sky {}
-    /// How many may be around the player where he is now: owls, and others.
+    /// How many may be around the player where he is now: those at home in the air, and others.
     room: [u64; 2] = [14, 6]
     /// Who has fallen and is not yet told of.
     pub fallen: Vec<Fall> = []
@@ -206,7 +206,8 @@ priv fn off(q: (i64, i64), x: f64, z: f64) -> f64 {
 /// Whether two wild ones belong together. Strangers keep apart, and later they fight.
 pub fn friends(a: Wild, b: Wild) -> bool { a.family != 0 && a.family == b.family }
 
-/// A grown Hoozap somewhere within `wide` metres of his home.
+/// One of those who live at the nests, in the first form, somewhere within `wide` metres of his home. [[Wild.take]] makes him
+/// anybody else.
 pub fn settle(seed: u32, home: (f64, f64), wide: f32, level: u32) -> Wild {
     let part: [f32; 7] = [0.0; 7]
     for k in 0..7 { part[k] = voltwood.rnd(seed.to_i64(), 2, voltwood.WORLD + 7700 + k.to_u32()) }
@@ -216,15 +217,15 @@ pub fn settle(seed: u32, home: (f64, f64), wide: f32, level: u32) -> Wild {
     let z = home.1 + (s * far).to_f64()
     let high = hoozap_moves.mix(7.0, 17.0, part[2])
     let keep = height(x, z, SEA + 8.0) + high
-    let bird = hoozap_moves.Bird { x, y: keep.to_f64(), z, yaw: (part[3] * 2.0 - 1.0) * std.f32.PI, stamina: 0.4 + 0.6 * part[4], beat: part[5] }
+    let bird = hoozap_moves.Bird { form: NESTING * rules.FORMS_EACH, x, y: keep.to_f64(), z, yaw: (part[3] * 2.0 - 1.0) * std.f32.PI, stamina: 0.4 + 0.6 * part[4], beat: part[5] }
     let powers = powers_of(seed, level)
     powers.arm(mut bird)
     let most = (powers.most_health() * frail(level)).to_i32()
-    let me = Fighter { who: seed, level, most, health: most, heal: powers.health_back() }
-    Wild { seed, bird, level, me, attack: first_attack(seed, 0.0), pilot: Pilot { home: [home.0, home.1], high, keep, time: part[6] * 100.0, lands: true, stay: FLIES[1] * part[5] } }
+    let me = Fighter { who: seed, level, most, health: most, heal: powers.health_back(), element: element_of(NESTING) }
+    Wild { seed, bird, level, me, set: first(NESTING), attack: first_attack(seed, 0.0), pilot: Pilot { home: [home.0, home.1], high, keep, time: part[6] * 100.0, lands: true, stay: FLIES[1] * part[5] } }
 }
 
-/// Gives him another form than a Hoozap's, with the attacks and the element that belong to it, and what it adds to his values.
+/// Gives him another form, with the attacks and the element that belong to it, and what it adds to his values.
 pub fn Wild.take(mut w: Wild, form: u32) {
     dress(mut w.bird, form)
     let powers = powers_of(w.seed, w.level).formed(form)
@@ -330,7 +331,7 @@ priv fn Flock.breed(mut f: Flock, x: f64, z: f64, first: bool) {
             if !young {
                 w.age = p.age.to_f32()
                 // Those from the egg keep their first form until they are as large as the others.
-                if w.age >= GROWN { w.take(grown_at(OWLS, level)) }
+                if w.age >= GROWN { w.take(grown_at(NESTING, level)) }
             }
             w.family = n.family()
             w.me.family = w.family
@@ -348,14 +349,14 @@ priv fn Flock.old(f: Flock, w: Wild) -> bool {
     false
 }
 
-/// Whether there is no room for another owl when `spare` places are kept free.
-priv fn Flock.full(f: Flock, spare: u64) -> bool { f.owls() + spare >= f.room[0] || f.all.len() >= TOGETHER }
+/// Whether there is no room for another one who flies when `spare` places are kept free.
+priv fn Flock.full(f: Flock, spare: u64) -> bool { f.flying() + spare >= f.room[0] || f.all.len() >= TOGETHER }
 
 /// The same for those without wings.
-priv fn Flock.crowded(f: Flock) -> bool { f.all.len() - f.owls() >= f.room[1] || f.all.len() >= TOGETHER }
+priv fn Flock.crowded(f: Flock) -> bool { f.all.len() - f.flying() >= f.room[1] || f.all.len() >= TOGETHER }
 
-/// How many of them have wings.
-pub fn Flock.owls(f: Flock) -> u64 {
+/// How many of them are at home in the air, see [[soars]].
+pub fn Flock.flying(f: Flock) -> u64 {
     let n: u64 = 0
     for w in f.all { if !walks(w.bird) { n += 1 } }
     n
@@ -380,7 +381,7 @@ pub fn Flock.gather(mut f: Flock, x: f64, z: f64, clock: f64, first: bool) {
         if away > GOES || away > 120.0 && f.old(f.all[i]) { let _ = try f.all.swap_remove(i) } else {
             // Whoever has grown up since he left the egg gets his form out of sight.
             let w = f.all[i]
-            if away > 120.0 && w.round != 0.0 && w.age >= GROWN && w.mind.foe == 0 && w.bird.form != grown_at(OWLS, w.level) { f.all[i].take(grown_at(OWLS, w.level)) }
+            if away > 120.0 && w.round != 0.0 && w.age >= GROWN && w.mind.foe == 0 && w.bird.form != grown_at(NESTING, w.level) { f.all[i].take(grown_at(NESTING, w.level)) }
             i += 1
         }
     }
@@ -391,10 +392,10 @@ pub fn Flock.gather(mut f: Flock, x: f64, z: f64, clock: f64, first: bool) {
             if off(q, x, z) > COMES || f.squares.contains(q) { continue }
             let home = ((q.0.to_f64() + 0.5) * SQUARE, (q.1.to_f64() + 0.5) * SQUARE)
             let crawler = crawls_in(q.0, q.1, stretch)
-            let kin = dweller(crawler, home.0, home.1)
+            let kin = dweller(crawler, home.0, home.1, false)
             if kin is .None { crawler = 0 }
             // Where there is no room now somebody can still come later.
-            if crawler != 0 && f.crowded() || at_home(OWLS, home.0, home.1) && f.full(SPARE) { continue }
+            if crawler != 0 && f.crowded() || habitat_at(home.0, home.1).flown() > 0 && f.full(SPARE) { continue }
             // Nobody appears before one's eyes, except when the world begins.
             f.squares.push(q)
             if !first && off(q, x, z) < 110.0 { continue }
@@ -414,11 +415,12 @@ pub fn Flock.gather(mut f: Flock, x: f64, z: f64, clock: f64, first: bool) {
             let same = false
             for w in f.all { if w.seed == seed { same = true } }
             if same { continue }
+            let .Some(flyer) = dweller(seed, home.0, home.1, true) else { continue }
             let level = level_of(seed, seed, f.near)
             let w = settle(seed, home, 40.0, level)
-            w.take(grown_at(OWLS, level))
+            w.take(grown_at(flyer, level))
             w.big = stature(level, f.near)
-            if at_home(OWLS, w.bird.x, w.bird.z) { f.all.push(w) }
+            if at_home(flyer, w.bird.x, w.bird.z) { f.all.push(w) }
             if !first { return }
         }
     }
@@ -608,7 +610,7 @@ priv fn Flock.tick(mut f: Flock, mut g: Guest, now: f64, clock: f64) {
             let all = f.others(g, me, b)
             let set = f.all[i].set
             let act = f.all[i].mind.think(me, a, b, set, all, beat, true, awake(me.level))
-            // From the ground an owl leaps up first.
+            // Who is at home in the air leaps up from the ground first.
             match if b.on == .Air || walks(b) { act } else { Act.Fly } {
                 .Fly => {}
                 .Strike { kind } => {
@@ -624,7 +626,7 @@ priv fn Flock.tick(mut f: Flock, mut g: Guest, now: f64, clock: f64) {
                     let none: [hoozap_moves.Life; 0] = []
                     let wood = f.all[i].wood.clone()
                     let m = f.all[i].limbs
-                    if launch(mut f.all[i].attack, mut f.all[i].bird, m, hoozap_moves.THUNDER, mut f.all[i].floor, wood, hoozap_moves.Wish { turn: side, climb: 0.2 }, none) { f.all[i].me.wind = -1.0 }
+                    if launch(mut f.all[i].attack, mut f.all[i].bird, m, first(family_of(b.form))[1], mut f.all[i].floor, wood, hoozap_moves.Wish { turn: side, climb: 0.2 }, none) { f.all[i].me.wind = -1.0 }
                 }
             }
         }
@@ -749,15 +751,12 @@ priv fn Flock.newcomer(mut f: Flock, g: Guest, beat: u64) -> bool {
             let x = g.bird.x + (NEWCOMER[foot] * std.f32.sin(to)).to_f64()
             let z = g.bird.z - (NEWCOMER[foot] * std.f32.cos(to)).to_f64()
             let come: Option<Wild> = .None
-            let family = OWLS
+            let .Some(family) = dweller(seed, x, z, foot == 0) else { continue }
             if foot == 0 {
                 let w = settle(seed, (x, z), 1.0, level)
-                w.take(grown_at(OWLS, level))
+                w.take(grown_at(family, level))
                 come = .Some(w)
-            } else if dweller(seed, x, z) is .Some(k) {
-                family = k
-                come = settle_on_foot(grown_at(family, level), seed, (x, z), 12.0, level)
-            }
+            } else { come = settle_on_foot(grown_at(family, level), seed, (x, z), 12.0, level) }
             let .Some(w) = come else { continue }
             if !at_home(family, w.bird.x, w.bird.z) { continue }
             w.big = stature(level, f.near)
@@ -864,7 +863,7 @@ priv fn Flock.went_past(mut f: Flock, i: u64, mut a: hoozap_moves.Attack, mut g:
 /// An attack at `who` has hit nobody.
 pub fn Flock.slips(mut f: Flock, who: u32) { for i in 0..f.all.len() { if f.all[i].seed == who { f.all[i].me.slipped = 0.0 } } }
 
-/// Whom the player's Hoozap has to watch while he flies by himself: the nearest wild one, if he is close.
+/// Whom the player's creature has to watch while he flies by himself: the nearest wild one, if he is close.
 pub fn Flock.nearest_to(f: Flock, player: hoozap_moves.Bird) -> Option<hoozap_moves.Bird> {
     let found: Option<hoozap_moves.Bird> = .None
     let best = SHY

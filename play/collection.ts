@@ -46,7 +46,7 @@ const Collection = (() => {
   // What each of the two has, written down: offline, online. Empty as long as nothing has happened there.
   const saved = (): number[] => { if (real) try { const n: unknown = JSON.parse(Saved.get(ALONE) ?? '[]'); if (Array.isArray(n) && n.every(v => typeof v === 'number')) return n; } catch { /* Damaged: he begins again. */ } return []; };
   const own = first(), notes = [saved(), [] as number[]]; let side = 0, sealed = false, turning = { from() {}, to() {}, owed() {} }, carried: { number: number; first: number[] | null; note: number[] } | null = null;
-  /** The one worn in a note. Before form 5 all were Hoozaps. */
+  /** The one worn in a note. Before form 5 all were of the first family. */
   const wornIn = (n: number[]) => { const who = n[0] >= 5 ? Beast.of(n[3], n[1]) : n[1]; return beast(who) ? who : -1; };
   const wears = () => { const n = wornIn(notes[side]); return n < 0 ? own : n; }; let worn = wears();
   /** Room for `bytes` during one call. */
@@ -81,7 +81,7 @@ const Collection = (() => {
     m = module; keep();
   };
   // A defeat that others could have signed counts, also when the page was closed before they did. The device remembers how
-  // many there have been, and how many Hoozaps he had before the last one.
+  // many there have been, and how many creatures he had before the last one.
   const OWED = 'wildbeat.defeats', settle = () => { if (!real || !side || sealed) return; for (let i = 0; i < 9; i++) { let n = 0, had = 0; try { [n, had] = (Saved.get(OWED) ?? '').split(' ').map(Number); } catch { /* Then it is forgotten. */ }
     // Whoever had others then does not lose his last one now.
     if (notes[1].length && notes[1][2] < n && (list.length > 1 || had < 2)) turning.owed(); else return; } };

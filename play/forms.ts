@@ -2,29 +2,18 @@
 // of them whenever he likes, but not in a fight. What a form gives is lost with it: play/powers.blood adds it, here is only
 // the choice. A form has one number for the whole game, see families.blood: three for every species.
 
-/** Mirrored in creatures/hoozap/moves/creature.blood and play/families.blood: the package that draws it, its name, the level from which on it can be had, metres to a unit of its mesh, and how large it looks next to Hoozap.
- * `stage` is which form of its package it is. `soles` is how far its soles are below the middle of its mesh, `sizes` how many triangles it has in each detail, and `veil` says that its shine also holds what is laid over the picture: cloud, flames, water. `walks` is for those without wings, `swims` for those of them that can swim. */
-type GameForm = { key: string; name: string; level: number; unit: number; large: number; from: string; stage: number; soles: number; sizes: [number, number, number]; veil?: boolean; walks?: boolean; swims?: boolean };
+/** Mirrored in the facts of each creature's moves and in play/families.blood: the package that draws it, its name, the level from which on it can be had, metres to a unit of its mesh, and how large it looks, where 1 is the first form of the owls.
+ * `stage` is which form of its package it is. `soles` is how far its soles are below the middle of its mesh, `sizes` how many triangles it has in each detail, and `veil` says that its shine also holds what is laid over the picture: cloud, flames, water. `walks` is for those without wings, `swims` for those of them that can swim. `unsorted` says that its triangles are drawn in the order in which they grow: sorting them, and marking the skin below, only pays for those that hide a lot of themselves. */
+type GameForm = { key: string; name: string; level: number; unit: number; large: number; from: string; stage: number; soles: number; sizes: [number, number, number]; veil?: boolean; walks?: boolean; swims?: boolean; unsorted?: true };
 /** The names of the looks of a species and how rare each is, by the numbers in its shape/looks.blood. */
 type SpeciesLooks = { name: string; rarity: number }[];
 
 const Forms = (() => {
-  const KEY = 'wildbeat.forms', EACH = 3, NEWEST = -1, ALL: (GameForm | undefined)[] = [
-    { key: 'hoozap', name: 'Hoozap', level: 1, unit: .30, large: 1, from: 'hoozap', stage: 0, soles: 1.36, sizes: [98000, 25000, 9000] },
-    { key: 'hoovolt', name: 'Hoovolt', level: 15, unit: .34, large: 1.33, from: 'hoovolt', stage: 0, soles: 2.06, sizes: [105000, 27000, 10700] },
-    { key: 'thunderhoo', name: 'Thunderhoo', level: 40, unit: .56, large: 1.96, from: 'thunderhoo', stage: 0, soles: 1.29, sizes: [128000, 39500, 15800], veil: true },
-  ];
-  const LOOKS: Record<string, SpeciesLooks> = {
-    hoozap: LOOK_NAMES.map((name, i) => ({ name, rarity: rarityOf(i) })),
-  };
-  /** The type of each species, as in play/families.blood. Its name and blood are `Look`'s. */
-  const ELEMENT: Record<number, number> = { 0: 1 };
-  // The plugged creatures bring their own, see plugs.ts. A family that is not in the game leaves three empty places.
-  for (const p of Plugs.all) { for (let i = 0; i < EACH; i++) ALL[p.family * EACH + i] = p.forms[i]; LOOKS[p.forms[0].key] = p.looks; ELEMENT[p.family] = p.element; }
-  for (let i = 0; i < ALL.length; i++) ALL[i] ??= undefined;
+  // A family that is not in the game leaves its three places empty.
+  const KEY = 'wildbeat.forms', EACH = 3, NEWEST = -1, ALL: (GameForm | undefined)[] = Array.from({ length: EACH * (1 + Math.max(...Plugs.all.map(p => p.family))) }, (_, i) => Plugs.all.find(p => p.family === Math.floor(i / EACH))?.forms[i % EACH]);
   /** The species there are in the game. */
   const SPECIES = ALL.flatMap((f, i) => f && i % EACH === 0 ? [i / EACH] : []);
-  const of = (which: number) => ALL[which] ?? ALL[0]!;
+  const of = (which: number) => ALL[which] ?? Plugs.all[0].forms[0], plug = (which: number) => Plugs.of(Math.floor(which / EACH));
   // The device remembers it, for each species and for offline and online each: the form he stays in, or that he takes every
   // new one, and the highest one he has seen himself become, both counted within the species. It is a choice and no progress,
   // so nobody has to sign it.
@@ -35,14 +24,18 @@ const Forms = (() => {
   const /** The highest form somebody of a species and level can have, counted within the species. */ top = (species: number, level: number) => [0, 1, 2].reduce((n, i) => (ALL[species * EACH + i]?.level ?? Infinity) <= level ? i : n, 0), highest = () => top(now(), Collection.strength().level);
   return {
     SPECIES, of,
+    /** The creature a form belongs to, as it is plugged in. */
+    plug,
     /** The type of a species: its name, and blood in its light for a drop. */
-    type(species: number): { name: string; blood: Blood } { const n = ELEMENT[species] ?? 1; return { name: Look.typeName(n), blood: Look.typeBlood(n) }; },
+    type(species: number): { name: string; blood: Blood } { const n = Plugs.of(species).element; return { name: Look.typeName(n), blood: Look.typeBlood(n) }; },
     /** The first form of the package a form comes from: they share a module and its shaders. */
     base: (which: number) => ALL.findIndex(f => f?.from === of(which).from),
+    /** The first form of its species. */
+    first: (which: number) => which - which % EACH,
     /** The species of a form. */
     species: (which: number) => Math.floor(which / EACH),
     /** The looks of a species. */
-    looks: (species: number) => LOOKS[of(species * EACH).key],
+    looks: (species: number) => Plugs.of(species).looks,
     /** All that are open to him in his species, the first one first, with their numbers. */
     open: () => Array.from({ length: highest() + 1 }, (_, i) => now() * EACH + i),
     /** The one he should have now. */
