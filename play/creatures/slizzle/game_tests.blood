@@ -210,6 +210,26 @@ test "whoever can't fly rises at most 12 m with one dash and at most 50 m with a
     }
 }
 
+test "a chain of leaps is measured from what he last stood on: high over the land on a bridge he still dashes up" {
+    for lifted in [60.0f64, 0.0] {
+        let (b, m, floor) = snake_at(7, 0.0, 0.0)
+        wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 0.2)
+        assert m.stood
+        // As if he had stood so much higher and had sprung off there, or as if the land under him were gone.
+        m.firm[1] += lifted
+        m.own.slizzle.air = true
+        m.own.slizzle.body.y += lifted + 2.0
+        b.y += lifted + 2.0
+        let at = [b.x, b.y - b.body().stand().to_f64(), b.z]
+        assert m.set_off(at) == m.firm[1]
+        b.reserve = 100.0
+        b.stamina = 1.0
+        let a = hoozap_moves.Attack { mark: 5 }
+        assert launch(mut a, mut b, m, slizzle_moves.FIRE_PORTAL, mut floor, Wood {}, hoozap_moves.Wish { flap: 1.0 }, [])
+        assert a.far * a.way.y > rules.RISE - 3.0
+    }
+}
+
 test "a lunge leaps at a bird above it and comes down on somebody below, and then it falls" {
     for high in [-6.0f64, 5.0, 7.0] {
         let (b, m, floor) = snake_at(8, 0.0, 0.0)

@@ -398,11 +398,11 @@ fn Limbs.lunge(m: Limbs, mut p: hoozap_moves.Plan, b: hoozap_moves.Bird, flat: O
             if more > room { k = i; room = more }
         }
     }
-    // Whoever can't fly rises only so far with one dash, and with all of a chain only so far above the land it began over. What
+    // Whoever can't fly rises only so far with one dash, and with all of a chain only so far above what it set off from, see [[Limbs.set_off]]. What
     // he still rises after it has let go of him counts too.
     if p.ways[k].y > 0.0 && !can_fly(b.form, border.here(b.x, b.z)) {
         let y = p.ways[k].y
-        let from = if m.leaps == 0 { under(at[0], at[1] + 1.0, at[2]).to_f64() } else { m.rose_from }
+        let from = if m.leaps == 0 { m.set_off(at) } else { m.rose_from }
         let left = form_of(b.form).leaps_to - (at[1] - from).to_f32()
         room = std.f32.min(room, (std.f32.min(rules.RISE, left) - (rules.LEAP_ON * y) * (rules.LEAP_ON * y) / (2.0 * FALLS_BY)) / y)
     }
@@ -411,10 +411,16 @@ fn Limbs.lunge(m: Limbs, mut p: hoozap_moves.Plan, b: hoozap_moves.Bird, flat: O
     if p.ways[k].y >= 0.0 { p.of.cost *= dearer(b, m.leaps) }
     .Some((k, room))
 }
-/// Counts a dash that has just begun as one more leap where it goes into the air, and remembers how high the land is that the first one began over.
+/// How high that is which a chain of leaps is measured from when it begins with his soles at `at`: what he last stood on, a bridge
+/// or a rock in the air too, or the land under him where that is higher. Over the mist with nothing of either, where he is.
+fn Limbs.set_off(m: Limbs, at: [f64; 3]) -> f64 {
+    let low = under(at[0], at[1] + 1.0, at[2]).to_f64()
+    if m.stood { std.f64.max(m.firm[1], low) } else if low > at[1] - 1000.0 { low } else { at[1] }
+}
+/// Counts a dash that has just begun as one more leap where it goes into the air, and remembers what the first one set off from.
 pub fn Limbs.leapt(mut m: Limbs, a: hoozap_moves.Attack) {
     if !leaps_with(a) || a.way.y < 0.0 { return }
-    if m.leaps == 0 { m.rose_from = under(a.from[0], a.from[1] - m.stand().to_f64() + 1.0, a.from[2]).to_f64() }
+    if m.leaps == 0 { m.rose_from = m.set_off([a.from[0], a.from[1] - m.stand().to_f64(), a.from[2]]) }
     m.leaps += 1
 }
 /// How far his way through the air is free along `way` from `at`, at most `far` metres. The land may end it, close to its end.
