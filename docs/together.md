@@ -9,6 +9,7 @@ Players see each other fly in Voltwood, fight each other, and keep each other's 
 - **In the game you see how many are close** (within 1 km) and how many metres it is to the closest. The number stands in a drop with a player sign at the top right (Korbi, 31 December 2026): grey and full with nobody, green with somebody, and then the fuller the nearer the closest one is ("fill by distance": a little at a kilometre, full within 50 m). How many are online in total is only for the title screen: `Together.total`.
 - **A slight yellow light on a short piece of the picture's edge shows the way to the closest person** (Korbi, 30 December 2026: "to make hunting easier", "a slight highlight of the edge", in the yellow of the level; it stays steady and never flickers), as on a compass: at the top they are ahead, at the bottom behind. It goes once their name stands in the picture. "Closest player" in the menu turns it off (`point` in `play/host.ts`).
 - **Two who enter at the same moment still appear at least 500 m apart.** Each tells the others where he is heading as soon as he has chosen, and waits a second behind the blood. If somebody else is heading there, the one with the larger number chooses again (`Node.contested`). It fails only when the two have not heard of each other before both are born. Whoever follows a friend's link is left out of this.
+- **Multiplayer is public or private** (Korbi, 2 January 2027: "private gives you a link to share with your friends. Make this impossible to attack so nobody can join without the link"). See [Private games](#private-games).
 - **The lasting key of a player never goes to the public service.** There he is known by an id that is new on every visit. Among the players his key travels with his progress.
 - Whatever comes from another player can be wrong or hostile. Every message is read with limits and thrown away if it does not fit; `net/node_tests.blood` feeds noise to the reader.
 
@@ -34,6 +35,16 @@ Players see each other fly in Voltwood, fight each other, and keep each other's 
 2. **Neighbours.** Everyone keeps about 5 connections to the nearest and 2 to anyone, at most 10. New ones are introduced by players both already know, not by the door. The far ones hold the world together when groups fly apart.
 3. **News.** Once a second everyone passes on where the players he knows of are. Those within 400 m send how they fly, up to 10 times a second, directly or through one player in between.
 4. **Counting.** The player who has been there longest is the root of a tree over all connections; each adds up those below him and the total goes back down. It takes about 10 s to settle and is an estimate.
+
+## Private games
+
+- **The link is the game.** It holds 128 random bits behind the `#` (`#private=...` or `#friendly=...`), which browsers never send to a server. There is no host and no list: whoever has the link gets in, also days later and while nobody else is there. "New game" makes another link; the old one goes on for those who have it.
+- **Nobody gets in without it.** The topic at the public service and a key are derived from the secret (`derive` in `play/together.ts`, HKDF). Everything said at the door, also who says it, is sealed with that key (AES-GCM). Services and listeners see that somebody with an internet address uses a topic that says nothing, but can't read, answer, or connect. The direct connections begin only with such letters, so they hold only people with the link.
+- **What it does not prevent:** whoever has the link can pass it on, and those who play together can see each other's internet address, as in the public game. The page takes the link out of the address bar at once. The device remembers the last private game, so its player finds it again.
+- **Friendly or not goes into both derived values**, so a changed link leads to another, empty game, never into the same one under other rules. Once a link was shared its rules can't be changed.
+- **In a friendly game nobody can hurt anybody** (`Others.friendly`). Each device sees to that for its own player, whatever the others tell. Wild creatures still bite. Whoever joins, also after a defeat, appears about 10 m from the nearest friend (`play_beside`). In other private games one joins about 50 m from a friend, and after a defeat the usual rules hold.
+- **While nobody is there, everybody begins at the same place** (`Together.begins`), another one each day, so that friends who start at the same moment find each other.
+- Progress is the one of multiplayer, signed in the same way.
 
 ## Fights
 

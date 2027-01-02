@@ -71,6 +71,38 @@ var Together = (() => {
   // An invite: whom to look for, and where he was when he sent it.
   const asked = /^#with=([0-9a-f]{16})(?:\.(-?\d{1,8})\.(-?\d{1,8}))?/.exec(location.hash), friend = asked ? BigInt('0x' + asked[1]) : 0n;
 
+  // A private game: whoever has its link is in it, and nobody else can find it. The link holds a random secret behind the `#`, which
+  // browsers never send anywhere. The topic at the public service and the key that seals everything said there are derived from
+  // it, so neither the service nor whoever listens there can read a word, answer, or be let in. Whether it is a friendly game
+  // goes into both, so nobody can be in the same game under other rules.
+  type Room = { topic: string; key: CryptoKey };
+  const LINK = /^#?((private|friendly)=([\w-]{22}))(?![\w-])/, HERE = 'wildbeat.room' + Saved.own, LAST = 'wildbeat.private';
+  /** The private game he is in or about to enter, '' for the public one. The window remembers it, so that loading the page again leads back. */
+  let game = '', room: Room | null = null, offered = false; const kept = { link: '', shared: false };
+  const keeps = () => { try { Saved.set(LAST, JSON.stringify(kept)); } catch { /* For this visit only. */ } };
+  try { game = LINK.exec(sessionStorage.getItem(HERE) ?? '')?.[1] ?? ''; const k = JSON.parse(Saved.get(LAST) || '{}') as Partial<typeof kept>, link = LINK.exec(String(k.link ?? ''))?.[1]; if (link) Object.assign(kept, { link, shared: !!k.shared }); } catch { /* Then there is none. */ }
+  const enters = (link: string) => { game = link; try { if (link) sessionStorage.setItem(HERE, link); else sessionStorage.removeItem(HERE); } catch { /* As above. */ } };
+  const follow = LINK.exec(location.hash)?.[1];
+  if (follow) {
+    // Nobody who looks at the address bar or the history later gets in.
+    history.replaceState(null, '', location.pathname + location.search); Object.assign(kept, { link: follow, shared: true }); keeps();
+    // A game that runs here makes room for it, unless it is this one.
+    if (!Left.running || game !== follow) { offered = true; enters(''); Left.take(); Left.home(); }
+  }
+  addEventListener('hashchange', () => { if (LINK.test(location.hash)) location.reload(); });
+  const derive = async (link: string): Promise<Room> => {
+    const [, , kind, code] = LINK.exec(link)!, enc = new TextEncoder(), secret = Uint8Array.from(atob(code.replace(/-/g, '+').replace(/_/g, '/') + '=='), c => c.charCodeAt(0));
+    const base = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveBits', 'deriveKey']), by = (what: string) => ({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: enc.encode(`wildbeat ${kind} ${what}`) });
+    return { topic: text(new Uint8Array(await crypto.subtle.deriveBits(by('topic'), base, 128))), key: await crypto.subtle.deriveKey(by('key'), base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']) };
+  };
+  const close = async (r: Room, to: string, data: Bytes) => {
+    const iv = crypto.getRandomValues(new Uint8Array(12)), shut = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(to) }, r.key, data)), out = new Uint8Array(12 + shut.length);
+    out.set(iv); out.set(shut, 12); return out;
+  };
+  const reveal = async (r: Room, to: string, b: Bytes) => new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12), additionalData: new TextEncoder().encode(to) }, r.key, b.slice(12)));
+  /** The address of this page with something behind the `#`. */
+  const address = (hash: string) => { const test = /[?&](door=\w+)/.exec(location.search)?.[1]; return `${location.href.split(/[?#]/)[0]}${test ? '?' + test : ''}#${hash}`; };
+
   let x: NetModule | null = null, me = 0n, id = 0n, visit = 0, timer = 0, box: CryptoKeyPair, open: Bytes, bytesAt: At<Uint8Array>, outAt: At<Uint8Array>, numbersAt: At<Float64Array>;
   let doors: ReturnType<typeof DoorTo>[] = [], local: BroadcastChannel | null = null, atDoor = false, inWorld = false, hosting = false, tried = 0, since = 0;
   let total = 0, near = 0, links = 0, closest = -1, nearest: { id: string; x: number; y: number; z: number } | null = null, shows = { level: 1, name: '' }, state = '', busy: Promise<void> | null = null;
@@ -152,7 +184,12 @@ var Together = (() => {
 
   // The public service
   // Each preview has its own topics, so nobody there meets the live game or another preview.
-  const topic = (to: string) => `q7hx2/${x!.net_version()}${Saved.world && `-${Saved.world}`}/${to}`;
+  const topic = (to: string) => `q7hx2/${x!.net_version()}${Saved.world && `-${Saved.world}`}/${room ? room.topic + '/' : ''}${to}`;
+  /** Something has come from the public service. In a private game only what its key opens counts. */
+  const took = (t: string, data: Bytes) => {
+    if (!room) { knock(data); return; } if (data.length > 12100) return; const mine = visit;
+    void reveal(room, t, data).then(b => { if (mine === visit) knock(b); }, () => { /* From somebody without the link. */ });
+  };
   const knock = (data: Bytes) => {
     // The same message comes from every service, once is enough.
     if (data.length < 9 || data.length > 12000) return; let h = data.length; for (const v of data) h = Math.imul(h ^ v, 16777619); const key = `${h}`, t = now();
@@ -161,15 +198,16 @@ var Together = (() => {
   };
   const call = (to: string, b: Uint8Array) => {
     const data = new Uint8Array(8 + b.length); new DataView(data.buffer).setBigUint64(0, me, true); data.set(b, 8);
-    for (const d of doors) d.send(topic(to), data); local?.postMessage({ to: topic(to), data });
+    const t = topic(to), out = (b: Bytes) => { for (const d of doors) d.send(t, b); local?.postMessage({ to: t, data: b }); }, mine = visit;
+    if (!room) out(data); else void close(room, t, data).then(b => { if (mine === visit) out(b); });
   };
   const door = (on: boolean) => {
     if (on === atDoor) return; atDoor = on;
     if (!on) { for (const d of doors) d.close(); doors = []; local?.close(); local = null; return; }
     // For tests: `?door=local` finds tabs of the same browser only, `?door=9001` a service on this computer.
     const test = /[?&]door=(local|\d+)/.exec(location.search)?.[1], mine = [topic('all'), topic(hex(me))];
-    if (test === 'local') { local = new BroadcastChannel('wildbeat'); local.onmessage = e => { if (x && mine.includes(e.data?.to) && e.data.data instanceof Uint8Array) knock(e.data.data); }; x!.net_call(id); return; }
-    doors = [...Helper.at ? [Helper.at] : [], ...test ? [`ws://localhost:${test}`] : DOORS].map(url => DoorTo(url, { up: () => { x?.net_call(id); }, heard: (t, data) => { if (x && mine.includes(t)) knock(data); } }));
+    if (test === 'local') { local = new BroadcastChannel('wildbeat'); local.onmessage = e => { if (x && mine.includes(e.data?.to) && e.data.data instanceof Uint8Array) took(e.data.to, e.data.data); }; x!.net_call(id); return; }
+    doors = [...Helper.at ? [Helper.at] : [], ...test ? [`ws://localhost:${test}`] : DOORS].map(url => DoorTo(url, { up: () => { x?.net_call(id); }, heard: (t, data) => { if (x && mine.includes(t)) took(t, data); } }));
     for (const d of doors) d.listen(mine);
   };
 
@@ -209,12 +247,12 @@ var Together = (() => {
   const begin = async () => {
     const mine = ++visit;
     const m = (await WebAssembly.instantiate(await rules, {})).instance.exports as unknown as NetModule; m.__wasm_call_ctors?.();
-    const pair = await crypto.subtle.generateKey(EC, false, ['deriveKey']), key = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey)), name = await nameOf(key);
-    if (mine !== visit) return;
-    const room = <A>(n: number) => { const p = m.blood_alloc(n, 16) >>> 0; if (!p) throw Error('out of memory'); return p as At<A>; };
-    bytesAt = room(ROOM); outAt = room(ROOM); numbersAt = room(CROWD * SEEN * 8); box = pair; open = key; me = name; x = m; put(key);
+    const pair = await crypto.subtle.generateKey(EC, false, ['deriveKey']), key = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey)), name = await nameOf(key), its = game ? await derive(game) : null;
+    if (mine !== visit) return; room = its;
+    const space = <A>(n: number) => { const p = m.blood_alloc(n, 16) >>> 0; if (!p) throw Error('out of memory'); return p as At<A>; };
+    bytesAt = space(ROOM); outAt = space(ROOM); numbersAt = space(CROWD * SEEN * 8); box = pair; open = key; me = name; x = m; put(key);
     id = m.net_start(me, Math.floor(Date.now() / 1000), crypto.getRandomValues(new BigUint64Array(1))[0], now(), bytesAt, KEY); if (!id) throw Error('no room for the network');
-    since = now(); tried = 0; wear(); if (friend && friend !== me) m.net_friend(id, friend); if (hosting) m.net_host(id, 1);
+    since = now(); tried = 0; wear(); if (friend && friend !== me && !room) m.net_friend(id, friend); if (hosting && !room) m.net_host(id, 1);
     // Ten times a second also while the page is in the background, so that the others do not lose him.
     timer = window.setInterval(tick, 100); tick();
     const mind = <A extends unknown[]>(f: (...a: A) => void) => (...a: A) => { if (mine !== visit) return; f(...a); work(); };
@@ -244,14 +282,28 @@ var Together = (() => {
     /** He has said yes, now or on an earlier visit. */
     get agreed() { return agreed; },
     /** There is a place to go to: the address holds a friend's invite, or he has left a fight that goes on. */
-    get invited() { return friend !== 0n || Pledge.left || !!Pledge.back; },
+    get invited() { return friend !== 0n && !game || Pledge.left || !!Pledge.back; },
     get on() { return !!x; },
     /** Players online, 0 while that is not known; players within a kilometre; direct connections. */
     get total() { return total; }, get near() { return near; }, get links() { return links; }, get blocked() { return blocked(); },
     /** Says yes and connects. */
     join,
+    /** Chooses the game he is in from now on: a private one by its link, or '' for the public one. */
+    meet(link: string) { if (link === game) return; offered = false; enters(link); if (x || busy) end(); },
+    /** The private game he is in, '' in the public one, and whether nobody can hurt anybody in it. */
+    get game() { return game; }, get friendly() { return game.startsWith('friendly'); },
+    /** The page was opened with the link of a private game, and he has not chosen yet. */
+    get offered() { return offered; },
+    /** His last private game, made on the first look. Once its link has been given to somebody its rules stay as they are. */
+    get own() { if (!kept.link) this.fresh(false); return { ...kept, friendly: kept.link.startsWith('friendly'), url: address(kept.link) }; },
+    fresh(friendly: boolean) { Object.assign(kept, { link: `${friendly ? 'friendly' : 'private'}=${btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))).slice(0, 22).replace(/\+/g, '-').replace(/\//g, '_')}`, shared: false }); keeps(); },
+    shared() { kept.shared = true; keeps(); },
+    /** Where the others of a private game are. It waits for the first of them, because there is always somebody to look for. */
+    async mates(quick = false): Promise<{ x: number; y: number; z: number }[]> { void join(); if (!quick) await until(6, () => places().length || null); return places(); },
+    /** Where a private game begins while nobody is in it: the same place for everybody who comes, another one each day. */
+    get begins() { let h = Math.floor(Date.now() / 864e5); for (const c of game) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) % 1000000; },
     /** Takes the yes back and disconnects. */
-    leave() { agreed = false; try { localStorage.removeItem(KEEP); } catch { /* Nothing was kept. */ } end(); Collection.online(false); },
+    leave() { agreed = false; enters(''); try { localStorage.removeItem(KEEP); } catch { /* Nothing was kept. */ } end(); Collection.online(false); },
     /** Disconnects for this visit only. */
     stop: end,
     /** He is in the world now, so others see him; or he is gone after a defeat. */
@@ -297,11 +349,11 @@ var Together = (() => {
     /** Where he fought, or where the friend is who sent the invite, or null. */
     async landing(): Promise<{ x: number; y: number; z: number } | null> {
       if (!agreed) return null; void join();
-      await this.fight(); if (Pledge.back) return Pledge.back; if (!friend) return null;
+      await this.fight(); if (Pledge.back) return Pledge.back; if (!friend || game) return null;
       return await until(3, () => places().find(p => p.id === friend) ?? null) ?? (asked![2] === undefined ? null : { x: +asked![2], y: 20, z: +asked![3] });
     },
-    /** An address that brings a friend to him, for as long as he plays. */
-    invite() { hosting = true; if (x) x.net_host(id, 1); const test = /[?&](door=\w+)/.exec(location.search)?.[1]; return `${location.href.split(/[?#]/)[0]}${test ? '?' + test : ''}#with=${hex(me)}.${Math.round(stand.x)}.${Math.round(stand.z)}`; },
+    /** An address that brings a friend to him, for as long as he plays; in a private game its link, which goes on working. */
+    invite() { if (game) { if (kept.link === game) { kept.shared = true; keeps(); } return address(game); } hosting = true; if (x) x.net_host(id, 1); return address(`with=${hex(me)}.${Math.round(stand.x)}.${Math.round(stand.z)}`); },
     /** The lasting public key of everyone he is connected to, by the id of this visit. */
     who: () => new Map([...lines].flatMap(([k, l]) => l.who ? [[hex(k), l.who] as const] : [])),
     get me() { return x ? hex(me) : ''; },
@@ -344,10 +396,24 @@ const Account = (() => {
     show('Profile', c, button('Close', () => box.close(), 'back glass'), name, say('p', words.join(' '), 'glass words'), say('p', 'These twelve words are your account, on every device. Nobody can give them back to you.', 'small'),
       acts(c, button('Log in', () => login(() => { void open(); })), button('Log out', () => { void logout(); })));
   };
+  /** The private game: who gets in, its link, and the way into it. */
+  const room = (play: () => void, copied = false) => {
+    const own = Together.own, go = button('Play', () => { box.close(); play(); }), touch = matchMedia('(pointer: coarse)').matches && !!navigator.share;
+    const link = button(copied ? 'Copied' : touch ? 'Share link' : 'Copy link', b => {
+      const done = touch ? navigator.share({ title: 'Claws of Blood', url: own.url }) : navigator.clipboard.writeText(own.url);
+      void done.then(() => { Together.shared(); if (box.open) room(play, !touch); }, e => { if ((e as Error).name !== 'AbortError') b.textContent = 'Not copied'; });
+    });
+    const friendly = Look.button('row glass', '<b>Friendly</b>', () => { Together.fresh(!own.friendly); room(play); box.querySelector<HTMLElement>('[role=switch]')?.focus(); }); friendly.setAttribute('role', 'switch'); friendly.setAttribute('aria-checked', String(own.friendly));
+    show('Private game', own.shared ? go : link, button('Close', () => box.close(), 'back glass'), say('p', 'Only people with the link can join.', 'small'),
+      // Whoever has the link already has these rules.
+      own.shared ? say('p', own.friendly ? 'Friendly: nobody can hurt each other.' : 'Players can fight each other.', 'small') : friendly, ...own.shared ? [] : [say('p', 'Nobody can hurt each other, and you come back next to your friends.', 'small')],
+      acts(link, go), ...own.shared ? [acts(button('New game', () => { Together.fresh(own.friendly); room(play); }))] : []);
+  };
   const named = () => { door.textContent = Player.name || 'Profile'; }; named(); door.addEventListener('click', () => { void open(); });
   box.addEventListener('keydown', e => { const w = Look.way(e); if (!w) return; e.preventDefault(); glide?.step(...w); });
   Menu.add({ key: 'profile', name: 'Profile', under: 'settings', go() { void open(); }, build() {} });
   return {
+    room,
     /** Does it at once if he has been asked before, else as soon as he has stored his words. */
     first(then: () => void) { if (held || asked()) then(); else void first(then); },
     /** He has them: he has just typed them in. Or he has not seen those of this account yet. */
@@ -369,7 +435,7 @@ const Account = (() => {
   const status = () => {
     if (!Together.on) return 'Off';
     if (Together.blocked) return 'No connection to other players';
-    if (!Together.links) return Together.total ? 'Nobody else is online' : 'Looking for players';
+    if (!Together.links) return Together.game ? 'Nobody else is here' : Together.total ? 'Nobody else is online' : 'Looking for players';
     return `${many(Together.near, 'player', 'players')} close`;
   };
   let note = '';
@@ -381,19 +447,19 @@ const Account = (() => {
     const url = Together.invite();
     try {
       if (matchMedia('(pointer: coarse)').matches && navigator.share) { await navigator.share({ title: 'Claws of Blood', url }); note = ''; }
-      else { await navigator.clipboard.writeText(url); note = 'Link copied. It works for as long as you play.'; }
+      else { await navigator.clipboard.writeText(url); note = Together.game ? 'Link copied.' : 'Link copied. It works for as long as you play.'; }
     } catch (e) { if ((e as Error).name === 'AbortError') return; note = url; }
     Menu.redraw();
   };
   Menu.add({
     key: 'together', name: 'Multiplayer', under: 'settings', says: () => Together.on ? 'Multiplayer' : '', left: () => { note = ''; },
-    build(page) { page.append(pane(note || `${status()}.`), acts(button('Invite', () => { void share(); }))); },
+    build(page) { page.append(pane(note || `${Together.game ? `${Together.friendly ? 'Friendly' : 'Private'} game. ` : ''}${status()}.`), acts(button('Invite', () => { void share(); }))); },
   });
   // Back to the home screen. Leaving the others asks once more, because a fight goes on without him.
   Menu.add({
     key: 'leave', name: 'Leave multiplayer', under: 'settings', says: () => !WILD || !Title.over ? '' : Collection.side ? 'Leave multiplayer' : 'Leave campaign',
     go() { if (Collection.side) Menu.open('leave'); else Title.quit(); },
-    build(page) { page.append(pane('If you are in a fight, the computer plays on for you, and you can lose your creature.'), acts(button('Stay', () => Menu.close()), button('Leave', () => Title.quit()))); },
+    build(page) { page.append(pane(Together.friendly ? 'Your friends play on without you.' : 'If you are in a fight, the computer plays on for you, and you can lose your creature.'), acts(button('Stay', () => Menu.close()), button('Leave', () => Title.quit()))); },
   });
   // Only when the page would say something else: a button that is built anew under a finger loses the press.
   let told = '';
