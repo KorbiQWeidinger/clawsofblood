@@ -1,12 +1,5 @@
 #!/bin/sh
-# Builds the page that shows an asset of Echospire from all sides, in as many versions as there are numbers, into the folder
-# given as the only argument. The live tiles of the index load their scripts from there too. The module, the shaders and the drawing are the land's own.
+# Builds the page that shows an asset of Echospire from all sides into the folder given as the only argument, see biomes/parts/page.sh.
 set -eu
-out=${1:?usage: build.sh OUTPUT_FOLDER}
 cd "$(dirname "$0")"
-mkdir -p "$out"
-../../../modules.sh biomes/echospire
-js=../../../build/js/biomes/echospire
-cp ../../../build/echospire.wasm "$js/draw.js" "$js/parts/pieces.js" "$js/parts/assets.js" "$js/parts/tiles.js" "$out/"
-mark=$(cat "$out/echospire.wasm" "$out/draw.js" "$out/pieces.js" "$out/assets.js" "$out/tiles.js" | cksum | cut -d' ' -f1)
-sed -e "s|@@MARK@@|$mark|g" page.html > "$out/index.html"
+../../parts/page.sh Echospire '#0b0609' 'draw parts/pieces ../parts/assets parts/stage' "$@"

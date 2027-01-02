@@ -1,8 +1,6 @@
 // The things of Voltwood one at a time: has versions of the assets in biomes/voltwood/gallery.blood carved and says where
-// their parts stand. Used by the page of one asset (assets.ts) and by the live tiles of the index (tiles.ts).
+// their parts stand. Used by the page of one asset (stage.ts) and by the live tiles of the index (tiles.ts).
 
-/** One line of ASSETS. */
-interface Asset { id: number; word: string; name: string; wide: number; tall: number; how: string; own: number[] }
 /** One version of an asset. `r`, `lo` and `hi` are its reach sideways and up, guessed until it has been carved. */
 interface Piece { asset: Asset; number: number; forms: Forest.Form[]; slot: number; r: number; lo: number; hi: number; triangles: number; seen: number; stand?: Forest.Standing; isle?: Isle }
 interface Isle { x: number; y: number; z: number; x0: number; z0: number; x1: number; z1: number; props: Forest.Standing[]; tiles: Map<string, Forest.Form> }
