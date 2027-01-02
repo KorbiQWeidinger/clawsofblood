@@ -4,6 +4,6 @@ set -eu
 out=$1
 cd "$(dirname "$0")"
 mkdir -p "$out"
-../scripts.sh compile
+[ "${BUILT:-}" ] || ../scripts.sh compile
 root=$(cd .. && pwd)
 (cd ../site/facts && blood run facts.types.main -- "$root/types/page.html" "$root/build/js/types/host.js" "$out/index.html")

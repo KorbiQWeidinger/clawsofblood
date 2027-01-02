@@ -7,19 +7,14 @@ base=${2:-./}
 cd "$(dirname "$0")"
 build=$(cd .. && pwd)/build/play
 mkdir -p "$out" "$build"
-module() { (cd "$1" && blood build "$2.root" -o "$build/$2.wasm" --emit cdylib --target wasm32-unknown-unknown); }
-# In the game the biomes lie beside each other, so the game and the biomes are built from the one world, see biomes/world.sh.
-../biomes/world.sh build border voltwood coralmere cinderscar rimefall echospire play
-for name in border voltwood coralmere cinderscar rimefall echospire play; do cp "../build/world/$name.wasm" "$build/"; done
-module ../net net
-module ../engine/drops drops
-module ../creatures/evolutions evolutions
-module ../sounds sounds
 # The plugged creatures: every folder in creatures/ here is one, see plugs.ts. Its plug.ts names the packages in ../creatures that draw its forms.
 plugs=$(ls creatures 2>/dev/null || true)
 packages=$(for name in $plugs; do sed -n "s/.*from: '\([a-z]*\)'.*/\1/p" "creatures/$name/plug.ts"; done | sort -u)
-for name in $packages; do module "../creatures/$name" "$name"; done
-../scripts.sh compile
+# In the game the biomes lie beside each other, so the game and the biomes are built from the one world, see biomes/world.sh.
+world="border voltwood coralmere cinderscar rimefall echospire"
+../modules.sh build/world/play $(printf 'build/world/biomes/%s ' $world) net engine/drops creatures/evolutions sounds $(printf 'creatures/%s ' $packages)
+for name in play $world; do cp "../build/world/$name.wasm" "$build/"; done
+for name in net drops evolutions sounds $packages; do cp "../build/$name.wasm" "$build/"; done
 js=../build/js
 cp "$js/play/controls.js" "$js/play/fights.js" "$js/play/collection.js" "$js/play/attacks.js" "$js/play/forms.js" "$js/play/left.js" "$js/play/flock.js" "$js/play/evolve.js" "$js/play/rings.js" "$js/engine/drops/drops.js" "$js/play/drop.js" "$js/play/menu.js" "$js/play/words.js" "$js/play/player.js" "$js/play/chain.js" "$js/play/pledge.js" "$js/play/news.js" "$js/play/helper.js" "$js/play/together.js" "$js/play/duels.js" "$js/play/birth.js" "$js/play/letters.js" "$js/play/title.js" "$js/creatures/hoozap/looks.js" "$build/"
 cp "$js/play/host.js" "$build/play.js"

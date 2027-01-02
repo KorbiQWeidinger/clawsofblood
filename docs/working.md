@@ -43,7 +43,10 @@ What building the first creature and the first biome taught us. `docs/creatures.
 ## Blood
 
 - Version 0.0.26, fixed in every `package.blood`. Packages can use each other only as members of `workspace.blood`; it names the version, and its members must not. Its own guide is `share/skill/SKILL.md` in the installed toolchain, and `blood guide` lists more. Read it before writing Blood; the language is young and changes.
-- `cd` into the package, then `blood test --release` while working. `blood check` and `blood lint` once at the end. `./check.sh` does it for all packages.
+- `cd` into the package, then `blood test --release` while working. `blood check` and `blood lint` once at the end. `./check.sh quick` does all three for what your changes since `origin/main` can affect, `./check.sh` for everything.
+- To see a change in the browser, `./build.sh play` builds only the game, see `README.md`. Nothing is compiled again that did not change.
+- Only one `blood` at a time works in a workspace, others wait for it. Packages outside of it run side by side, and so do members with `--slot NAME`, which gives each a store of its own. `modules.sh` does that.
+- On Korbi's Mac only one heavy command runs at a time, because Korbi works on it: start checks, builds and browser runs there as `~/Projects/claws-of-blood-tests/turn ./check.sh`. It waits for its turn and uses at most 6 cores (Korbi, 2 January 2027).
 - Each package has at least one test. Exports start with the package's name: `voltwood_land`.
 - A file is one subject, starts with `///` saying what it is, and stays readable: another session continues it without you.
 - Places in the world are `f64`. Turn them into `f32` only after taking the camera's or the tile's place away.
