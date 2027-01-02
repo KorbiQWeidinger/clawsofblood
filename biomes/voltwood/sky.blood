@@ -19,8 +19,8 @@ pub fn look(mut out: [f32], x: f64, y: f64, z: f64, yaw: f32, pitch: f32, wide: 
     let aspect = wide / std.f32.max(high, 1.0)
     let (sy, cy) = std.f32.sin_cos(yaw)
     let (sp, cp) = std.f32.sin_cos(pitch)
-    let ahead = v3(sy * cp, sp, -cy * cp)
-    let right = v3(cy, 0.0, sy)
+    let ahead = kit.v3(sy * cp, sp, -cy * cp)
+    let right = kit.v3(cy, 0.0, sy)
     let up = right.cross(ahead)
     // Held upright a phone would see too little to the sides, so the view opens up.
     let tan = TAN_HALF * std.f32.clamp(1.25 / aspect, 1.0, 1.5)
@@ -28,29 +28,29 @@ pub fn look(mut out: [f32], x: f64, y: f64, z: f64, yaw: f32, pitch: f32, wide: 
     let view = math.Mat4.look_to_rh(math.Vec3.ZERO, ahead, up)
     let proj = math.Mat4.perspective_rh_no(2.0 * std.f32.atan(tan), aspect, NEAR, FAR)
     let m = proj.mul(view)
-    put(mut out, 0, v3(m.x_axis.x, m.x_axis.y, m.x_axis.z), m.x_axis.w)
-    put(mut out, 1, v3(m.y_axis.x, m.y_axis.y, m.y_axis.z), m.y_axis.w)
-    put(mut out, 2, v3(m.z_axis.x, m.z_axis.y, m.z_axis.z), m.z_axis.w)
-    put(mut out, 3, v3(m.w_axis.x, m.w_axis.y, m.w_axis.z), m.w_axis.w)
+    put(mut out, 0, kit.v3(m.x_axis.x, m.x_axis.y, m.x_axis.z), m.x_axis.w)
+    put(mut out, 1, kit.v3(m.y_axis.x, m.y_axis.y, m.y_axis.z), m.y_axis.w)
+    put(mut out, 2, kit.v3(m.z_axis.x, m.z_axis.y, m.z_axis.z), m.z_axis.w)
+    put(mut out, 3, kit.v3(m.w_axis.x, m.w_axis.y, m.w_axis.z), m.w_axis.w)
     put(mut out, 5, right, tan * aspect)
     put(mut out, 6, up, tan)
     put(mut out, 7, ahead.neg(), high / (2.0 * tan))
     put(mut out, 8, moon(), std.f64.rem_euclid(t, 3600.0).to_f32())
     let wrap: f64 = 4096.0
-    put(mut out, 9, v3((std.f64.rem_euclid(x + 0.5 * wrap, wrap) - 0.5 * wrap).to_f32(), y.to_f32(), (std.f64.rem_euclid(z + 0.5 * wrap, wrap) - 0.5 * wrap).to_f32()), 0.0)
+    put(mut out, 9, kit.v3((std.f64.rem_euclid(x + 0.5 * wrap, wrap) - 0.5 * wrap).to_f32(), y.to_f32(), (std.f64.rem_euclid(z + 0.5 * wrap, wrap) - 0.5 * wrap).to_f32()), 0.0)
     // A stroke of lightning somewhere in the sky: a sudden rise that dies away with a flicker.
     let k = std.f64.floor(t / STRIKE).to_i64()
-    let age = (t - k.to_f64() * STRIKE).to_f32() - 3.5 * rnd(k, 1, 90)
-    let glow = if age < 0.0 { 0.0 } else { std.f32.exp(-age * 3.6) * (0.55 + 0.45 * std.f32.cos(age * 43.0)) * (0.5 + 0.5 * rnd(k, 2, 90)) }
-    let a = (rnd(k, 3, 90) - 0.5) * 4.4
-    put(mut out, 4, unit3(v3(std.f32.sin(a), 0.32 + 0.25 * rnd(k, 4, 90), -std.f32.cos(a))), std.f32.max(glow, 0.0))
-    put(mut out, 10, v3((k & 0xffff).to_f32(), age, 420.0 + 380.0 * rnd(k, 5, 90)), 0.0)
+    let age = (t - k.to_f64() * STRIKE).to_f32() - 3.5 * kit.rnd(k, 1, 90)
+    let glow = if age < 0.0 { 0.0 } else { std.f32.exp(-age * 3.6) * (0.55 + 0.45 * std.f32.cos(age * 43.0)) * (0.5 + 0.5 * kit.rnd(k, 2, 90)) }
+    let a = (kit.rnd(k, 3, 90) - 0.5) * 4.4
+    put(mut out, 4, kit.unit3(kit.v3(std.f32.sin(a), 0.32 + 0.25 * kit.rnd(k, 4, 90), -std.f32.cos(a))), std.f32.max(glow, 0.0))
+    put(mut out, 10, kit.v3((k & 0xffff).to_f32(), age, 420.0 + 380.0 * kit.rnd(k, 5, 90)), 0.0)
 }
 
 /// Writes a stroke of lightning that comes down 330 metres, standing at the origin.
 pub fn bolt_into(mut out: [f32], seed: u32) -> u32 {
     let c = Cloud.new(seed * 2654 + 77)
-    arc(mut c, v3(c.range(-40.0, 40.0), 330.0, 0.0), v3(c.range(-60.0, 60.0), -10.0, 0.0), 3.0, 1.0, 5)
+    arc(mut c, kit.v3(c.range(-40.0, 40.0), 330.0, 0.0), kit.v3(c.range(-60.0, 60.0), -10.0, 0.0), 3.0, 1.0, 5)
     let n: u64 = 0
     for v in c.veins {
         if n * 8 + 8 > out.len() { break }
@@ -80,8 +80,8 @@ priv fn arc(mut c: Cloud, a: math.Vec3, b: math.Vec3, wide: f32, bright: f32, fo
         c.veins.push(Particle { pos: last, width: wide * (1.0 - 0.45 * t), tip: p.sub(last).scale(1.05), color: math.Vec3.ONE, sway: bright * (1.0 - 0.5 * t) })
         last = p
         if forks > 0 && c.unit() < 0.16 {
-            let side = unit3(way).add(c.dir().mul(v3(1.0, 0.45, 1.0)).scale(1.1))
-            arc(mut c, p, p.add(unit3(side).scale(long * c.range(0.12, 0.42) * (1.0 - 0.5 * t))), wide * 0.45, bright * 0.55, forks - 1)
+            let side = kit.unit3(way).add(c.dir().mul(kit.v3(1.0, 0.45, 1.0)).scale(1.1))
+            arc(mut c, p, p.add(kit.unit3(side).scale(long * c.range(0.12, 0.42) * (1.0 - 0.5 * t))), wide * 0.45, bright * 0.55, forks - 1)
         }
     }
 }
@@ -96,11 +96,11 @@ pub fn clouds_into(mut out: [f32]) -> u32 {
         // Far banks first: low, long and dim. Near ones tower overhead.
         let near = i.to_f32() / banks.to_f32()
         let az = c.range(0.0, std.f32.TAU)
-        let el = mix(0.02, 1.15, near * near * 0.85 + 0.15 * near) + c.range(-0.05, 0.10)
-        let mid = v3(std.f32.sin(az) * std.f32.cos(el), std.f32.sin(el), -std.f32.cos(az) * std.f32.cos(el))
-        let wide = mix(0.20, 0.52, near) * c.range(0.6, 1.4)
+        let el = kit.mix(0.02, 1.15, near * near * 0.85 + 0.15 * near) + c.range(-0.05, 0.10)
+        let mid = kit.v3(std.f32.sin(az) * std.f32.cos(el), std.f32.sin(el), -std.f32.cos(az) * std.f32.cos(el))
+        let wide = kit.mix(0.20, 0.52, near) * c.range(0.6, 1.4)
         let tall = wide * c.range(0.30, 0.55)
-        let across = unit3(mid.cross(math.Vec3.Y))
+        let across = kit.unit3(mid.cross(math.Vec3.Y))
         let up = across.cross(mid)
         let heaps = 5 + (c.unit() * 5.0).to_u64()
         for h in 0..heaps {
@@ -111,9 +111,9 @@ pub fn clouds_into(mut out: [f32]) -> u32 {
                 let spread = (1.0 - 0.75 * v) * 0.34
                 let px = (hx + c.range(-spread, spread)) * wide
                 let py = v * peak * tall * 1.5 - tall * 0.35
-                let d = unit3(mid.add(across.scale(px)).add(up.scale(py)))
-                let near_moon = step01(0.955, 0.993, d.dot(l))
-                let r = wide * mix(0.24, 0.10, v) * c.range(0.7, 1.25)
+                let d = kit.unit3(mid.add(across.scale(px)).add(up.scale(py)))
+                let near_moon = kit.step01(0.955, 0.993, d.dot(l))
+                let r = wide * kit.mix(0.24, 0.10, v) * c.range(0.7, 1.25)
                 let at = n * 8
                 if at + 8 > out.len() { return n.to_u32() }
                 out[at] = d.x
@@ -123,7 +123,7 @@ pub fn clouds_into(mut out: [f32]) -> u32 {
                 out[at + 4] = c.range(0.45, 0.85) * (1.0 - 0.93 * near_moon)
                 out[at + 5] = v * peak
                 out[at + 6] = c.unit()
-                out[at + 7] = mix(0.55, 1.0, near)
+                out[at + 7] = kit.mix(0.55, 1.0, near)
                 n += 1
             }
         }
@@ -156,21 +156,21 @@ pub fn mist_into(mut out: [f32], x: f64, y: f64, z: f64, t: f64, reach: f32) -> 
         for i in i0 - n..=i0 + n {
             for k in 0..3 {
                 let s = 3000 + k.to_u32() * 7
-                let px = ((i.to_f64() + rnd(i, j, s).to_f64()) * DRIFT - sx).to_f32()
-                let pz = ((j.to_f64() + rnd(i, j, s + 1).to_f64()) * DRIFT - sz).to_f32()
+                let px = ((i.to_f64() + kit.rnd(i, j, s).to_f64()) * DRIFT - sx).to_f32()
+                let pz = ((j.to_f64() + kit.rnd(i, j, s + 1).to_f64()) * DRIFT - sz).to_f32()
                 let flat = std.f32.sqrt(px * px + pz * pz)
                 if flat > reach { continue }
-                let heap = noise2(i.to_f64() / 3.7, j.to_f64() / 3.7, 3050) * 0.5 + 0.5
-                let bob = std.f32.sin((t * 0.11).to_f32() + rnd(i, j, s + 2) * 6.283)
+                let heap = kit.noise2(i.to_f64() / 3.7, j.to_f64() / 3.7, 3050) * 0.5 + 0.5
+                let bob = std.f32.sin((t * 0.11).to_f32() + kit.rnd(i, j, s + 2) * 6.283)
                 // Two layers make the sea; a thin third one strays between the islands.
                 // The mist belongs to the forest and thins out toward its borders.
-                let here = if edge { sat(border.within(border.VOLTWOOD, x + px.to_f64(), z + pz.to_f64()) / 60.0) } else { 1.0 }
+                let here = if edge { kit.sat(border.within(border.VOLTWOOD, x + px.to_f64(), z + pz.to_f64()) / 60.0) } else { 1.0 }
                 if here < 0.02 { continue }
-                let h = if k < 2 { -17.5 + 5.0 * k.to_f32() + 9.0 * heap * heap + bob * 0.8 } else { -9.0 + 13.0 * rnd(i, j, s + 5) + bob }
-                let thick = if k < 2 { 0.62 + 0.3 * rnd(i, j, s + 3) } else { 0.17 * step01(0.42, 0.75, heap) }
+                let h = if k < 2 { -17.5 + 5.0 * k.to_f32() + 9.0 * heap * heap + bob * 0.8 } else { -9.0 + 13.0 * kit.rnd(i, j, s + 5) + bob }
+                let thick = if k < 2 { 0.62 + 0.3 * kit.rnd(i, j, s + 3) } else { 0.17 * kit.step01(0.42, 0.75, heap) }
                 if thick < 0.02 { continue }
-                let p = v3(px, h - y.to_f32(), pz)
-                puffs.push(Puff { p, d: p.length(), r: (if k < 2 { 11.0 } else { 9.0 }) + 7.0 * rnd(i, j, s + 4), thick: here * thick * step01(reach, reach * 0.75, flat), seed: rnd(i, j, s + 6) })
+                let p = kit.v3(px, h - y.to_f32(), pz)
+                puffs.push(Puff { p, d: p.length(), r: (if k < 2 { 11.0 } else { 9.0 }) + 7.0 * kit.rnd(i, j, s + 4), thick: here * thick * kit.step01(reach, reach * 0.75, flat), seed: kit.rnd(i, j, s + 6) })
             }
         }
     }
@@ -211,7 +211,7 @@ priv fn tiled(p: math.Vec3, period: i64, seed: u32) -> f32 {
         let x = (bx.to_i64() + ix) % period
         let y = (by.to_i64() + iy) % period
         let z = (bz.to_i64() + iz) % period
-        let h = hash(x + z * 131, y * 17 + z, seed)
+        let h = kit.hash(x + z * 131, y * 17 + z, seed)
         let a = (h & 1023).to_f32() / 511.5 - 1.0
         let b = ((h >> 10) & 1023).to_f32() / 511.5 - 1.0
         let c = ((h >> 20) & 1023).to_f32() / 511.5 - 1.0
@@ -222,7 +222,7 @@ priv fn tiled(p: math.Vec3, period: i64, seed: u32) -> f32 {
 }
 
 priv fn grain_at(v: Vec<f32>, x: u64, y: u64, z: u64) -> f32 { v[(z & 63) * 4096 + (y & 63) * 64 + (x & 63)] }
-priv fn byte(f: f32) -> u8 { std.f32.round(sat(f * 0.5 + 0.5) * 255.0).to_u8() }
+priv fn byte(f: f32) -> u8 { std.f32.round(kit.sat(f * 0.5 + 0.5) * 255.0).to_u8() }
 
 /// Seamless noise in space: its slope along x, y and z, then its value, each in a byte.
 pub fn grain_into(mut out: [u8]) {
@@ -231,7 +231,7 @@ pub fn grain_into(mut out: [u8]) {
     for z in 0..n {
         for y in 0..n {
             for x in 0..n {
-                let p = v3(x.to_f32(), y.to_f32(), z.to_f32()).scale(1.0 / n.to_f32())
+                let p = kit.v3(x.to_f32(), y.to_f32(), z.to_f32()).scale(1.0 / n.to_f32())
                 let a = tiled(p.scale(4.0), 4, 61) + 0.55 * tiled(p.scale(8.0), 8, 62) + 0.32 * tiled(p.scale(16.0), 16, 63)
                 v.push(a * 0.75 - 0.42 * tiled(p.scale(9.0), 9, 64).abs() + 0.10)
             }

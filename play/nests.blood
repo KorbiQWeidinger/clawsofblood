@@ -42,7 +42,7 @@ pub fn Nest.out(n: Nest) -> f32 { let (s, c) = std.f32.sin_cos(n.turn)
     std.f32.atan2(s, -c) }
 
 /// The number of a family. 0 is nobody's.
-pub fn Nest.family(n: Nest) -> u32 { voltwood.hash(n.i, n.j, voltwood.WORLD + 7601) | 1 }
+pub fn Nest.family(n: Nest) -> u32 { kit.hash(n.i, n.j, voltwood.WORLD + 7601) | 1 }
 
 /// What a place of a nest holds at one time: the round it is in, the seconds since its egg hatched, or below zero until
 /// then, and the number of the young one.
@@ -52,10 +52,10 @@ pub struct Place { pub round: f64, pub age: f64, pub seed: u32 }
 pub fn Nest.place(n: Nest, k: u64, clock: f64) -> Place {
     let s = voltwood.WORLD + 7610 + k.to_u32()
     // The places take turns, so that hardly ever two hatch together.
-    let t = clock + (k.to_f64() + 0.6 * voltwood.rnd(n.i, n.j, s).to_f64()) / PLACES.to_f64() * ROUND
+    let t = clock + (k.to_f64() + 0.6 * kit.rnd(n.i, n.j, s).to_f64()) / PLACES.to_f64() * ROUND
     let round = std.f64.floor(t / ROUND)
     let part = (round - std.f64.floor(round / 1000003.0) * 1000003.0).to_u32()
-    Place { round, age: t - round * ROUND - BREED, seed: voltwood.hash(n.i, n.j, s + part * 8) % 2147483646 + 1 }
+    Place { round, age: t - round * ROUND - BREED, seed: kit.hash(n.i, n.j, s + part * 8) % 2147483646 + 1 }
 }
 
 /// Where the egg in place `k` lies: its middle.
@@ -68,7 +68,7 @@ pub fn Nest.bed(n: Nest, k: u64) -> (f64, f64, f64) {
 /// What kind of family lives at home `home`, a nest's family or a loner's own number: 0 young ones, 1 those of the players'
 /// own level, 2 strong ones, 3 ancient ones. So whoever flies on meets easy and hard ones, and a nest keeps its kind.
 pub fn rank(home: u32) -> u32 {
-    let k = voltwood.hash(home.to_i64(), 2, voltwood.WORLD + 7603) % 100
+    let k = kit.hash(home.to_i64(), 2, voltwood.WORLD + 7603) % 100
     if k < 27 { 0 } else if k < 80 { 1 } else if k < 95 { 2 } else { 3 }
 }
 
@@ -76,7 +76,7 @@ pub fn rank(home: u32) -> u32 {
 /// it is from theirs. Beginners meet nobody more than two above them, and that grows with their level up to ten. It is given
 /// once, when he comes into the world.
 pub fn level_of(seed: u32, home: u32, near: f32) -> u32 {
-    let k = voltwood.hash(seed.to_i64(), 1, voltwood.WORLD + 7603)
+    let k = kit.hash(seed.to_i64(), 1, voltwood.WORLD + 7603)
     let step = match rank(home) {
         0 => -2.0 - (k % 3).to_f32()
         1 => (k % 3).to_f32() - 1.0

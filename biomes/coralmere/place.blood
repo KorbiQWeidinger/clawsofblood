@@ -22,20 +22,20 @@ priv fn Stand.from(p: Stand, x: f64, y: f32, z: f64) -> math.Vec3 {
     let (sn, cs) = std.f32.sin_cos(p.turn)
     let dx = (x - p.x).to_f32() / p.size
     let dz = (z - p.z).to_f32() / p.size
-    v3(dx * cs - dz * sn, (y - p.y) / p.size, dz * cs + dx * sn)
+    kit.v3(dx * cs - dz * sn, (y - p.y) / p.size, dz * cs + dx * sn)
 }
 /// How much of the sun gets past it to a point.
 pub fn Stand.shade(p: Stand, x: f64, y: f32, z: f64) -> f32 {
     let s = sun()
     let (sn, cs) = std.f32.sin_cos(p.turn)
-    shade(p.shape / 10000, p.shape % 10000, p.from(x, y, z), v3(s.x * cs - s.z * sn, s.y, s.z * cs + s.x * sn))
+    shade(p.shape / 10000, p.shape % 10000, p.from(x, y, z), kit.v3(s.x * cs - s.z * sn, s.y, s.z * cs + s.x * sn))
 }
 
 /// The lowest ground under a foot of radius `r`, so that nothing hangs over an edge.
 priv fn Land.footing(l: Land, x: f64, z: f64, r: f32) -> f32 {
     let low = l.ground(x, z).y
     for k in 0..6 {
-        let d = around(k.to_f32() * 1.0472).scale(r)
+        let d = kit.around(k.to_f32() * 1.0472).scale(r)
         low = std.f32.min(low, l.ground(x + d.x.to_f64(), z + d.z.to_f64()).y)
     }
     low
@@ -51,7 +51,7 @@ priv fn Land.way(l: Land, x: f64, z: f64) -> f32 {
 /// Whether the sea is deep and open for `r` metres around a place, with room for a tower of rock.
 priv fn Land.open_sea(l: Land, x: f64, z: f64, r: f32) -> bool {
     for k in 0..9 {
-        let d = around(k.to_f32() * 0.785).scale(if k == 8 { 0.0 } else { r })
+        let d = kit.around(k.to_f32() * 0.785).scale(if k == 8 { 0.0 } else { r })
         let g = l.ground(x + d.x.to_f64(), z + d.z.to_f64())
         if g.y > -3.6 || g.hole > -7.0 { return false }
     }
@@ -72,28 +72,28 @@ pub fn large_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Stand> {
     for j in j0 - 1..=j1 + 1 {
         for i in i0 - 1..=i1 + 1 {
             for g in groves(i, j) {
-                if g.x < x0 || g.x >= x1 || g.z < z0 || g.z >= z1 || !border.stands(border.CORALMERE, g.x, g.z, rnd(i, j, WORLD + 701 + g.number)) { continue }
+                if g.x < x0 || g.x >= x1 || g.z < z0 || g.z >= z1 || !border.stands(border.CORALMERE, g.x, g.z, kit.rnd(i, j, WORLD + 701 + g.number)) { continue }
                 let kind = if g.great { TREE } else { SMALL_TREE }
-                let k = hash(i * 8 + g.number.to_i64(), j, WORLD + 700)
+                let k = kit.hash(i * 8 + g.number.to_i64(), j, WORLD + 700)
                 out.push(Stand { shape: kind * 10000 + g.number, x: g.x, y: l.footing(g.x, g.z, if g.great { 2.6 } else { 0.8 }) + 0.1, z: g.z, turn: (k & 1023).to_f32() / 163.0, size: 0.9 + 0.2 * (k >> 10 & 255).to_f32() / 255.0, tint: (k >> 18 & 255).to_f32() / 255.0 })
             }
             for way in 0..2i64 {
                 let b = bar(i, j, way)
                 let s = WORLD + 710 + way.to_u32() * 7
                 let first = i == 0 && j == 0 && way == 0
-                if !b.there || rnd(i, j, s) > SHELLS && !first { continue }
+                if !b.there || kit.rnd(i, j, s) > SHELLS && !first { continue }
                 // The sea has left it beside the way, half in the sand.
-                let t = if first { 0.40 } else { 0.35 + 0.3 * rnd(i, j, s + 1) }
+                let t = if first { 0.40 } else { 0.35 + 0.3 * kit.rnd(i, j, s + 1) }
                 let (mx, mz) = b.at(t)
                 let (nx, nz) = b.at(t + 0.01)
                 let long = std.f64.sqrt((nx - mx) * (nx - mx) + (nz - mz) * (nz - mz))
-                let side: f64 = if rnd(i, j, s + 2) < 0.5 && !first { -5.4 } else { 5.4 }
+                let side: f64 = if kit.rnd(i, j, s + 2) < 0.5 && !first { -5.4 } else { 5.4 }
                 let x = mx - (nz - mz) / long * side
                 let z = mz + (nx - mx) / long * side
                 if x < x0 || x >= x1 || z < z0 || z >= z1 || l.way(x, z) < 5.0 || !border.stands(border.CORALMERE, x, z, 0.5) { continue }
                 // Its mouth looks toward the way.
                 let to = std.f32.atan2((mx - x).to_f32(), (mz - z).to_f32())
-                out.push(Stand { shape: SPIRAL * 10000 + 1 + hash(i, j, s + 3) % 3, x, y: l.footing(x, z, 1.4) - 0.15, z, turn: to + 0.7 * (rnd(i, j, s + 4) - 0.5), size: 1.0, tint: 0.5 })
+                out.push(Stand { shape: SPIRAL * 10000 + 1 + kit.hash(i, j, s + 3) % 3, x, y: l.footing(x, z, 1.4) - 0.15, z, turn: to + 0.7 * (kit.rnd(i, j, s + 4) - 0.5), size: 1.0, tint: 0.5 })
             }
         }
     }
@@ -101,14 +101,14 @@ pub fn large_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Stand> {
     for j in std.f64.floor(z0 / far).to_i64()..=std.f64.floor(z1 / far).to_i64() {
         for i in std.f64.floor(x0 / far).to_i64()..=std.f64.floor(x1 / far).to_i64() {
             let s = WORLD + 720
-            let x = (i.to_f64() + 0.2 + 0.6 * rnd(i, j, s).to_f64()) * far
-            let z = (j.to_f64() + 0.2 + 0.6 * rnd(i, j, s + 1).to_f64()) * far
+            let x = (i.to_f64() + 0.2 + 0.6 * kit.rnd(i, j, s).to_f64()) * far
+            let z = (j.to_f64() + 0.2 + 0.6 * kit.rnd(i, j, s + 1).to_f64()) * far
             if x < x0 || x >= x1 || z < z0 || z >= z1 { continue }
             // They stand in groups, as what is left of one old cliff.
-            if noise2(x / 260.0, z / 260.0, s + 2) < -0.05 { continue }
-            let k = hash(i, j, s + 3)
-            let stand = Stand { shape: STACK * 10000 + 1 + k % 5, x, y: 0.0, z, turn: (k >> 8 & 1023).to_f32() / 163.0, size: 0.75 + 0.4 * rnd(i, j, s + 4), tint: 0.5 }
-            if rnd(i, j, s + 5) < 0.30 && l.open_sea(x, z, 25.0) {
+            if kit.noise2(x / 260.0, z / 260.0, s + 2) < -0.05 { continue }
+            let k = kit.hash(i, j, s + 3)
+            let stand = Stand { shape: STACK * 10000 + 1 + k % 5, x, y: 0.0, z, turn: (k >> 8 & 1023).to_f32() / 163.0, size: 0.75 + 0.4 * kit.rnd(i, j, s + 4), tint: 0.5 }
+            if kit.rnd(i, j, s + 5) < 0.30 && l.open_sea(x, z, 25.0) {
                 stand.shape = ARCH * 10000 + 1 + k % 3
                 stand.size = 1.0
                 out.push(stand)
@@ -123,7 +123,7 @@ priv const LOTS: [(u32, f64); 12] = [(BOULDER, BOULDERS), (CLAM, 15.0), (TABLE, 
 
 /// Before the ground is looked at: whether a colony of this kind is here at all. `roll` is the lot of this chance, 0 to 1.
 priv fn colony(kind: u32, x: f64, z: f64, roll: f32) -> bool {
-    let n = noise2(x / 19.0, z / 19.0, WORLD + 800 + kind)
+    let n = kit.noise2(x / 19.0, z / 19.0, WORLD + 800 + kind)
     match kind {
         BOULDER => roll < 0.40 + 0.5 * n,
         CLAM => roll < 0.6,
@@ -136,7 +136,7 @@ priv fn colony(kind: u32, x: f64, z: f64, roll: f32) -> bool {
         KELP => roll < 0.8,
         // Everything of the reef shares its thickets: a patch of all kinds together, then bare sand.
         _ => {
-            let reef = noise2(x / 15.0, z / 15.0, WORLD + 800)
+            let reef = kit.noise2(x / 15.0, z / 15.0, WORLD + 800)
             reef > 0.04 && roll < 0.30 + 1.5 * reef + 0.4 * n
         },
     }
@@ -177,14 +177,14 @@ pub fn small_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Stand> { chosen(x0, z
 /// What the lot of one field of a kind's grid gives, before trees and rocks claim their room.
 priv fn Land.lot(l: Land, kind: u32, apart: f64, i: i64, j: i64) -> Option<Stand> {
     let s = WORLD + 900 + kind * 11
-    let x = (i.to_f64() + rnd(i, j, s).to_f64()) * apart
-    let z = (j.to_f64() + rnd(i, j, s + 1).to_f64()) * apart
-    let roll = rnd(i, j, s + 2)
-    if !colony(kind, x, z, roll) || !border.stands(border.CORALMERE, x, z, rnd(i, j, s + 6)) { return .None }
+    let x = (i.to_f64() + kit.rnd(i, j, s).to_f64()) * apart
+    let z = (j.to_f64() + kit.rnd(i, j, s + 1).to_f64()) * apart
+    let roll = kit.rnd(i, j, s + 2)
+    if !colony(kind, x, z, roll) || !border.stands(border.CORALMERE, x, z, kit.rnd(i, j, s + 6)) { return .None }
     let g = l.ground(x, z)
     if !wants(kind, g, l.way(x, z), roll) { return .None }
-    let k = hash(i, j, s + 3)
-    let size = if kind == SHORE_CORAL { 0.55 + 1.0 * rnd(i, j, s + 4) * rnd(i, j, s + 5) } else { 0.7 + 0.6 * rnd(i, j, s + 4) }
+    let k = kit.hash(i, j, s + 3)
+    let size = if kind == SHORE_CORAL { 0.55 + 1.0 * kit.rnd(i, j, s + 4) * kit.rnd(i, j, s + 5) } else { 0.7 + 0.6 * kit.rnd(i, j, s + 4) }
     let foot = match kind {
         BOULDER => 0.8,
         TABLE | BRAIN_CORAL | CLAM => 0.45,
@@ -277,9 +277,9 @@ pub fn rising(x: f64, y: f64, z: f64) -> f32 {
     for a in Land.at(x, z).islands {
         let dx = (x - a.x).to_f32()
         let dz = (z - a.z).to_f32()
-        best = std.f32.max(best, step01(1.1, 0.4, std.f32.sqrt(dx * dx + dz * dz) / a.r))
+        best = std.f32.max(best, kit.step01(1.1, 0.4, std.f32.sqrt(dx * dx + dz * dz) / a.r))
     }
-    best * step01(0.0, 6.0, y.to_f32()) * step01(90.0, 45.0, y.to_f32())
+    best * kit.step01(0.0, 6.0, y.to_f32()) * kit.step01(90.0, 45.0, y.to_f32())
 }
 
 /// The ground at a place, and the water on it.

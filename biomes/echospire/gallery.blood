@@ -48,7 +48,7 @@ pub fn grow(kind: u32, number: u32, lod: u64) -> Mesh {
         10 => grass(small, 0),
         11 => shard(small, 0),
         12 => loose_slab(small, 0),
-        13 => boulder(small, 0, 0.35 + 0.5 * rnd(number.to_i64(), 2, WORLD)),
+        13 => boulder(small, 0, 0.35 + 0.5 * kit.rnd(number.to_i64(), 2, WORLD)),
         _ => piece(kind, number, lod),
     }
 }
@@ -56,16 +56,16 @@ pub fn grow(kind: u32, number: u32, lod: u64) -> Mesh {
 /// The land's own rocks have fixed sizes, the others follow from their number.
 priv fn reach_of(number: u32) -> f32 {
     for id in FLOATER..LIGHT { if number_of(id) == number { return floater_reach(id) } }
-    8.0 + 11.0 * rnd(number.to_i64(), 6, WORLD)
+    8.0 + 11.0 * kit.rnd(number.to_i64(), 6, WORLD)
 }
 
 /// A flat stone, for what is part of the ground to stand on.
 priv fn clod(r: f32) -> Mesh {
     let m = Mesh.new(0)
     let wide = std.f32.max(0.7, r * 1.15)
-    m.join(loose_slab(4, 0), v3(0.0, -0.34 * wide, 0.0), 0.5, wide * 1.35, 1.0, 0.0, 1.0)
+    m.join(loose_slab(4, 0), kit.v3(0.0, -0.34 * wide, 0.0), 0.5, wide * 1.35, 1.0, 0.0, 1.0)
     // Darker than what lies on it.
-    for i in 0..m.corners.len() { m.corners[i].color = m.corners[i].color.lerp(paint(0.50, 0.30, 0.22), 0.7) }
+    for i in 0..m.corners.len() { m.corners[i].color = m.corners[i].color.lerp(kit.paint(0.50, 0.30, 0.22), 0.7) }
     m
 }
 
@@ -74,8 +74,8 @@ priv fn clod(r: f32) -> Mesh {
 pub fn place_of(kind: u32, number: u32) -> (f64, f64, f64) {
     let h = number.to_i64()
     for t in 0..400i64 {
-        let x = std.f64.floor((rnd(h, t, WORLD + 51).to_f64() - 0.5) * 8000.0)
-        let z = std.f64.floor((rnd(h, t, WORLD + 52).to_f64() - 0.5) * 8000.0)
+        let x = std.f64.floor((kit.rnd(h, t, WORLD + 51).to_f64() - 0.5) * 8000.0)
+        let z = std.f64.floor((kit.rnd(h, t, WORLD + 52).to_f64() - 0.5) * 8000.0)
         if kind == BRIDGE {
             for b in bridges_in(x - 60.0, z - 60.0, x + 60.0, z + 60.0) {
                 let (mx, mz) = b.at(0.5)
@@ -112,11 +112,11 @@ priv fn piece(kind: u32, number: u32, lod: u64) -> Mesh {
         let dz = p.z - z
         let q = r - needs(p.shape).to_f64()
         if dx * dx + dz * dz > q * q || p.shape >= FLOATER || p.y > 60.0 { continue }
-        m.join(shape(p.shape, lod), v3((dx + r).to_f32(), p.y, (dz + r).to_f32()), p.turn, p.size, 1.0, 0.0, 1.0)
+        m.join(shape(p.shape, lod), kit.v3((dx + r).to_f32(), p.y, (dz + r).to_f32()), p.turn, p.size, 1.0, 0.0, 1.0)
     }
     for i in 0..m.corners.len() {
         let p = m.corners[i].pos
-        m.corners[i].pos = v3(p.x - r.to_f32(), p.y, p.z - r.to_f32())
+        m.corners[i].pos = kit.v3(p.x - r.to_f32(), p.y, p.z - r.to_f32())
     }
     m
 }

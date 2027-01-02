@@ -1,15 +1,21 @@
-/// The small maths kit of Echospire: vectors, dice, and noise that is the same on every device.
+/// The small maths kit that all biomes share: vectors, numbers that follow from a place, dice, and noise that is the same on every device.
 ///
-/// The dice and the noise are Voltwood's, copied so that no biome depends on another.
-namespace echospire
+/// What only one biome has stands in its own folder. Every thing of every biome follows from the numbers here, so they stay as they
+/// are: "fern 4821" has to stay that fern. `biomes/sums.js` proves it, see "Moving code without changing a shape" in docs/worlds.md.
+/// The game takes its wild ones, nests and drops from `hash` and `rnd` too, and the sums do not look at those.
+namespace kit
 
 pub fn v3(x: f32, y: f32, z: f32) -> math.Vec3 { math.Vec3.new(x, y, z) }
+/// From `a` at 0 to `b` at 1, and on beyond both.
 pub fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+/// `x` kept between 0 and 1.
 pub fn sat(x: f32) -> f32 { std.f32.clamp(x, 0.0, 1.0) }
+/// From 0 at `a` to 1 at `b`, slow at both ends. `b` may be the smaller one.
 pub fn step01(a: f32, b: f32, x: f32) -> f32 {
     let t = sat((x - a) / (b - a))
     t * t * (3.0 - 2.0 * t)
 }
+/// `a` with the length 1. Nothing breaks when it has none.
 pub fn unit3(a: math.Vec3) -> math.Vec3 { a.scale(1.0 / std.f32.sqrt(a.length_sq() + 1.0e-12)) }
 
 /// The horizontal direction at angle `a`.
@@ -26,6 +32,7 @@ pub fn side_of(n: math.Vec3) -> math.Vec3 {
 /// A colour given the way a painter would name it, turned into light.
 pub fn paint(r: f32, g: f32, b: f32) -> math.Vec3 { v3(std.f32.pow(r, 2.2), std.f32.pow(g, 2.2), std.f32.pow(b, 2.2)) }
 
+/// A number that follows from a lattice point and `seed` alone, so that any piece of a world can be made at any time and in any order.
 @overflow(wrap)
 pub fn hash(x: i64, y: i64, seed: u32) -> u32 {
     let a: u32 = (x & 0xffffffff).to_u32() * 0x27d4eb2d
@@ -63,6 +70,25 @@ pub fn noise2(x: f64, y: f64, seed: u32) -> f32 {
     mix(mix(a, b, u), mix(c, d, u), v) * 1.4
 }
 
+/// Summed octaves, in about `[-1, 1]`.
+pub fn fbm(x: f64, y: f64, octaves: u32, seed: u32) -> f32 {
+    let sum: f32 = 0.0
+    let amp: f32 = 0.5
+    let total: f32 = 0.0
+    let px = x
+    let py = y
+    for i in 0..octaves {
+        sum += noise2(px, py, seed + i * 31) * amp
+        total += amp
+        amp *= 0.5
+        // Each octave is turned a little so the lattice never lines up.
+        let qx = px * 1.62 + py * 1.18
+        py = py * 1.62 - px * 1.18
+        px = qx
+    }
+    sum / total
+}
+
 @overflow(wrap)
 priv fn corner(x: i64, y: i64, z: i64, seed: u32, fx: f32, fy: f32, fz: f32) -> f32 {
     let h = hash(x + z * 7919, y - z * 104729, seed) & 15
@@ -92,19 +118,22 @@ pub fn noise3(p: math.Vec3, seed: u32) -> f32 {
     mix(mix(a, b, v), mix(c, d, v), w)
 }
 
+/// The next number of a row that follows from its first `state`. All dice of all biomes roll with it, whatever else they carry.
+@overflow(wrap)
+pub fn roll(mut state: u32) -> u32 {
+    state = state * 1664525 + 1013904223
+    let x = state
+    let y = ((x >> ((x >> 28) + 4)) ^ x) * 277803737
+    (y >> 22) ^ y
+}
+
 /// Dice for growing one thing: a row of numbers that follows from its seed.
 pub struct Dice { pub state: u32 }
 
 @overflow(wrap)
 pub fn Dice.new(seed: u32) -> Dice { Dice { state: seed * 747796405 | 1 } }
 
-@overflow(wrap)
-pub fn Dice.bits(mut d: Dice) -> u32 {
-    d.state = d.state * 1664525 + 1013904223
-    let x = d.state
-    let y = ((x >> ((x >> 28) + 4)) ^ x) * 277803737
-    (y >> 22) ^ y
-}
+pub fn Dice.bits(mut d: Dice) -> u32 { roll(mut d.state) }
 
 /// Uniform in `[0, 1)`.
 pub fn Dice.unit(mut d: Dice) -> f32 { (d.bits() >> 8).to_f32() / 16777216.0 }
@@ -118,4 +147,26 @@ pub fn Dice.dir(mut d: Dice) -> math.Vec3 {
     let a = d.range(0.0, std.f32.TAU)
     let r = std.f32.sqrt(std.f32.max(0.0, 1.0 - y * y))
     v3(r * std.f32.cos(a), y, r * std.f32.sin(a))
+}
+
+/// A share from 0 to 1 in one byte, as the graphics card gets it.
+pub fn byte(x: f32) -> u32 { std.f32.round(sat(x) * 255.0).to_u32() }
+
+/// A number from -1 to 1 in one byte with a sign.
+pub fn sbyte(x: f32) -> u32 { (std.f32.round(std.f32.clamp(x, -1.0, 1.0) * 127.0).to_i32().to_i64() & 0xff).to_u32() }
+
+/// A corner of the triangles of Coralmere and Rimefall. The others have their own, because they tell their shaders other
+/// things. `kind` is one of the biome's own list, and 1 is stone in both.
+@derive(Copy)
+pub struct Dot {
+    pub pos: math.Vec3
+    pub color: math.Vec3 = math.Vec3.ONE
+    pub kind: u8 = 1
+    /// How open it is to the sky, and how much of the sun reaches it.
+    pub sky: f32 = 1.0
+    pub sun: f32 = 1.0
+    /// A place on the thing for the shader, from -1 to 1 and from 0 to 1, and how far it moves with wind and water.
+    pub u: f32 = 0.0
+    pub v: f32 = 0.0
+    pub sway: f32 = 0.0
 }

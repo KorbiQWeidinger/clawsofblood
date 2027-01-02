@@ -12,7 +12,7 @@ pub const TILE: f64 = 32.0
 priv fn cells(level: u32) -> u64 { match level { 0 => 20, 1 => 20, 2 => 22, 3 => 28, _ => 32 } }
 
 /// Where the sun stands. Mirrored nowhere: the shaders get it from [[look]].
-pub fn sun() -> math.Vec3 { unit3(v3(-0.60, 0.62, 0.50)) }
+pub fn sun() -> math.Vec3 { kit.unit3(kit.v3(-0.60, 0.62, 0.50)) }
 
 /// The land around a square in a few numbers: how high it is, and what throws a shadow on it.
 pub struct Relief {
@@ -46,8 +46,8 @@ pub fn relief(x0: f64, z0: f64, wide: f64, level: u32) -> Relief {
         if p.shape >= FLOATER && p.shape < LIGHT { r.tall.push((px, pz, p.y - 5.0 * p.size, p.y, floater_reach(p.shape) * p.size * 0.92)) }
         else if p.shape < RING { r.tall.push((px, pz, p.y, p.y + 10.0 * p.size, 1.7 * p.size)) }
         else if p.shape >= TREE && p.shape < SHELTER { r.tall.push((px, pz, p.y + 4.2 * p.size, p.y + 6.0 * p.size, (if p.shape < SMALL_TREE { 3.4 } else { 1.8 }) * p.size)) }
-        else if p.shape >= CRYSTALS && p.shape < TREE { r.lights.push((v3(px, p.y + 1.0, pz), 4.2 * p.size)) }
-        else if p.shape >= GEODE && p.shape < CRYSTALS { r.lights.push((v3(px, p.y + 0.9, pz), 1.8 * p.size)) }
+        else if p.shape >= CRYSTALS && p.shape < TREE { r.lights.push((kit.v3(px, p.y + 1.0, pz), 4.2 * p.size)) }
+        else if p.shape >= GEODE && p.shape < CRYSTALS { r.lights.push((kit.v3(px, p.y + 0.9, pz), 1.8 * p.size)) }
     }
     r
 }
@@ -60,7 +60,7 @@ pub fn Relief.at(r: Relief, x: f64, z: f64) -> f32 {
     let a = (u - i.to_f64()).to_f32()
     let b = (v - j.to_f64()).to_f32()
     let k = j * r.n + i
-    mix(mix(r.high[k], r.high[k + 1], a), mix(r.high[k + r.n], r.high[k + r.n + 1], a), b)
+    kit.mix(kit.mix(r.high[k], r.high[k + 1], a), kit.mix(r.high[k + r.n], r.high[k + r.n + 1], a), b)
 }
 
 /// How open a place is to the sky, how much sun it gets and how much light of crystals. `p` is measured from `(x0, z0)`.
@@ -69,7 +69,7 @@ pub fn Relief.light(r: Relief, p: math.Vec3, x0: f64, z0: f64) -> (f32, f32, f32
     let z = z0 + p.z.to_f64()
     let shut: f32 = 0.0
     for k in 0..8 {
-        let e = around(k.to_f32() * 0.7854 + 0.2)
+        let e = kit.around(k.to_f32() * 0.7854 + 0.2)
         let most: f32 = 0.0
         for d in [3.4f32, 9.0, 22.0] {
             let rise = (r.at(x + (e.x * d).to_f64(), z + (e.z * d).to_f64()) - p.y - 0.3) / d
@@ -85,7 +85,7 @@ pub fn Relief.light(r: Relief, p: math.Vec3, x0: f64, z0: f64) -> (f32, f32, f32
     let lit: f32 = 1.0
     for d in [2.8f32, 5.0, 8.0, 12.0, 17.0, 23.0, 30.0, 38.0, 48.0, 60.0] {
         let h = r.at(x + (ex * d).to_f64(), z + (ez * d).to_f64())
-        lit = std.f32.min(lit, step01(1.4 + 0.03 * d, -0.6, h - p.y - up * d))
+        lit = std.f32.min(lit, kit.step01(1.4 + 0.03 * d, -0.6, h - p.y - up * d))
     }
     for (tx, tz, lo, hi, wide) in r.tall {
         let dx = tx - p.x
@@ -99,7 +99,7 @@ pub fn Relief.light(r: Relief, p: math.Vec3, x0: f64, z0: f64) -> (f32, f32, f32
         if b < lo || a > hi || lo - p.y < -1.0 && hi - p.y < 1.0 { continue }
         let mid = std.f32.max(0.0, (lo + hi) * 0.5 - p.y) / up - along
         let k = if lo > p.y + 3.0 { std.f32.sqrt(mid * mid + beside * beside) } else { beside }
-        lit = std.f32.min(lit, step01(wide * 0.75, wide + 0.9, k))
+        lit = std.f32.min(lit, kit.step01(wide * 0.75, wide + 0.9, k))
     }
     for b in r.bridges {
         for t in [0.0f32, 1.0, 2.0] {
@@ -112,7 +112,7 @@ pub fn Relief.light(r: Relief, p: math.Vec3, x0: f64, z0: f64) -> (f32, f32, f32
         let d = at.sub(p).length()
         glow += std.f32.exp(-d / reach)
     }
-    (1.0 / (1.0 + 0.34 * shut), lit, sat(glow))
+    (1.0 / (1.0 + 0.34 * shut), lit, kit.sat(glow))
 }
 
 /// A corner of a piece of ground while it is being cut.
@@ -151,8 +151,8 @@ priv fn cut(c: Cut, v: [f32; 12], at: f32, below: bool) -> Cut {
             let e = if turn { c.p[i] } else { c.p[j] }
             let vs = if turn { b } else { a }
             let ve = if turn { a } else { b }
-            let t = if (ve - vs).abs() < 1.0e-9 { 0.0 } else { sat((at - vs) / (ve - vs)) }
-            out.p[out.n] = Spot2 { x: mix(s.x, e.x, t), z: mix(s.z, e.z, t), l: s.l.to(e.l, t) }
+            let t = if (ve - vs).abs() < 1.0e-9 { 0.0 } else { kit.sat((at - vs) / (ve - vs)) }
+            out.p[out.n] = Spot2 { x: kit.mix(s.x, e.x, t), z: kit.mix(s.z, e.z, t), l: s.l.to(e.l, t) }
             out.n += 1
         }
     }
@@ -193,14 +193,14 @@ priv fn canyon_of(l: Lie, n: u64, kept: [u64]) -> f32 {
     if n >= kept.len() { return l.corner(kept[kept.len() - 1]) }
     let a = kept[n - 1]
     let b = kept[n]
-    mix(l.corner(a), l.corner(b), (l.f - RIVER[a]) / (RIVER[b] - RIVER[a]))
+    kit.mix(l.corner(a), l.corner(b), (l.f - RIVER[a]) / (RIVER[b] - RIVER[a]))
 }
 priv fn butte_of(l: Lie, k: u64, kept: [u64]) -> f32 {
     if k == 0 { return l.butte(0) }
     if k >= kept.len() { return l.butte(7) }
     let a = kept[k - 1]
     let b = kept[k]
-    mix(l.head_at(a), l.head_at(b), (l.e - BUTTE[a]) / (BUTTE[b] - BUTTE[a]))
+    kit.mix(l.head_at(a), l.head_at(b), (l.e - BUTTE[a]) / (BUTTE[b] - BUTTE[a]))
 }
 
 /// Which way the ground faces at the corners of a square's grid, `cell` metres apart, `row` in a row.
@@ -213,7 +213,7 @@ priv fn Lean.at(s: Lean, x: f32, z: f32) -> math.Vec3 {
     let j = std.f32.clamp(std.f32.floor(z / s.cell), 0.0, last)
     let a = j.to_u64() * s.row + i.to_u64()
     let u = x / s.cell - i
-    unit3(s.nor[a].lerp(s.nor[a + 1], u).lerp(s.nor[a + s.row].lerp(s.nor[a + s.row + 1], u), z / s.cell - j))
+    kit.unit3(s.nor[a].lerp(s.nor[a + 1], u).lerp(s.nor[a + s.row].lerp(s.nor[a + s.row + 1], u), z / s.cell - j))
 }
 
 /// Lays one triangle of the grid.
@@ -268,26 +268,26 @@ priv fn Mesh.piece(mut m: Mesh, lean: Lean, c: Cut, n: u64, k: u64, q: i64, butt
     for i in 0..c.n {
         let l = c.p[i].l
         let y = if butte { butte_of(l, k, block) } else { canyon_of(l, n, river) + l.ledge(if q == -999 { ledge_of(l.q) } else { q }) }
-        at[i] = v3(c.p[i].x, mix(l.plain, y, l.own), c.p[i].z)
+        at[i] = kit.v3(c.p[i].x, kit.mix(l.plain, y, l.own), c.p[i].z)
     }
     let sum = math.Vec3.ZERO
     for i in 1..c.n - 1 { sum = sum.add(at[i + 1].sub(at[0]).cross(at[i].sub(at[0]))) }
     if sum.length_sq() < 1.0e-9 { return }
-    let nor = unit3(sum)
+    let nor = kit.unit3(sum)
     // Slopes and level ground are one skin, walls have faces.
-    let slope = step01(0.50, 0.62, nor.y) * step01(0.985, 0.93, nor.y)
+    let slope = kit.step01(0.50, 0.62, nor.y) * kit.step01(0.985, 0.93, nor.y)
     let shore = !butte && c.p[0].l.f < 9.0
-    nor = unit3(nor.lerp(math.Vec3.Y, 0.6 * (if shore { step01(0.40, 0.75, nor.y) } else { step01(0.74, 0.92, nor.y) })))
+    nor = kit.unit3(nor.lerp(math.Vec3.Y, 0.6 * (if shore { kit.step01(0.40, 0.75, nor.y) } else { kit.step01(0.74, 0.92, nor.y) })))
     // A scrap of a ledge in the middle of a wall is of the wall's own stone.
-    let scrap = step01(0.9, 0.25, 0.5 * std.f32.sqrt(sum.length_sq())) * step01(1.5, 3.0, rise)
+    let scrap = kit.step01(0.9, 0.25, 0.5 * std.f32.sqrt(sum.length_sq())) * kit.step01(1.5, 3.0, rise)
     let first = m.corners.len()
     for i in 0..c.n {
         let l = c.p[i].l
         // Green lies along the river, and where water gathers on the benches.
-        let green = if butte { 0.0 } else { step01(30.0, 6.0, l.f) * step01(0.2, 1.4, at[i].y) }
+        let green = if butte { 0.0 } else { kit.step01(30.0, 6.0, l.f) * kit.step01(0.2, 1.4, at[i].y) }
         // The low ledges are of the same pale stone as the ground.
-        let pale = if !butte && q != -999 && q & 1 == 1 { std.f32.max(l.ramp, step01(24.0, 17.0, l.f) + step01(41.3, 43.0, l.f)) } else { l.ramp }
-        let _ = m.dot(Corner { pos: at[i], nor: if slope > 0.0 { unit3(nor.lerp(lean.at(at[i].x, at[i].z), slope)) } else { nor }, color: v3(green, if l.f > 27.0 || butte { 1.0 } else { step01(14.0, 27.0, l.f) }, pale), kind: LAND, u: scrap, v: 0.0 })
+        let pale = if !butte && q != -999 && q & 1 == 1 { std.f32.max(l.ramp, kit.step01(24.0, 17.0, l.f) + kit.step01(41.3, 43.0, l.f)) } else { l.ramp }
+        let _ = m.dot(Corner { pos: at[i], nor: if slope > 0.0 { kit.unit3(nor.lerp(lean.at(at[i].x, at[i].z), slope)) } else { nor }, color: kit.v3(green, if l.f > 27.0 || butte { 1.0 } else { kit.step01(14.0, 27.0, l.f) }, pale), kind: LAND, u: scrap, v: 0.0 })
     }
     for i in 1..c.n - 1 {
         if at[i + 1].sub(at[0]).cross(at[i].sub(at[0])).length_sq() < 1.0e-10 { continue }
@@ -318,7 +318,7 @@ pub fn carve(x0: f64, z0: f64, wide: f64, n: u64, level: u32, round: f64) -> Mes
         }
     }
     let lean = Lean { nor: Vec.with_capacity((n + 1) * (n + 1)), row: n + 1, cell: cell.to_f32() }
-    for j in 1..n + 2 { for i in 1..n + 2 { lean.nor.push(unit3(v3(y[j * row + i - 1] - y[j * row + i + 1], 2.0 * lean.cell, y[(j - 1) * row + i] - y[(j + 1) * row + i]))) } }
+    for j in 1..n + 2 { for i in 1..n + 2 { lean.nor.push(kit.unit3(kit.v3(y[j * row + i - 1] - y[j * row + i + 1], 2.0 * lean.cell, y[(j - 1) * row + i] - y[(j + 1) * row + i]))) } }
     let r = relief(x0, z0, wide, level)
     let c32 = cell.to_f32()
     let mid = wide * 0.5
@@ -381,7 +381,7 @@ priv fn trimmed(c: Cut, mid: f32, round: f32) -> Cut {
     // Straight cuts along the sides of a polygon with many corners.
     let out = c
     for k in 0..36 {
-        let e = around(k.to_f32() / 36.0 * std.f32.TAU)
+        let e = kit.around(k.to_f32() / 36.0 * std.f32.TAU)
         let v: [f32; 12] = [0.0; 12]
         let most: f32 = -1.0e9
         for i in 0..out.n {
@@ -402,7 +402,7 @@ priv fn water(mut m: Mesh, c: Cut, x0: f64, z0: f64) {
     for i in 0..c.n {
         let p = c.p[i]
         let r = river_line(x0 + p.x.to_f64(), z0 + p.z.to_f64())
-        let _ = m.dot(Corner { pos: v3(p.x, 0.0, p.z), kind: WATER, color: v3(0.5 - 0.5 * r.gz, 0.5 + 0.5 * r.gx, 0.0), sky: sat(0.25 - p.l.high() / 4.0) })
+        let _ = m.dot(Corner { pos: kit.v3(p.x, 0.0, p.z), kind: WATER, color: kit.v3(0.5 - 0.5 * r.gz, 0.5 + 0.5 * r.gx, 0.0), sky: kit.sat(0.25 - p.l.high() / 4.0) })
     }
     for i in 1..c.n - 1 {
         m.clear.push(first.to_u32())
@@ -439,15 +439,15 @@ priv fn apron(mut m: Mesh, wide: f32, deep: f32, near: f32) {
             let e: f32 = 0.001
             let out = p.x < e && q.x < e || p.z < e && q.z < e || p.x > wide - e && q.x > wide - e || p.z > wide - e && q.z > wide - e
             if !out { continue }
-            let c = m.dot(Corner { pos: v3(p.x, lowest(p, sides, wide, near) - deep, p.z), ..m.corners[a] })
-            let d = m.dot(Corner { pos: v3(q.x, lowest(q, sides, wide, near) - deep, q.z), ..m.corners[b] })
+            let c = m.dot(Corner { pos: kit.v3(p.x, lowest(p, sides, wide, near) - deep, p.z), ..m.corners[a] })
+            let d = m.dot(Corner { pos: kit.v3(q.x, lowest(q, sides, wide, near) - deep, q.z), ..m.corners[b] })
             m.tri(a, c, d)
             m.tri(a, d, b)
         }
     }
 }
 
-priv fn broken(x0: f64, z0: f64, v: math.Vec3) -> f32 { -5.0 - 1.6 * noise2((x0 + v.x.to_f64()) / 3.0, (z0 + v.z.to_f64()) / 3.0, 91) }
+priv fn broken(x0: f64, z0: f64, v: math.Vec3) -> f32 { -5.0 - 1.6 * kit.noise2((x0 + v.x.to_f64()) / 3.0, (z0 + v.z.to_f64()) / 3.0, 91) }
 
 /// The side of a round piece cut out of the world: its layers down to a broken underside.
 priv fn rim(mut m: Mesh, mid: f32, round: f32, x0: f64, z0: f64) {
@@ -460,16 +460,16 @@ priv fn rim(mut m: Mesh, mid: f32, round: f32, x0: f64, z0: f64) {
             let q = m.corners[b].pos
             let out = false
             for s in 0..36 {
-                let e = around(s.to_f32() / 36.0 * std.f32.TAU)
+                let e = kit.around(s.to_f32() / 36.0 * std.f32.TAU)
                 if (p.x - mid) * e.x + (p.z - mid) * e.z > round - 0.002 && (q.x - mid) * e.x + (q.z - mid) * e.z > round - 0.002 { out = true }
             }
             if !out { continue }
-            let nor = unit3(v3(p.x + q.x - 2.0 * mid, 0.0, p.z + q.z - 2.0 * mid))
-            let one = Corner { pos: p, nor, color: v3(0.0, 1.0, 0.0), kind: LAND }
+            let nor = kit.unit3(kit.v3(p.x + q.x - 2.0 * mid, 0.0, p.z + q.z - 2.0 * mid))
+            let one = Corner { pos: p, nor, color: kit.v3(0.0, 1.0, 0.0), kind: LAND }
             let c0 = m.dot(one)
             let c1 = m.dot(Corner { pos: q, ..one })
-            let c2 = m.dot(Corner { pos: v3(p.x, broken(x0, z0, p), p.z), ..one })
-            let c3 = m.dot(Corner { pos: v3(q.x, broken(x0, z0, q), q.z), ..one })
+            let c2 = m.dot(Corner { pos: kit.v3(p.x, broken(x0, z0, p), p.z), ..one })
+            let c3 = m.dot(Corner { pos: kit.v3(q.x, broken(x0, z0, q), q.z), ..one })
             m.tri(c0, c2, c3)
             m.tri(c0, c3, c1)
         }
@@ -492,10 +492,10 @@ pub fn arch(mut m: Mesh, b: Bridge, x0: f64, z0: f64, level: u32) {
             let (sn, cs) = std.f32.sin_cos(a)
             // Across, from -1 to 1. The upper half is the way one walks on, the lower half the arch.
             let k = std.f32.clamp(cs * 1.08, -1.0, 1.0)
-            let rough = 0.5 * noise3(v3(u * long * 0.35, cs * 1.6, sn * 1.6 + (b.seed % 50).to_f32()), 71)
+            let rough = 0.5 * kit.noise3(kit.v3(u * long * 0.35, cs * 1.6, sn * 1.6 + (b.seed % 50).to_f32()), 71)
             let y = if sn > 0.0 { b.deck(u) - 0.35 * std.f32.pow(k.abs(), 10.0) } else { b.deck(u) - b.thick(u) * (std.f32.sqrt(std.f32.max(0.0, 1.0 - k * k * 0.9)) + 0.18 * rough) }
             let v = b.half(u) * k * (1.0 + (if sn > 0.0 { 0.0 } else { 0.12 * rough }))
-            s.dots.push(Corner { pos: v3((px - x0).to_f32() - ez * v, y, (pz - z0).to_f32() + ex * v), color: v3(0.0, 1.0, 1.0), kind: LAND, sky: if sn > 0.0 { 1.0 } else { 0.62 } })
+            s.dots.push(Corner { pos: kit.v3((px - x0).to_f32() - ez * v, y, (pz - z0).to_f32() + ex * v), color: kit.v3(0.0, 1.0, 1.0), kind: LAND, sky: if sn > 0.0 { 1.0 } else { 0.62 } })
         }
     }
     s.weave(0, cols, rows)
@@ -504,8 +504,8 @@ pub fn arch(mut m: Mesh, b: Bridge, x0: f64, z0: f64, level: u32) {
 
 /// Falling water: a sheet of two skins that leaves the crack in the wall and comes down in the river.
 priv fn pour(mut m: Mesh, s: Spring, x0: f64, z0: f64, level: u32) {
-    let side = v3(-s.oz, 0.0, s.ox)
-    let lip = v3((s.x - x0).to_f32(), s.y, (s.z - z0).to_f32())
+    let side = kit.v3(-s.oz, 0.0, s.ox)
+    let lip = kit.v3((s.x - x0).to_f32(), s.y, (s.z - z0).to_f32())
     let cols: u64 = if level < 2 { 5 } else { 3 }
     let rows: u64 = if level < 2 { 12 } else { 7 }
     for layer in 0..(if level < 2 { 2u64 } else { 1u64 }) {
@@ -514,11 +514,11 @@ priv fn pour(mut m: Mesh, s: Spring, x0: f64, z0: f64, level: u32) {
             let t = j.to_f32() / (rows - 1).to_f32()
             let drop = (s.y + 0.1) * t * t
             let wide = s.wide * 0.5 * (0.8 + 0.7 * t) * (if layer == 0 { 1.0 } else { 0.62 })
-            let far = -0.9 + 0.9 * step01(0.0, 0.12, t) + s.out(drop) + 0.22 * layer.to_f32()
+            let far = -0.9 + 0.9 * kit.step01(0.0, 0.12, t) + s.out(drop) + 0.22 * layer.to_f32()
             for i in 0..cols {
                 let u = i.to_f32() / (cols - 1).to_f32() * 2.0 - 1.0
-                let pos = lip.add(side.scale(u * wide)).add(v3(s.ox, 0.0, s.oz).scale(far + 0.25 * (1.0 - u * u))).add(v3(0.0, -drop, 0.0))
-                let _ = m.dot(Corner { pos, nor: unit3(side.scale(u * 0.8).add(v3(s.ox, 0.2, s.oz))), kind: FALL, color: v3(rnd(std.f64.floor(s.x).to_i64(), 3, 5), 0.5 * layer.to_f32(), 1.0), sky: sat(s.y / 40.0), u, v: t })
+                let pos = lip.add(side.scale(u * wide)).add(kit.v3(s.ox, 0.0, s.oz).scale(far + 0.25 * (1.0 - u * u))).add(kit.v3(0.0, -drop, 0.0))
+                let _ = m.dot(Corner { pos, nor: kit.unit3(side.scale(u * 0.8).add(kit.v3(s.ox, 0.2, s.oz))), kind: FALL, color: kit.v3(kit.rnd(std.f64.floor(s.x).to_i64(), 3, 5), 0.5 * layer.to_f32(), 1.0), sky: kit.sat(s.y / 40.0), u, v: t })
             }
         }
         for j in 0..rows - 1 {
