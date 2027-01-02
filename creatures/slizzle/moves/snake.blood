@@ -1,6 +1,5 @@
 /// How a fire snake moves over the ground, and how its body follows it through the air. It knows nothing of the world: `Around` says how high the ground is and how far
-/// the way is free. It can leap, see blaze_lunge.blood, but it can't fly, and it can't go into water: what form a kind of ground is closed to stands in
-/// creature.blood, and `Around.of` counts such ground as the end of the way.
+/// the way is free. It can leap, see blaze_lunge.blood, but it can't fly.
 ///
 /// It leaves a trail of places behind, along which its body follows, so its tail only ever lies where its head has been.
 /// The same numbers and the same wishes give the same way on every device.
@@ -10,7 +9,7 @@ namespace slizzle_moves
 pub const PATH: u64 = 24
 /// How far ahead it feels, in metres.
 pub const FEEL: f32 = 5.0
-/// It stops this far before water, a wall or an edge.
+/// It stops this far before a wall or an edge.
 pub const SHY: f32 = 0.45
 /// It gets over what rises or falls no steeper than this, in metres a metre.
 pub const STEEP: f32 = 1.1
@@ -115,7 +114,6 @@ pub fn Around.of(s: Snake, up: f32, ask: (f64, f64) -> rules.Spot) -> Around {
 pub fn clear(s: Snake, aim: f32, far: f32, ask: (f64, f64) -> rules.Spot) -> f32 { feel(s, aim, far, EASY, ask).0 }
 
 priv fn feel(s: Snake, aim: f32, far: f32, up: f32, ask: (f64, f64) -> rules.Spot) -> (f32, Face) {
-    let f = form(s.stage)
     let (sn, cs) = std.f32.sin_cos(aim)
     let step: f32 = 0.25
     let d: f32 = 0.0
@@ -128,7 +126,7 @@ priv fn feel(s: Snake, aim: f32, far: f32, up: f32, ask: (f64, f64) -> rules.Spo
     while d < far {
         let next = std.f32.min(d + step, far)
         let spot = ask(s.x + (sn * next).to_f64(), s.z + (cs * next).to_f64())
-        if spot.solid || !f.may_enter(spot.kind, spot.depth) { return (if rise != 0.0 { from } else { d }, first) }
+        if spot.solid { return (if rise != 0.0 { from } else { d }, first) }
         let more = spot.height - before
         if more.abs() > STEEP * (next - d) + 0.02 {
             if rise * more <= 0.0 {

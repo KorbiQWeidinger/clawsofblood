@@ -8,7 +8,7 @@ namespace play
 
 /// The side of a square. Mirrored in biomes/voltwood: a tile of `TILE` metres has `PATCH` of them up close.
 const PAVING: f64 = voltwood.TILE.to_f64() / voltwood.PATCH.to_f64()
-/// He sinks into water no deeper than this.
+/// Who is at home in the air sinks into water and lava no deeper than this.
 const WADE: f32 = 0.22
 /// How far around him brooks have to be known, and after how many metres they are looked for again.
 const BROOKS: f64 = 34.0
@@ -73,7 +73,7 @@ pub fn Floor.at(mut g: Floor, above: echospire.Above, x: f64, y: f32, z: f64) ->
         // The ends of a bridge lie inside its walls.
         if above.top(x, y + 0.8, z) is .Some(high) { if high >= s.top() { return Step { high, some: true } } }
         let high = std.f32.max(s.height, s.top() - WADE)
-        return if bars(s) || high >= y + 0.8 { best } else { Step { high, wet: std.f32.min(s.depth, WADE), some: true } }
+        return if high >= y + 0.8 { best } else { Step { high, wet: std.f32.min(s.depth, WADE), some: true } }
     }
     if g.shards.len() == 0 { return best }
     let fx = x / PAVING
@@ -96,7 +96,8 @@ pub fn Floor.at(mut g: Floor, above: echospire.Above, x: f64, y: f32, z: f64) ->
         let high = std.f32.max(h, level - WADE)
         if high < y + 0.8 && (!best.some || high > best.high) { best = Step { high, wet, some: true } }
     }
-    best
+    // Between the islands lies the floor deep in the mist.
+    if best.some { best } else { Step { high: voltwood.depths(x, z), some: true } }
 }
 
 /// From this height on he looks for ground to land on.

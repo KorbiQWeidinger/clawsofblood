@@ -1,0 +1,81 @@
+/// Everybody pulls himself up onto a step of a few metres, and who can run up walls falls off them on his back.
+namespace play
+
+/// Firm ground that hardly slopes before a wall in a biome that rises by something between the two heights within a metre: where to
+/// start, 3 metres from it, which way it is, and how high its top is.
+priv fn before_wall(biome: u32, least: f32, most: f32, want: u64) -> Vec<(f64, f64, f32, f32)> {
+    let all: Vec<(f64, f64, f32, f32)> = []
+    for q in 0..6000u32 {
+        if all.len() >= want { break }
+        let x = (voltwood.rnd(q.to_i64(), 5, 91).to_f64() - 0.5) * 4000.0
+        let z = (voltwood.rnd(q.to_i64(), 9, 92).to_f64() - 0.5) * 4000.0
+        if border.within(biome, x, z) < 60.0 { continue }
+        let yaw = q.to_f32() % 6.0 - 3.0
+        let (s, c) = std.f32.sin_cos(yaw)
+        // How high it is so many half metres on.
+        let high: [f32; 40] = [-1000.0; 40]
+        for i in 0..40u64 {
+            let there = spot(biome, x + (s * 0.5 * i.to_f32()).to_f64(), z - (c * 0.5 * i.to_f32()).to_f64())
+            if there.kind == rules.FIRM { high[i] = there.top() }
+        }
+        for i in 8..34u64 {
+            let up = high[i + 2] - high[i]
+            let fits = up > least && up < most && (up > 10.0 || (high[i + 4] - high[i + 2]).abs() < 0.3)
+            for k in i - 7..i { fits = fits && (high[k] - high[i]).abs() < 0.5 }
+            if !fits { continue }
+            let far = 0.5 * (i.to_f32() - 6.0)
+            all.push((x + (s * far).to_f64(), z - (c * far).to_f64(), yaw, high[i + 2]))
+            break
+        }
+    }
+    all
+}
+
+test "the one world: everybody on feet pulls himself up onto a step of two metres" {
+    if !border.OPEN { return }
+    let steps = before_wall(border.CINDERSCAR, 1.5, 2.5, 3)
+    assert steps.len() == 3
+    let low = ""
+    for (x, z, yaw, high) in steps {
+        for form in all_first() {
+            if form_of(form).long > 0.0 || !walks(hoozap_moves.Bird { form }) { continue }
+            let (b, m, floor, wood) = put_at(form, x, z)
+            b.yaw = yaw
+            let up = false
+            for _ in 0..90 {
+                goes(mut m, mut b, hoozap_moves.Wish { go: 1.0, aim: yaw, free: true }, mut floor, wood, 0.1)
+                if b.posture == 0 && b.y.to_f32() - b.body().stand() > high - 0.3 { up = true; break }
+            }
+            if !up { low = "${low}${form} at ${std.f64.round(x)} ${std.f64.round(z)}: ${b.y.to_f32() - b.body().stand() - high}, " }
+        }
+    }
+    assert low == ""
+}
+
+test "the one world: a scorpion runs up a high wall, falls off on its back and comes up again, and who can't stays below" {
+    if !border.OPEN { return }
+    let walls = before_wall(border.ECHOSPIRE, 12.0, 90.0, 2)
+    assert walls.len() == 2
+    for (x, z, yaw, _high) in walls {
+        for form in [SCORPIONS * rules.FORMS_EACH, WOLVES * rules.FORMS_EACH] {
+            let (b, m, floor, wood) = put_at(form, x, z)
+            b.yaw = yaw
+            let from = b.y
+            let most = from
+            let seen: [bool; 5] = [false; 5]
+            for _ in 0..90 {
+                goes(mut m, mut b, hoozap_moves.Wish { go: 1.0, aim: yaw, free: true }, mut floor, wood, 0.1)
+                most = std.f64.max(most, b.y)
+                seen[b.posture.to_u64()] = true
+                // What the others see of it is the same.
+                let (o, _, _) = unpack(pack(b, Stand {}, Coming {}), b.x, b.y, b.z)
+                assert o.posture == b.posture
+                if seen[RIGHTS.to_u64()] && b.posture == 0 { break }
+            }
+            let runs = form_of(form).runs_up > 0.0
+            for k in 1..5u64 { assert seen[k] == runs }
+            assert (most - from > 5.0) == runs
+            assert b.posture == 0 && (b.y - from).abs() < 1.0
+        }
+    }
+}

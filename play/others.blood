@@ -11,7 +11,7 @@ namespace play
 /// b how long ago it began, in hundredths of a second.
 ///
 /// On the ground, with `GROUND`, the place in a step stands in c instead of the beat and how steep his way is in b instead
-/// of the tuck.
+/// of the tuck. The flags then also say how he is held, see walls.blood.
 ///
 /// d: what is left of his health in 255 parts, and 0 only when he is beaten; his level in 7 bits; `SPARED` while nobody may
 /// fight him yet; `STUNNED` while he is paralyzed; his full health in fives in 7 bits; and in the highest 8 his form: the
@@ -26,6 +26,8 @@ const SPARED: u32 = 1 << 15
 const STUNNED: u32 = 1 << 16
 const HEALTH_AT: u32 = 17
 const WHICH: u32 = 24
+/// Where among the flags his posture stands, see walls.blood.
+const POSTURE_AT: u32 = 3
 
 fn narrow(x: f32, from: f32, to: f32, steps: f32) -> u32 { std.f32.round(std.f32.clamp((x - from) / (to - from), 0.0, 1.0) * steps).to_u32() }
 fn widen(n: u32, from: f32, to: f32, steps: f32) -> f32 { from + (to - from) * n.to_f32() / steps }
@@ -56,7 +58,7 @@ pub fn pack(b: hoozap_moves.Bird, s: Stand, birth: Coming) -> [u32; 4] {
     let yaw = narrow(b.yaw, -std.f32.PI, std.f32.PI, 65535.0)
     if birth.age >= 0.0 { return [yaw | ((birth.seed & 0xffff) << 16), narrow(birth.age, 0.0, 655.35, 65535.0), BORN << 24, s.word(b.form)] }
     let foot = b.on == .Ground
-    let flags = (if b.beating { BEATING } else { 0u32 }) | (if foot { GROUND } else if b.on == .Landing { LANDS } else { 0u32 })
+    let flags = (if b.beating { BEATING } else { 0u32 }) | (if foot { GROUND } else if b.on == .Landing { LANDS } else { 0u32 }) | (std.num.min(b.posture, RIGHTS) << POSTURE_AT)
     [
         yaw | (narrow(b.climb, -1.6, 1.6, 65535.0) << 16),
         narrow(b.bank, -1.6, 1.6, 255.0) | (narrow(b.speed, 0.0, 42.5, 255.0) << 8) | (narrow(b.effort, 0.0, 1.0, 255.0) << 16) | (if foot { narrow(b.slope, -1.0, 1.0, 255.0) } else { narrow(b.tuck, 0.0, 1.0, 255.0) } << 24),
@@ -85,7 +87,7 @@ pub fn unpack(form: [u32; 4], x: f64, y: f64, z: f64) -> (hoozap_moves.Bird, Com
         effort: widen((b >> 16) & 0xff, 0.0, 1.0, 255.0), tuck: if foot { 0.0 } else { widen(b >> 24, 0.0, 1.0, 255.0) }
         slope: if foot { widen(b >> 24, -1.0, 1.0, 255.0) } else { 0.0 }, on: if foot { .Ground } else if how == LANDS { .Landing } else { .Air }
         beat: if foot { 0.0 } else { part }, pace: if foot { part } else { 0.0 }, load: widen((c >> 8) & 0xff, -0.5, 3.6, 255.0)
-        lean: widen((c >> 16) & 0xff, -1.0, 1.0, 255.0), beating: flags & BEATING != 0, swift: ABOUT
+        lean: widen((c >> 16) & 0xff, -1.0, 1.0, 255.0), beating: flags & BEATING != 0, swift: ABOUT, posture: if foot { std.num.min((flags >> POSTURE_AT) & 7, RIGHTS) } else { 0 }
     }, Coming {}, stand)
 }
 
@@ -149,7 +151,8 @@ pub fn Other.step(mut o: Other, dt: f32) {
         return
     }
     // He goes on as he was going, for as long as no news come.
-    let v = goal.way().scale(goal.speed * dt)
+    // At a wall and on his back his speed only moves his legs.
+    let v = goal.way().scale(if goal.posture == 0 { goal.speed * dt } else { 0.0 })
     o.goal.x += v.x.to_f64()
     o.goal.y += v.y.to_f64()
     o.goal.z += v.z.to_f64()
@@ -163,7 +166,7 @@ pub fn Other.step(mut o: Other, dt: f32) {
         o.pose.follow(b, hoozap_moves.Wish {}, dt)
         return
     }
-    let v = b.way().scale(b.speed * dt)
+    let v = b.way().scale(if goal.posture == 0 { b.speed * dt } else { 0.0 })
     b.x += v.x.to_f64()
     b.y += v.y.to_f64()
     b.z += v.z.to_f64()
@@ -173,7 +176,9 @@ pub fn Other.step(mut o: Other, dt: f32) {
     b.y += (goal.y - b.y) * k
     b.z += (goal.z - b.z) * k
     let q = hoozap_moves.ease(9.0, dt)
-    b.yaw += nearest_turn(b.yaw, goal.yaw) * q
+    // From his back he comes up facing the other way.
+    b.yaw += nearest_turn(b.yaw, goal.yaw) * (if goal.posture == RIGHTS && b.posture != RIGHTS { 1.0 } else { q })
+    b.posture = goal.posture
     if b.yaw > std.f32.PI { b.yaw -= std.f32.TAU }
     if b.yaw < -std.f32.PI { b.yaw += std.f32.TAU }
     // On a trunk he turns round at once: halfway he would lie in the air.
@@ -217,6 +222,7 @@ pub fn Other.step(mut o: Other, dt: f32) {
             }
         }
     }
+    o.limbs.lies(b, dt)
     if walks(b) {
         if o.limbs.follow(mut b, o.attack, dt) {
             // News of where he was before he went off would only pull him back.

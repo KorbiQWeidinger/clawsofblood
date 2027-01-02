@@ -3,7 +3,7 @@
 /// world is like where it is, and what comes of it is written into its body.
 ///
 /// Deep water carries it. Without wings the flap button throws it up as high as a snake springs, from the ground and from the
-/// water; with wings it takes off. Out of the mist and off the lava it is thrown back onto the last firm ground.
+/// water; with wings it takes off.
 ///
 /// What an attack looks like and whom it hits both follow from [[wave]] in every step, so nobody is hit by what he can't see.
 namespace play
@@ -124,12 +124,13 @@ priv fn puddrake_moves.Dragon.put(mut d: puddrake_moves.Dragon, f: Feet) {
 /// Moves it by `dt` seconds, see [[Limbs.step]].
 fn Limbs.step_dragon(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack, wish: hoozap_moves.Wish, mut floor: Floor, wood: Wood, dt: f32) {
     m.mount(b)
+    m.wary = !wish.free
     b.failed += dt
     floor.near(b.x, b.z)
     let f = puddrake_moves.form(m.own.puddrake.body.form)
     let here = floor.lies(wood.above, m.own.puddrake.body.x, m.own.puddrake.body.y.to_f32(), m.own.puddrake.body.z, f)
     if m.own.puddrake.body.on != .Air { m.feel(m.own.puddrake.body.feet(), here, f, mut floor, wood, dt) }
-    let (go, aim) = m.treads(f, here, m.own.puddrake.body.on != .Ground, wish.go, wish.aim, dt)
+    let (go, aim) = m.treads(f, here, m.own.puddrake.body.y.to_f32(), m.own.puddrake.body.on == .Air || m.own.puddrake.body.on == .Leap, wish.go, wish.aim, dt)
     let w = rules.Wish { turn: wish.turn, climb: if m.own.puddrake.body.on == .Air { wish.climb } else { 0.0 }, flap: wish.flap, dive: wish.dive, go, aim }
     w = m.dive(w, wish.free, m.own.puddrake.body.on == .Water, here.water - puddrake_moves.draft(f) - m.own.puddrake.body.y.to_f32(), m.own.puddrake.body.yaw)
     if m.dived { w.climb = wish.climb }
@@ -140,7 +141,7 @@ fn Limbs.step_dragon(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Att
             m.ready = false
         }
         // Over mist and lava it does not land by itself while it is fast enough to fly on.
-        if !here.some && m.own.puddrake.body.speed > f.fly * CARRIES && m.own.puddrake.body.y.to_f32() < here.deadly + ALOFT { w.climb = std.f32.max(w.climb, 0.4) }
+        if !wish.free && m.shuns(here, m.own.puddrake.body.y.to_f32(), f) && m.own.puddrake.body.speed > f.fly * CARRIES && m.own.puddrake.body.y.to_f32() < here.ground + ALOFT { w.climb = std.f32.max(w.climb, 0.4) }
     } else {
         if m.own.puddrake.body.on == .Ground && wish.dive > 0.5 { w.go *= 0.4 }
         // It leaps once for each time the button is pressed.
@@ -150,11 +151,7 @@ fn Limbs.step_dragon(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Att
             w.flap = 0.0
         }
     }
-    let feet = m.own.puddrake.body.feet()
-    m.homeward(mut feet, mut w)
-    m.stepped(feet)
-    // How high its wings carry it counts from the mist and the lava too.
-    let near = puddrake_moves.Around { ground: if m.own.puddrake.body.on == .Air && !here.some { here.deadly } else { here.ground }, tilt: m.tilt, water: here.water }
+    let near = puddrake_moves.Around { ground: here.ground, tilt: m.tilt, water: here.water }
     if a.mark != m.mark && a.kind == puddrake_moves.WAVE_DASH && a.time < a.of.busy {
         m.mark = a.mark
         m.leapt(a)
@@ -164,8 +161,7 @@ fn Limbs.step_dragon(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Att
         if m.own.puddrake.body.on != .Leap { m.leaps = 0 }
     }
     let feet = m.own.puddrake.body.feet()
-    m.saved(mut feet, here)
-    m.stepped(feet)
+    m.rests(feet)
     m.driven(mut feet, mut b, m.own.puddrake.body.on == .Air, mut floor, wood, dt)
     m.stepped(feet)
     m.carry(mut b)
@@ -177,12 +173,12 @@ fn Limbs.step_dragon(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Att
 priv fn ground_for(known: bool, mut floor: Floor, above: echospire.Above, x: f64, y: f32, z: f64) -> (f32, f32) {
     if known {
         let l = floor.lies(above, x, y + 0.2, z, puddrake_moves.form(0))
-        return if l.some { (l.ground, l.water) } else { (-1000.0, -1000.0) }
+        return (l.ground, l.water)
     }
     let biome = border.here(x, z)
     if biome == border.VOLTWOOD { return (under(x, (y + 1.0).to_f64(), z), -1000.0) }
-    let s = spot(biome, x, z)
-    if s.kind == rules.WATERY && s.depth > 0.0 { (s.height, s.top()) } else { (s.top(), -1000.0) }
+    let l = lie(biome, x, z).bears(puddrake_moves.form(0))
+    (l.ground, l.water)
 }
 
 /// Lets a dash carry it, here and for other players: a leap where it aims, else over the ground and the water. Who swims goes on
@@ -422,7 +418,7 @@ fn plan_wave(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hooz
                 let flat = std.f32.max(std.f32.sqrt(p.ways[0].x * p.ways[0].x + p.ways[0].z * p.ways[0].z), 0.05)
                 p.goal = [b.x + (p.ways[0].x / flat * 8.0).to_f64(), b.y, b.z + (p.ways[0].z / flat * 8.0).to_f64()]
             }
-            p.goal[1] = std.f32.max(under(p.goal[0], p.goal[1] + 0.5, p.goal[2]), SEA).to_f64()
+            p.goal[1] = under(p.goal[0], p.goal[1] + 0.5, p.goal[2]).to_f64()
             let to = math.Vec3.new((p.goal[0] - b.x).to_f32(), (p.goal[1] - b.y).to_f32(), (p.goal[2] - b.z).to_f32())
             p.far = std.f32.max(to.length(), 0.1)
             p.ways = [to.scale(1.0 / p.far); 4]

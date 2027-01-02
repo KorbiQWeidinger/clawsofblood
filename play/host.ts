@@ -217,7 +217,7 @@ interface Window {
     }
   };
   // How the player stands, and those who are falling apart: where, for how long, and who it is.
-  const FALLEN = 2.2; const STATE = 10; let stateAt: At<Float32Array>, state = new Float32Array(STATE), down = false, falls: { who: number; at: number[]; since: number; seed: number; form: number }[] = []; const struck = new Map<number, number>();
+  const FALLEN = 2.2, PLACED = 16; const STATE = 11; let stateAt: At<Float32Array>, state = new Float32Array(STATE), down = false, falls: { who: number; at: number[]; since: number; seed: number; form: number }[] = []; const struck = new Map<number, number>();
   /** A strong and a weak hit are heard, whoever is hit: once each time the seconds since somebody's last hit begin again. */
   const hits = new Map<number, number>();
   const beat = () => {
@@ -227,7 +227,7 @@ interface Window {
   };
   const fight = (dt: number) => {
     x.play_state(id, flock, others, stateAt, STATE); state = new Float32Array(x.memory.buffer, stateAt, STATE).slice(); const [health, most, gone, , , , on] = state;
-    Rings.set('health', { part: health / most, of: [health, most].map(v => Math.ceil(v / most * Collection.strength().values[0])) as [number, number] }); Rings.struck({ since: state[3], met: state[8], slipped: state[9] }); beat(); Fights.on = on > 0;
+    Rings.set('health', { part: health / most, of: [health, most].map(v => Math.ceil(v / most * Collection.strength().values[0])) as [number, number], stopped: state[10] > 0 }); Rings.struck({ since: state[3], met: state[8], slipped: state[9] }); beat(); Fights.on = on > 0;
     // Kept longer than they are seen, so that somebody who stays listed as beaten does not leave twice.
     falls = falls.filter(f => (f.since += dt) < 6);
     const begin = (who: number, seed: number, form: number, at: ArrayLike<number>) => { if (!falls.some(f => f.who === who)) { falls.push({ who, seed, form, at: [at[0] + cam.x, at[1] + cam.y, at[2] + cam.z], since: 0 }); Births.part({ ...comer(Beast.of(Forms.species(form), seed)), seed: seed % 65536, x: at[0] + cam.x, y: at[1] + cam.y, z: at[2] + cam.z }); window.Sound?.play(Forms.plug(form).breaks, { metres: Math.hypot(at[0], at[1], at[2]) }); } };
@@ -354,7 +354,7 @@ interface Window {
       const [left, top] = places[i] ?? [50, 35]; word.style.left = `${left}%`; word.style.top = `${top - age * 5}%`;
     }
   };
-  let fall = () => {}, solid = (_clock: number) => 0, light = (_clock: number) => {};
+  let fall = () => {}, solid = (_clock: number) => 0, light = (_clock: number) => {}, steam = (_lens: Float32Array) => {};
   const open = async (f: Forest.Ground) => {
     forest = f; const gl = f.gl, [play, young] = await modules; x = play;
     viewAt = room(x, VIEW * 4); strikesAt = room(x, 1120); camAt = room(x, 48); limbsAt = room(x, LIMBS * 4); stateAt = room(x, STATE * 4); woodAt = room(x, WOODS * 56); showAt = room(x, WILDS * SHOWN * 4); seedAt = room(x, Math.max(WILDS, EGGS) * 4); eggAt = room(x, EGGS * 24);
@@ -375,7 +375,7 @@ interface Window {
     // Making the text may move the memory, so its buffer is only looked up afterwards.
     const read = (m: BloodModule, at: number, n: number) => new TextDecoder().decode(new Uint8Array(m.memory.buffer, at, n));
     const own = (i: number) => { const n = x.play_shader(i, textX, TEXT); return read(x, textX, n); };
-    const air = program(own(8), own(9)), shade = program(own(10), own(11)), scene = (fragment: string) => fragment.replace('void main(){', 'void bare_(){') + own(15);
+    const air = program(own(8), own(9)), places = program(own(12), own(13)), placed = room<Float32Array>(x, PLACED * 24 * 4), shade = program(own(10), own(11)), scene = (fragment: string) => fragment.replace('void main(){', 'void bare_(){') + own(15);
     // Every plugged creature gets ready what it draws its own attacks with, see plugs.ts.
     const tools = (p: Plug): PlugTools => ({ gl, x, program, shader: n => own(Plugs.shader(p.family, n)), scene, room: bytes => room(x, bytes), dye: (seed, form) => birds.kin(seed, form), tint: (seed, form) => birds.tint(seed, form) });
     const plugged = [...Plugs.all].sort((a, b) => (a.layer ?? 0) - (b.layer ?? 0)).flatMap(p => p.attacks ? [p.attacks(tools(p))] : []);
@@ -501,6 +501,12 @@ interface Window {
 
     // What flock.ts needs of him: his feet stand further back in the view.
     const body = new Float32Array(DRAWN), mine = () => { body.set(v.subarray(16, 80)); body.set(v.subarray(132, 140), 64); return body; };
+    // What is seen of everybody who is where he is not at home, over water and lava. See places.blood.
+    steam = lens => {
+      const n = Title.hidden || Title.part > 0 || evolution?.now ? 0 : x.play_places(id, flock, others, placed, PLACED * 24); if (!n) return;
+      const all = new Float32Array(x.memory.buffer, placed, n * PLACED); gl.useProgram(places.p); gl.uniform1i(places.u('uDepth'), 4); gl.uniformMatrix4fv(places.u('lens'), false, lens); gl.uniform1f(places.u('time'), clock % 1000);
+      gl.bindVertexArray(none); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); for (let i = 0; i < n; i++) { gl.uniform4fv(places.u('body'), all.subarray(i * PLACED, (i + 1) * PLACED)); gl.drawArrays(gl.TRIANGLES, 0, 26 * 6); } gl.blendFunc(gl.ONE, gl.ONE);
+    };
     /** He crackles before he strikes, and for a moment when he is hit. */
     solid = clock => {
       if (Title.part > 0) { const seed = seedOf(Title.parting), form = leftAs(Title.parting); return birds.solid([{ seed, numbers: leaver, form, body: limbs(0, form, farewell), me: true, whole: Title.part, tint: birds.tint(seed, form) }], clock); }
@@ -568,7 +574,7 @@ interface Window {
   const sign = (a: number) => `${a < -.05 ? '−' : '+'}${Math.abs(a).toFixed(1)}`;
   window.Flyer = {
     cam, open, seen,
-    arrival: Births.numbers, glow() { const lens = v.subarray(0, 16); if (!Title.part) Births.glow(lens, v[91], cam); Title.glow(lens); },
+    arrival: Births.numbers, glow() { const lens = v.subarray(0, 16); if (!Title.part) Births.glow(lens, v[91], cam); steam(lens); Title.glow(lens); },
     view(U, w, h) { if (Title.over) x.play_fly(id, 0, 0, 0, 0, 0, 0, 0, 0, w / h); see(h); Births.feel(cam); if (evolution?.glow) Births.numbers.set([seen[0], seen[1], seen[2], evolution.glow, ...birds.tint(seedOf(me), shape), 0]); U.set(v.subarray(0, 16), 0); U.set(v.subarray(80, 92), 20); },
     into: (w, h) => Drop.into(w, h), over(w, h) { Drop.draw(w, h); Title.write(w, h); Rings.draw(w, h); },
     solid: clock => solid(clock), light: clock => light(clock),

@@ -7,9 +7,8 @@ const DT: f32 = 1.0 / 60.0
 /// Flat rock without an end.
 priv fn rock(_x: f64, _z: f64) -> rules.Spot { rules.Spot {} }
 /// Water from 6 metres on, along +z.
-priv fn shore(_x: f64, z: f64) -> rules.Spot { rules.Spot { depth: 1.0, kind: if z > 6.0 { rules.WATERY } else { rules.FIRM } } }
+priv fn shore(_x: f64, z: f64) -> rules.Spot { rules.Spot { solid: z > 6.0 } }
 /// A river that is 2 metres wide, and a wall behind it that is one metre thick.
-priv fn river(_x: f64, z: f64) -> rules.Spot { rules.Spot { depth: 1.0, kind: if z > 6.0 && z < 8.0 { rules.WATERY } else { rules.FIRM } } }
 priv fn wall(_x: f64, z: f64) -> rules.Spot { rules.Spot { solid: z > 4.0 && z < 5.0 } }
 
 /// Does attack `kind` at `targets` from its beginning to its end. How much of its hurt each of them got.
@@ -78,17 +77,13 @@ test "he never goes into water or into what is solid, however he is sent there" 
     }
 }
 
-test "he digs through under a wall, but not under water, and comes out where he has room" {
+test "he digs through under a wall and comes out where he has room" {
     let m = Mole {}
     let .Some(through) = m.may_dig(0.0, 9.0, { x, z => wall(x, z) }) else { assert false; return }
     assert through == 9.0
     // Aimed into the wall he comes out before it.
     let .Some(before) = m.may_dig(0.0, 4.5, { x, z => wall(x, z) }) else { assert false; return }
     assert before > 2.0 && before < 3.2
-    let .Some(bank) = m.may_dig(0.0, 12.0, { x, z => river(x, z) }) else { assert false; return }
-    assert bank < 5.2
-    let close = Mole { z: 5.0 }
-    assert close.may_dig(0.0, 12.0, { x, z => river(x, z) }) is .None
 }
 
 test "Burrow takes him to the place, hits who stands there once, and nobody can hurt him under the ground" {

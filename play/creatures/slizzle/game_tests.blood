@@ -33,19 +33,15 @@ test "a snake runs over the ground of the forest where the stick points, faster 
     assert b.speed > hoozap_moves.RUN * SWIFT
 }
 
-test "wherever the largest snake goes for two minutes, it never gets lost and never stays in water" {
+test "wherever the largest snake goes for two minutes, it never gets lost" {
     let (b, m, floor) = snake_at(8, 40.0, -60.0)
     let landed: u32 = 0
-    let thrown: u32 = 0
-    let was = false
     for i in 0..7200u32 {
         let t = i.to_f32() / 60.0
         let w = hoozap_moves.Wish { go: 1.0, aim: 0.05 * t + std.f32.sin(t * 0.4), flap: if i % 180 < 10 { 1.0 } else { 0.0 } }
         m.step(mut b, hoozap_moves.Attack {}, w, hoozap_moves.Around { air: math.Vec3.new(0.0, 0.0, 0.0), ground: 0.0, ahead: [0.0; 6] }, mut floor, Wood {}, 1.0 / 60.0)
-        if m.thrown && !was { thrown += 1 }
-        was = m.thrown
         if !m.own.slizzle.air { landed += 1 }
-        assert b.y > SEA.to_f64() - 1.0
+        assert b.y > voltwood.DEPTHS.to_f64()
     }
     assert landed > 2000
 }
@@ -62,21 +58,6 @@ test "a spring takes it up a step it cannot climb, costs strength, and needs a n
     assert high > 4.5 && high < 5.2 && b.stamina < 0.9
     wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish { flap: 1.0 }, mut floor, 3.0)
     assert !m.own.slizzle.air
-}
-
-test "whoever falls into the mist is thrown back onto the ground he came from" {
-    let (b, m, floor) = snake_at(7, 0.0, 0.0)
-    wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 0.2)
-    let firm = [b.x, b.z]
-    // As if he had been pushed over an edge far below.
-    m.own.slizzle.air = true
-    m.own.slizzle.body.y = SEA.to_f64() + 1.0
-    m.own.slizzle.body.x += 6.0
-    b.x += 6.0
-    b.y = m.own.slizzle.body.y + b.body().stand().to_f64()
-    wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 6.0)
-    assert !m.own.slizzle.air
-    assert (b.x - firm[0]).abs() + (b.z - firm[1]).abs() < 4.0
 }
 
 test "a lunge carries it to its target and hits it once, the breath hurts in parts" {
@@ -214,12 +195,12 @@ test "a chain of leaps is measured from what he last stood on: high over the lan
         wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 0.2)
         assert m.stood
         // As if he had stood so much higher and had sprung off there, or as if the land under him were gone.
-        m.firm[1] += lifted
+        m.firm += lifted
         m.own.slizzle.air = true
         m.own.slizzle.body.y += lifted + 2.0
         b.y += lifted + 2.0
         let at = [b.x, b.y - b.body().stand().to_f64(), b.z]
-        assert m.set_off(at) == m.firm[1]
+        assert m.set_off(at) == m.firm
         b.reserve = 100.0
         b.stamina = 1.0
         let a = hoozap_moves.Attack { mark: 5 }
@@ -301,21 +282,6 @@ test "a leap at somebody at his own height gets dearer too" {
     assert ((1.0 - b.stamina) * 100.0 - 0.28 * 4.0).abs() < 0.001
     goes_on(mut m, mut b, mut a, mut floor)
     assert m.leaps == 3
-}
-
-test "whoever springs over an edge and lets go is back on firm ground soon" {
-    // Every third of 24 directions.
-    for third in 0..8u32 {
-        let turn = third * 3
-        let (b, m, floor) = snake_at(7, 0.0, 0.0)
-        let ways = hoozap_moves.Wish { go: 1.0, aim: turn.to_f32() * 0.2618 }
-        wait(mut m, mut b, hoozap_moves.Attack {}, ways, mut floor, 0.2)
-        // On and on until there is an edge.
-        let steps: u32 = 0
-        while !m.thrown && steps < 1800 { wait(mut m, mut b, hoozap_moves.Attack {}, ways, mut floor, 0.0168); steps += 1 }
-        wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 12.0)
-        assert !m.own.slizzle.air
-    }
 }
 
 /// Land made of steps: flat, but `rise` metres higher from four metres ahead on.

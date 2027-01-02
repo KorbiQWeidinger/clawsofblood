@@ -2,16 +2,14 @@
 /// what the forest is like where they are, and what comes of it is written into the [[hoozap_moves.Bird]] that everybody
 /// has as his body. So fights, the camera and other players need not know who somebody is. Here stands what all of them have.
 ///
-/// Voltwood is a land of islands above a warm mist. Whoever can't fly springs: the flap button throws him up, high enough for
-/// the next step of a cliff, and in the air he steers with the stick. Whoever falls into the mist or into water he can't bear
-/// is thrown out of it again, back toward the last firm ground, so nobody is ever lost.
+/// Whoever can't fly springs: the flap button throws him up, high enough for the next step of a cliff, and in the air he steers
+/// with the stick. There is ground everywhere, also deep in the mist of Voltwood, and everybody can go everywhere. What a place does
+/// with him follows from engine/rules/fare.blood.
 namespace play
 
 /// How high he springs, in metres, and what a spring costs, in parts of the stamina at the beginning.
 const SPRINGS: f32 = 5.0
 pub const SPRING_COST: f32 = 0.16
-/// How far above the last firm ground the mist throws him.
-const THROWS: f32 = 4.0
 /// How often he feels his way, in seconds.
 const FEELS: f32 = 0.05
 /// How high over the ground his way has to be free for what he spits, in metres.
@@ -30,12 +28,10 @@ pub struct Limbs {
     /// How far his way was free when he last felt it, to his left, ahead and to his right, in metres, and how long until he feels again.
     room: [f32; 3] = [5.0; 3]
     felt: f32 = 0.0
-    /// Whether he was thrown out of something.
-    pub thrown: bool = false
-    /// Whether he has let go of the button since the last spring, and the last firm ground he stood on.
+    /// Whether he has let go of the button since the last spring.
     ready: bool = false
-    firm: [f64; 3] = [0.0; 3]
-    /// Whether `firm` is really ground.
+    /// How high that was which he last stood on, once he has stood on something.
+    firm: f64 = 0.0
     stood: bool = false
     /// How many leaps he has made since he last lay on something.
     pub leaps: u32 = 0
@@ -43,9 +39,20 @@ pub struct Limbs {
     pub rose_from: f64 = 0.0
     /// How the ground slopes under him, see `Limbs.feel`.
     tilt: [f32; 2] = [0.0, 0.0]
-    /// How fast the ground he is on lets him be, in parts of his speed, and how fast and which way he went when he came onto ice.
+    /// How he fares where he is, how fast that lets him be, in parts of his speed, how fast and which way he goes while he comes round
+    /// slowly, and the clock he is thrown to and fro by.
+    pub fare: rules.Fare = rules.Fare {}
     pace: f32 = 1.0
     slid: [f32; 2] = [0.0, 0.0]
+    rocks: f32 = 0.0
+    /// How much he is thrown about right now.
+    writhes: f32 = 0.0
+    /// Him at a wall, and the posture his body has followed last, see walls.blood.
+    grip: Grip = Grip {}
+    stance: u32 = 0
+    /// Whether no player steers him, so that he keeps away from what hurts, and whether he walks or sinks deep under water.
+    wary: bool = false
+    pub sunk: bool = false
     /// The feet of a creature that stays on the ground, and how far its way ahead is free, see feet.blood.
     pub feet: Feet = Feet {}
     ahead: f32 = 1000.0
@@ -57,8 +64,7 @@ pub struct Limbs {
     pub dived: bool = false
 }
 
-/// The ground under somebody without wings, see [[Floor.at]]. Lava carries him here, and water has its surface there, so
-/// that it can throw him out as soon as he touches it.
+/// What is under somebody, see [[Floor.at]], with the top of water and of lava as it is.
 pub fn Floor.bears(mut floor: Floor, above: echospire.Above, x: f64, y: f32, z: f64) -> Step {
     let biome = border.here(x, z)
     if biome == border.VOLTWOOD { return floor.at(above, x, y, z) }
@@ -103,11 +109,28 @@ pub fn Limbs.trails(m: Limbs) -> math.Vec3 { if long_of(m.form) is .Some(l) { (l
 
 /// Moves him by `dt` seconds. `a` is his latest attack. Who is at home in the air flies, see `Bird.step`.
 pub fn Limbs.step(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack, wish: hoozap_moves.Wish, near: hoozap_moves.Around, mut floor: Floor, wood: Wood, dt: f32) {
-    let .Some(g) = kin(family_of(b.form)).gait else {
-        b.step(wish, near, dt)
-        return
-    }
-    (g.step)(mut m, mut b, a, wish, mut floor, wood, dt)
+    if kin(family_of(b.form)).gait is .Some(g) {
+        if !m.grips(mut b, a, wish, mut floor, wood, dt) {
+            (g.step)(mut m, mut b, a, wish, mut floor, wood, dt)
+            m.poised(b, dt)
+        }
+    } else { m.flies(mut b, wish, near, dt) }
+    b.stamina = std.f32.max(0.0, b.stamina - m.fare.tires * dt / b.reserve)
+}
+
+/// Who is at home in the air flies as his book says. On the ground what lies there does the same with him as with everybody.
+priv fn Limbs.flies(mut m: Limbs, mut b: hoozap_moves.Bird, wish: hoozap_moves.Wish, near: hoozap_moves.Around, dt: f32) {
+    let biome = border.here(b.x, b.z)
+    let y = (b.y - b.body().stand().to_f64()).to_f32()
+    let here = if biome == border.VOLTWOOD { Lie { ground: near.ground } } else { lie(biome, b.x, b.z) }
+    // He stands on the top of it, see `WADE`.
+    if here.kind == rules.WATERY && here.deep < form_of(b.form).wade { here = Lie { ground: near.ground, heat: here.heat } }
+    if here.water > here.ground { here = Lie { ground: here.water - WADE, water: -1000.0, deep: WADE, ..here } }
+    let (go, aim) = m.treads(form_of(b.form), here, y, b.on != .Ground, wish.go, wish.aim, dt)
+    let swift = b.swift
+    b.swift *= m.pace
+    b.step(hoozap_moves.Wish { go, aim, ..wish }, near, dt)
+    b.swift = swift
 }
 
 /// The same for somebody who is moved from elsewhere, another player: his body follows where `b` goes. Only his own dashes
@@ -115,6 +138,18 @@ pub fn Limbs.step(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack
 pub fn Limbs.follow(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack, dt: f32) -> bool {
     let .Some(g) = kin(family_of(b.form)).gait else { return false }
     (g.follow)(mut m, mut b, a, dt)
+}
+
+/// For who is moved from elsewhere: how he fares follows from where he is.
+pub fn Limbs.lies(mut m: Limbs, b: hoozap_moves.Bird, dt: f32) {
+    m.befalls(fares(b), dt)
+    m.poised(b, dt)
+}
+/// Takes note of how he fares, and throws him about if he struggles.
+fn Limbs.befalls(mut m: Limbs, fare: rules.Fare, dt: f32) {
+    m.fare = fare
+    m.rocks = (m.rocks + dt) % 1000.0
+    m.writhes += ((if m.stance == LIES { 0.9 } else { fare.sways }) - m.writhes) * hoozap_moves.ease(5.0, dt)
 }
 
 /// How he holds himself: what the drawing of those who fly gets from [[hoozap_moves.Pose]], here only which way he looks and that his
@@ -129,8 +164,15 @@ pub fn Limbs.pose(m: Limbs, mut p: hoozap_moves.Pose, b: hoozap_moves.Bird) {
         return
     }
     let (s, c) = std.f32.sin_cos(b.yaw)
-    p.crown = math.Vec3.new(0.0, 1.0, 0.0)
-    p.chest = math.Vec3.new(s, 0.0, -c)
+    // Whoever struggles rolls and pitches, and at a wall he stands upright or falls on his back.
+    let roll = m.grip.roll + m.writhes * (0.45 * std.f32.sin(m.rocks * 4.3) + 0.25 * std.f32.sin(m.rocks * 7.9 + 2.0))
+    let nods = m.grip.pitch + m.writhes * (0.30 * std.f32.sin(m.rocks * 3.4 + 1.0) + 0.20 * std.f32.sin(m.rocks * 8.7))
+    let left = math.Vec3.new(-c, 0.0, -s)
+    let way = math.Vec3.new(s, 0.0, -c)
+    let up = math.Vec3.new(0.0, 1.0, 0.0)
+    p.chest = way.scale(std.f32.cos(nods)).add(up.scale(std.f32.sin(nods)))
+    let crown = up.scale(std.f32.cos(nods)).sub(way.scale(std.f32.sin(nods)))
+    p.crown = crown.scale(std.f32.cos(roll)).add(left.scale(std.f32.sin(roll)))
     p.left = p.crown.cross(p.chest)
     p.heave = if kin(family_of(b.form)).grounded { -b.body().stand() } else { 0.0 }
     holds_itself(mut p, if kin(family_of(b.form)).gait is .Some(g) { (g.joints)(m) } else { [0.0f32; 36] })
@@ -138,16 +180,3 @@ pub fn Limbs.pose(m: Limbs, mut p: hoozap_moves.Pose, b: hoozap_moves.Bird) {
     p.joints[8] += 0.25 * b.shakes
     p.joints[10] += 0.50 * b.shakes
 }
-
-/// Whoever has never stood anywhere, as somebody who flew until now, is sent to some ground close by the place `x`, `z`.
-fn Limbs.recall(mut m: Limbs, x: f64, z: f64) {
-    if m.stood { return }
-    m.stood = true
-    for wide in [60.0f32, 250.0] {
-        if settle_on_foot(m.form, 1, (x, z), wide, 1) is .Some(w) {
-            m.firm = [w.bird.x, w.bird.y, w.bird.z]
-            return
-        }
-    }
-}
-
