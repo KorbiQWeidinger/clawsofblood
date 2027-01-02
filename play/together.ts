@@ -395,5 +395,7 @@ const Account = (() => {
     go() { if (Collection.side) Menu.open('leave'); else Title.quit(); },
     build(page) { page.append(pane('If you are in a fight, the computer plays on for you, and you can lose your creature.'), acts(button('Stay', () => Menu.close()), button('Leave', () => Title.quit()))); },
   });
-  Together.changed(() => { fills(); dot.hidden = !Together.on; count.textContent = String(Together.near); metres.textContent = Together.near && Together.closest >= 0 ? `${Together.closest} m` : ''; dot.setAttribute('aria-label', status()); if (!note && !document.activeElement?.matches('textarea,input')) Menu.redraw(); });
+  // Only when the page would say something else: a button that is built anew under a finger loses the press.
+  let told = '';
+  Together.changed(() => { fills(); dot.hidden = !Together.on; count.textContent = String(Together.near); metres.textContent = Together.near && Together.closest >= 0 ? `${Together.closest} m` : ''; dot.setAttribute('aria-label', status()); const fresh = `${Together.on} ${status()}`; if (fresh === told) return; told = fresh; if (!note) Menu.redraw(); });
 })();
