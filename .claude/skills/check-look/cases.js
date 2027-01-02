@@ -259,16 +259,19 @@ const menus = (species, how) => async t => { await game(t, species); await stand
 
 const touch = species => async t => {
   await open(t, species); await t.picture('title'); t.at('the title'); await t.page.locator('#go-offline').tap({ timeout: 9000 }); t.at('the entrance');
-  await begin(t, FORM[species]); await t.picture('game'); await stand(t);
+  await begin(t, FORM[species]); await t.picture('game');
+  // Where the sticks, A and B rest, measured before `stand` presses a key: that hides them until the next touch.
+  t.at('the sticks'); const rest = await t.page.evaluate(() => [...document.getElementById('sticks').children].map(e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })); if (rest.some(([x, y]) => !x || !y)) fail('the sticks are not there');
+  await stand(t);
   const line = await t.page.context().newCDPSession(t.page), { width, height } = t.page.viewportSize(), send = (type, ...at) => line.send('Input.dispatchTouchEvent', { type, touchPoints: at.map(([x, y], id) => ({ x, y, id })) });
   /** A thumb comes down, goes `dx`, `dy` and stays there until `test` holds. */
   const thumb = async (x, y, dx, dy, what, test, arg) => { await send('touchStart', [x, y]); for (let i = 1; i <= 4 && (dx || dy); i++) await send('touchMove', [x + dx * i / 4, y + dy * i / 4]); try { await t.until(what, test, arg, 8); } finally { await send('touchEnd'); } };
-  const left = width * .2, right = width * .75, low = height * .6, rest = i => t.page.evaluate(i => { const r = document.getElementById('sticks').children[i].getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, i); let a = await now(t);
+  const left = width * .2, right = width * .75, low = height * .6; let a = await now(t);
   // With the sticks, as the game begins; then the switch, and the same without them.
-  await thumb(...await rest(0), 0, -50, 'him to run with the left stick', a => Math.hypot(seen.now.x - a.x, seen.now.z - a.z) > 4, a);
-  let yaw = await t.page.evaluate(() => voltwood.cam.yaw); await thumb(...await rest(1), 50, 0, 'the right stick to turn the view', yaw => Math.abs(voltwood.cam.yaw - yaw) > .5, yaw);
-  await stand(t); a = await now(t); await thumb(...await rest(2), 0, 0, 'him to leave the ground with A', a => seen.now.y > a.y + 3, a); await t.picture('up-with-a');
-  a = await now(t); await thumb(...await rest(3), 0, 0, 'him to go down with B', a => seen.now.y < a.y - 1, a);
+  await thumb(...rest[0], 0, -50, 'him to run with the left stick', a => Math.hypot(seen.now.x - a.x, seen.now.z - a.z) > 4, a);
+  let yaw = await t.page.evaluate(() => voltwood.cam.yaw); await thumb(...rest[1], 50, 0, 'the right stick to turn the view', yaw => Math.abs(voltwood.cam.yaw - yaw) > .5, yaw);
+  await stand(t); a = await now(t); await thumb(...rest[2], 0, 0, 'him to leave the ground with A', a => seen.now.y > a.y + 3, a); await t.picture('up-with-a');
+  a = await now(t); await thumb(...rest[3], 0, 0, 'him to go down with B', a => seen.now.y < a.y - 1, a);
   await t.page.locator('#open').tap(); await t.page.locator('.turn,.row', { hasText: 'Settings' }).last().tap(); await t.page.locator('[role=switch]', { hasText: 'Touch controls' }).tap(); await t.picture('switch');
   await t.page.locator('#back').tap(); await t.page.locator('#back').tap(); if (await t.page.locator('#sticks').isVisible()) fail('the switch does not take the sticks away');
   await stand(t); a = await now(t);
