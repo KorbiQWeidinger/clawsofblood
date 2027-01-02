@@ -1,11 +1,9 @@
 // The things of Cinderscar one at a time: has versions of the assets in biomes/cinderscar/gallery.blood carved and says where they
-// stand. Used by the page of one asset (assets.ts) and by the live tiles of the index (tiles.ts).
+// stand. Used by the page of one asset (stage.ts) and by the live tiles of the index (tiles.ts).
 
 /** What `Cinderscar` needs beside a canvas, and what a page with assets gets back. */
 interface Window { CinderscarPieces: (o: Omit<Cinder.Options, 'plan' | 'alone'>) => Promise<Cinder.Workshop> }
 declare namespace Cinder {
-  /** One line of ASSETS. */
-  interface Asset { id: number; word: string; name: string; wide: number; tall: number; how: string; own: number[] }
   /** One version of an asset. `r`, `lo` and `hi` are its reach sideways, down and up, guessed until it has been carved. */
   interface Piece { asset: Asset; number: number; forms: Form[]; slot: number; seen: number; stand: Standing; readonly r: number; readonly lo: number; readonly hi: number; readonly there: boolean }
   interface Workshop {
@@ -31,12 +29,12 @@ window.CinderscarPieces = async o => {
     if (frame % 120 === 0) tidy();
   } });
   const { x } = world, at = world.alloc<Uint8Array>(8192), n = x.cinderscar_assets(at, 8192);
-  const assets = new TextDecoder().decode(new Uint8Array(x.memory.buffer, at, n)).trim().split('\n').map((line): Cinder.Asset => {
+  const assets = new TextDecoder().decode(new Uint8Array(x.memory.buffer, at, n)).trim().split('\n').map((line): Asset => {
     const [id, word, name, wide, tall, how, own] = line.split('|'); return { id: +id, word, name, wide: +wide, tall: +tall, how, own: own ? own.split(',').map(Number) : [] };
   });
-  const ground: Cinder.Asset = { id: 0, word: '', name: '', wide: 1, tall: 0, how: 'ground', own: [] };
+  const ground: Asset = { id: 0, word: '', name: '', wide: 1, tall: 0, how: 'ground', own: [] };
 
-  const grow = (a: Cinder.Asset, number: number, alone?: number): Cinder.Piece => {
+  const grow = (a: Asset, number: number, alone?: number): Cinder.Piece => {
     const k = [a.id, number, alone ?? ''].join('/'), had = kept.get(k); if (had) return had;
     let slot = world.shapes.findIndex(s => !s); if (slot < 0) slot = world.shapes.length;
     const order = (lod: number) => world.order(`${k}/${lod}`, 'gallery', [a.id, number, lod], -lod), forms = a.how === 'shape' && alone === undefined ? [0, 1, 2, 3].map(order) : Array<Cinder.Form>(4).fill(order(alone ?? 0));

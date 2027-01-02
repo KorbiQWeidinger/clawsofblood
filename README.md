@@ -84,7 +84,8 @@ never `/claws.png`.
 - `biomes/border/`, `biomes/world.sh` and `biomes/lands.ts`: how the biomes make one world in the game, see `docs/worlds.md`, "The one world".
 - `biomes/<name>/`: one package per biome and the page of its endless land, drawn by its `host.ts`. `biomes/voltwood/parts/` shows each plant, tree and
   rock alone or six versions side by side. A version is a number: `?fern=4821` always grows the same fern with the forest's own code.
-  What there is to see is listed in `gallery.blood`; a new plant needs one line in `ASSETS` and one in `grow` there, and then also stands in the index. `island/` is a small piece of the land.
+  What there is to see is listed in `gallery.blood`; a new plant needs one line in `ASSETS` and one in `grow` there, and then also stands in the index.
+  The page for that is the same for every biome, in `biomes/parts/`; `parts/stage.ts` of a biome says what is its own. `island/` is a small piece of the land.
 - `play/`: the game, at `/`, and the same page again to test him in the empty forest. `land.blood` is where creature and biome meet: it fills `Around`
   from Voltwood and keeps him out of rock and trees. `controls.ts` reads controller, touch, keyboard and mouse and lists every move for the menu;
   attack combos go into its `COMBOS`, and `attacks.ts` holds which attack of each type the player has chosen. The forest's own host draws the picture and asks `window.Flyer`, made in `host.ts`, for the camera and the bird.

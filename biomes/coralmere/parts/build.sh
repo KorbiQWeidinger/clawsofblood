@@ -1,12 +1,5 @@
 #!/bin/sh
-# Builds the page that shows an asset of Coralmere from all sides, in as many versions as there are numbers, into the folder
-# given as the only argument. The live tiles of the index load their scripts from there too.
+# Builds the page that shows an asset of Coralmere from all sides into the folder given as the only argument, see biomes/parts/page.sh.
 set -eu
-out=${1:?usage: build.sh OUTPUT_FOLDER}
 cd "$(dirname "$0")"
-mkdir -p "$out"
-../../../modules.sh biomes/coralmere
-js=../../../build/js/biomes/coralmere
-cp ../../../build/coralmere.wasm "$js/host.js" "$js/parts/pieces.js" "$js/parts/assets.js" "$js/parts/tiles.js" "$out/"
-mark=$(cat "$out/coralmere.wasm" "$out/host.js" "$out/pieces.js" "$out/assets.js" "$out/tiles.js" | cksum | cut -d' ' -f1)
-sed -e "s|@@MARK@@|$mark|g" page.html > "$out/index.html"
+../../parts/page.sh Coralmere '#0a2a33' 'host parts/pieces ../parts/assets parts/stage' "$@"

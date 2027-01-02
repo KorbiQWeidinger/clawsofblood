@@ -24,7 +24,11 @@ Another biome, **Cinderscar** (working name), stands in `biomes/cinderscar/` wit
       voltwood_tests.blood    the rules of the world
       host.ts                 draws it, also for the game and the page of parts
       inspiration.png         the picture Korbi approved
-    biomes/voltwood/parts/    the page that shows one asset, and the live tiles of the index
+    biomes/voltwood/parts/    its part of the page that shows one asset, and the live tiles of the index
+      pieces.ts               has one version made and says where it stands
+      stage.ts                tells the shared page about it: names, sizes, from where it is seen, how it is drawn
+      tiles.ts                the live tiles
+    biomes/parts/             that page for all biomes: its buttons, touches, keys and camera (assets.ts), page.html and how it is built (page.sh)
     biomes/voltwood/island/   one small island, to look at things closely
 
 A new biome gets the same folders. Its addresses are lines in `site/pages.txt`:
