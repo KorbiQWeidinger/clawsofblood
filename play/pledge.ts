@@ -17,7 +17,7 @@ const Pledge = (() => {
   type Place = { x: number; y: number; z: number; part: number; at: number };
   let me: Bytes | null = null, waiting: DataView<ArrayBuffer>[] = [], back: Place | null = null, newest: Place | null = null, again = false, does = { lost() {}, won(_who: number, _level: number) {}, hurt: (_part: number) => false };
   // The device remembers when he last fought, so that a page that is loaded again waits for what the others say about it.
-  const KEEP = 'wildbeat.fight'; let left = false, told = -1, marked = 0; try { marked = Number(Saved.get(KEEP) ?? 0); left = Date.now() - marked < FRESH * 1000; } catch { /* Then he is not waited for. */ }
+  const KEEP = 'wildbeat.fight'; let left = false, told = -1, marked = 0, game = ''; try { const [at, where = ''] = (Saved.get(KEEP) ?? '').split(' '); marked = Number(at) || 0; game = where; left = Date.now() - marked < FRESH * 1000; } catch { /* Then he is not waited for. */ }
   const written = async (his: Bytes, end: Bytes) => { const sign = await Player.sign(said('end', end.slice(0, BODY))); if (!sign || closed.has(his) && end[HEAD] === GOES_ON) return null; end.set(sign, BODY); return end; };
 
   setInterval(() => {
@@ -35,7 +35,7 @@ const Pledge = (() => {
     on(f: typeof does) { does = f; },
     /** For somebody he fights: sent directly, once, and again when there is a newer stone. */
     async give(id: string, his: string) {
-      if (Date.now() - marked > 1000) { marked = Date.now(); try { Saved.set(KEEP, String(marked)); } catch { /* As above. */ } }
+      if (Date.now() - marked > 1000) { marked = Date.now(); game = Together.game; try { Saved.set(KEEP, `${marked} ${game}`); } catch { /* As above. */ } }
       const number = Chain.number; if (given.get(id) === number) return null; given.set(id, number); me ??= await Player.open(); if (!me) return null;
       const b = new Uint8Array(1 + 8 + 64), front = new Uint8Array(FRONT), look = new DataView(front.buffer); front.set(me); front.set(bytes(his), KEY); look.setUint32(2 * KEY, number, true); look.setUint32(2 * KEY + 4, now(), true);
       const sign = await Player.sign(said('fight', front)); if (!sign) return null; b[0] = KIND; b.set(front.subarray(2 * KEY), 1); b.set(sign, 9); return b;
@@ -67,6 +67,8 @@ const Pledge = (() => {
     get back() { return back && performance.now() - back.at < FRESH * 1000 ? back : null; },
     /** Whether the page was closed in a fight a moment ago, until it is known how that stands, and what the others have told of it, -1 for nothing yet. */
     get left() { return left; }, set left(on: boolean) { left = on; }, get told() { return told; },
+    /** In which game that was. */
+    get game() { return game; },
     /** He leaves the others without closing the page. Coming back is then the same as after loading it again. */
     away() { left = Date.now() - marked < FRESH * 1000; told = -1; again = false; back = newest = null; given.clear(); },
     /** He comes into the world here. Back in his fight he has only the part of his health that was left, elsewhere all of it. */

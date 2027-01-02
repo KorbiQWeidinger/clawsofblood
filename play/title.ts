@@ -9,8 +9,8 @@
 type Friends = {
   /** The player said yes to being connected, now or on an earlier visit. */
   agreed: boolean; invited: boolean; words: string; total: number;
-  /** The private game he is in, '' for the public one; whether it is a friendly one; whether its link has just been opened; his own one. */
-  game: string; friendly: boolean; offered: boolean; own: { link: string; friendly: boolean }; begins: number; meet(link: string): void; mates(quick?: boolean): Promise<{ x: number; y: number; z: number }[]>;
+  /** The private game he is in, '' for the public one; whether it is a friendly one; the one whose link has just been opened; the one in which a fight waits for him, or null; his own one. */
+  game: string; friendly: boolean; offered: string; declines(): void; owed: string | null; guest: boolean; own: { link: string; friendly: boolean }; begins: number; nearest: { x: number; z: number } | null; meet(link: string): void; mates(quick?: boolean): Promise<{ x: number; y: number; z: number }[]>;
   join(): unknown; leave(): void; enter(): void; head(at: { x: number; y: number; z: number }): void; contested(): boolean; changed(tell: () => void): void;
   /** Where others are, and a place next to the friend whose invite was opened. */
   places(quick?: boolean): Promise<{ x: number; z: number }[]>; landing(): Promise<{ x: number; y: number; z: number } | null>;
@@ -52,8 +52,8 @@ const Title = (() => {
   const RESTED = calm ? .6 : 2.7, PATIENCE = 15;
   /** How many beads fly when the drop bursts; a number for each burst, and the colour of its blood: that of the drop, or of whoever comes when there is no drop. */
   const BEADS = 18; let burst = 0, dye: number[] = [0, 0, 0];
-  /** Seconds: the world shrinks into the drop before its blood covers it, and how long the lost one takes to appear. How much of the name is seen, and where one was beaten. */
-  const SHRINKS = .75, APPEARS = .6; let named = 1, grave: { x: number; z: number } | undefined;
+  /** Seconds: the world shrinks into the drop before its blood covers it, and how long the lost one takes to appear. How much of the name is seen, and where and in which game one was beaten. */
+  const SHRINKS = .75, APPEARS = .6; let named = 1, grave: { x: number; z: number } | undefined, fell = '';
   /** HOME of spawn.blood, should the search fail. */
   const HOME = [-52.08, 13.39, -256.22, 2.45];
   /** `farewell` is after a defeat: on a black page hangs the drop with the lost one in it, until the player lets it fall. */
@@ -167,7 +167,7 @@ const Title = (() => {
   };
   /** Beaten at `old`: the world shrinks into the drop of the one who is lost, or the blood that covers it already draws back
    *  into it, and from there it goes on at the home screen. */
-  const mourn = (old: typeof away, covered: boolean) => { kind = 'farewell'; again = false; grave = old; trip++; t = covered ? SHRINKS + 9 : 0; leaves = 0; placed = opened = -1; spot = null; burst = Math.random(); ride = new Float32Array(4); page.classList.remove('ready'); page.classList.add('cover'); Left.home(); };
+  const mourn = (old: typeof away, covered: boolean) => { kind = 'farewell'; again = false; grave = old; fell = `${Collection.side} ${friends()?.game ?? ''}`; trip++; t = covered ? SHRINKS + 9 : 0; leaves = 0; placed = opened = -1; spot = null; burst = Math.random(); ride = new Float32Array(4); page.classList.remove('ready'); page.classList.add('cover'); Left.home(); };
 
   // ---- where he appears
 
@@ -202,8 +202,11 @@ const Title = (() => {
   };
   /** Two who set out at the same moment do not know of each other yet when they choose. So everyone tells where he goes, waits
    *  for a second whether somebody else is going there, and then one of the two chooses again. */
-  const free = () => {
-    const f = friends(); if (!f?.agreed || visits || returns) return true; if (seeking || t - said < 1) return false; if (tries >= 3 || !f.contested()) return true;
+  const AWAY = 25, free = () => {
+    const f = friends(); if (!f?.agreed || returns) return true; if (seeking) return false;
+    // A friend in a friendly game has flown on while the world grew here, so the place is moved after him.
+    if (visits) { const n = f.nearest; if (!f.friendly || tries >= 3 || !n || Math.hypot(n.x - spot![0], n.z - spot![2]) < AWAY) return true; }
+    else { if (t - said < 1) return false; if (tries >= 3 || !f.contested()) return true; }
     tries++; seeking = true; choose(true).catch(e => { console.error(e); return spot!; }).then(s => { if (!seeking) return; seeking = false; head(s); place(s); }); return false;
   };
 
@@ -213,24 +216,28 @@ const Title = (() => {
   // an earlier yes back. Whoever was online last time is connected while the forest loads, so the number is known here.
   const box = $('choose'), logo = box.querySelector('.logo') as HTMLElement, heart = box.querySelector('.heart') as HTMLElement, told = $('told'), many = $('many'), [offline, online, open_, shut, joins, back] = ['offline', 'online', 'public', 'private', 'join', 'back'].map(k => $(`go-${k}`) as HTMLButtonElement), glide = Look.glide(box, true);
   const ready = () => kind === 'title' && since >= RESTED;
-  const tell = () => { const f = friends(); told.textContent = Collection.sealed ? 'This page is older than your progress. Nothing is lost, but nothing new is kept.' : [f?.offered ? f.own.friendly ? 'You are invited to a friendly game.' : 'You are invited to a private game.' : '', f && !f.agreed ? `${f.offered ? '' : 'Multiplayer: '}${f.words}` : ''].filter(Boolean).join(' '); many.textContent = f?.agreed && f.total ? `${f.total.toLocaleString('en')} online` : ''; };
+  /** A fight with others waits for him. */
+  const owes = () => { const f = friends(); return !!f?.agreed && f.owed !== null; };
+  const tell = () => { const f = friends(); told.textContent = Collection.sealed ? 'This page is older than your progress. Nothing is lost, but nothing new is kept.' : [owes() ? 'Your fight goes on.' : f?.offered ? f.offered.startsWith('friendly') ? 'You are invited to a friendly game.' : 'You are invited to a private game.' : '', f && !f.agreed ? `${f.offered ? '' : 'Multiplayer: '}${f.words}` : ''].filter(Boolean).join(' '); many.textContent = f?.agreed && f.total ? `${f.total.toLocaleString('en')} online` : ''; };
   /** The choices that are there: campaign or multiplayer, then which game with others; or the private one whose link was opened or in which he was beaten. */
   const choices = (...all: HTMLButtonElement[]) => { for (const b of [offline, online, open_, shut, joins, back]) b.hidden = !all.includes(b); };
   const at = (e: HTMLButtonElement) => { tell(); e.focus({ preventScroll: true }); glide.to(e, true); };
   const first = (e: HTMLButtonElement) => { choices(offline, online); at(e); };
-  const offer = () => { const f = friends(); page.classList.add('ready'); if (f?.offered || f?.game) { choices(joins, back); at(joins); } else first(f?.agreed || f?.invited ? online : offline); };
+  const offer = () => { const f = friends(); page.classList.add('ready'); if (owes() || f?.offered || grave && f?.game) { choices(joins, back); at(joins); } else if (grave && f?.agreed) { choices(open_, shut, back); at(open_); } else first(f?.agreed || f?.invited ? online : offline); };
   const go = (together: boolean, game = '') => {
-    if (!ready()) return;
+    if (!ready()) return; const f = friends(), owed = together ? f?.owed ?? null : null; if (owed !== null) game = owed; else { f?.declines(); if (together && (Left.fight(1)?.game ?? '') !== game) Left.over(1); }
     kind = 'ride'; t = 0; placed = opened = -1; spot = null; if (!grave) next = null; Left.here(); burst = Math.random(); dye = Drop.blood.clears.map(v => v ** 2.2);
-    const f = friends(); if (together) { f?.meet(game); void f?.join(); } else if (f?.agreed) f.leave();
+    // Where he was beaten means something only in the same game.
+    if (fell !== `${+together} ${game}`) grave = undefined;
+    if (together) { f?.meet(game); void f?.join(); } else if (f?.agreed) f.leave();
     page.classList.remove('ready'); (document.activeElement as HTMLElement | null)?.blur();
     // The drop bursts: beads of it fly to all sides.
     if (!calm) { const [a, b, c, d] = Drop.box; for (let i = 0; i < BEADS; i++) { const turn = (i + Math.random()) / BEADS * 2 * Math.PI, fast = c * (2 + 3 * Math.random()); Drop.spatter(a + c / 2 + Math.cos(turn) * c * .3, b + d * .6 + Math.sin(turn) * c * .3, Math.cos(turn) * fast, Math.sin(turn) * fast - c); } }
     arrive(grave, !!grave); grave = undefined;
   };
-  online.addEventListener('click', () => { if (!ready()) return; const f = friends(); if (f?.invited || grave && f?.agreed && !f.game) Account.first(() => go(true)); else { choices(open_, shut, back); at(open_); } });
+  online.addEventListener('click', () => { if (!ready()) return; if (friends()?.guest) Account.first(() => go(true)); else { choices(open_, shut, back); at(open_); } });
   open_.addEventListener('click', () => { if (ready()) Account.first(() => go(true)); }); shut.addEventListener('click', () => { if (ready()) Account.first(() => Account.room(() => go(true, friends()!.own.link))); });
-  joins.addEventListener('click', () => { const f = friends()!; if (ready()) Account.first(() => go(true, f.game || f.own.link)); }); back.addEventListener('click', () => { if (ready()) first(online); }); offline.addEventListener('click', () => go(false)); heart.addEventListener('click', e => { if (!e.detail) Drop.sever(); });
+  joins.addEventListener('click', () => { const f = friends()!; if (ready()) Account.first(() => go(true, grave && f.game || f.offered || f.own.link)); }); back.addEventListener('click', () => { if (ready()) first(online); }); offline.addEventListener('click', () => go(false)); heart.addEventListener('click', e => { if (!e.detail) Drop.sever(); });
   // Only one window or device plays an account online. The older one comes back to the title and says so.
   if (Left.replaced) { const d = $('else') as HTMLDialogElement; d.querySelector('button')!.addEventListener('click', () => { d.close(); if (ready()) offer(); }); d.showModal(); }
   // Before anything else on the page hears of a key.

@@ -39,12 +39,12 @@ Players see each other fly in Voltwood, fight each other, and keep each other's 
 ## Private games
 
 - **The link is the game.** It holds 128 random bits behind the `#` (`#private=...` or `#friendly=...`), which browsers never send to a server. There is no host and no list: whoever has the link gets in, also days later and while nobody else is there. "New game" makes another link; the old one goes on for those who have it.
-- **Nobody gets in without it.** The topic at the public service and a key are derived from the secret (`derive` in `play/together.ts`, HKDF). Everything said at the door, also who says it, is sealed with that key (AES-GCM). Services and listeners see that somebody with an internet address uses a topic that says nothing, but can't read, answer, or connect. The direct connections begin only with such letters, so they hold only people with the link.
+- **Nobody gets in without it.** The topic at the public service and a key are derived from the secret (`derive` in `play/together.ts`, HKDF). Everything said at the door, also who says it, is sealed with that key (AES-GCM). Services and listeners see that somebody with an internet address uses a topic that says nothing, but can't read, answer, or connect. Each letter carries its time and counts once, so sending a recorded one again does nothing to those who are there. Whoever runs the service can only keep letters back. The direct connections begin only with such letters, so they hold only people with the link.
 - **What it does not prevent:** whoever has the link can pass it on, and those who play together can see each other's internet address, as in the public game. The page takes the link out of the address bar at once. The device remembers the last private game, so its player finds it again.
 - **Friendly or not goes into both derived values**, so a changed link leads to another, empty game, never into the same one under other rules. Once a link was shared its rules can't be changed.
 - **In a friendly game nobody can hurt anybody** (`Others.friendly`). Each device sees to that for its own player, whatever the others tell. Wild creatures still bite. Whoever joins, also after a defeat, appears about 10 m from the nearest friend (`play_beside`). In other private games one joins about 50 m from a friend, and after a defeat the usual rules hold.
 - **While nobody is there, everybody begins at the same place** (`Together.begins`), another one each day, so that friends who start at the same moment find each other.
-- Progress is the one of multiplayer, signed in the same way.
+- Progress is the one of multiplayer, signed in the same way. So a fight one has left is settled in the game it was in: for ten minutes the title leads back there first (`Together.owed`).
 
 ## Fights
 
