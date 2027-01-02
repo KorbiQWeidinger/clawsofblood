@@ -396,13 +396,15 @@ const Account = (() => {
     const text = document.createElement('textarea'); text.className = 'code'; text.rows = 3; text.placeholder = 'Your twelve words'; text.setAttribute('aria-label', 'Your twelve words'); text.autocapitalize = 'off'; text.setAttribute('autocorrect', 'off'); text.setAttribute('autocomplete', 'off'); text.spellcheck = false;
     // One stray tap must not cost him what he has here.
     let sure = !Chain.any; const NAME = 'Log in', wrong = (b: HTMLElement) => { b.textContent = 'These words are wrong'; };
-    const use = button(NAME, b => { void Twelve.read(text.value).then(bits => { if (!bits) wrong(b); else if (!sure) { sure = true; b.textContent = 'Leave this account?'; } else Chain.become(bits); }, () => wrong(b)); });
+    const use = button(NAME, b => { void Twelve.read(text.value).then(bits => { if (!bits) wrong(b); else if (!sure) { sure = true; b.textContent = 'Leave this account?'; } else void goes(b, bits); }, () => wrong(b)); });
     text.addEventListener('input', () => { sure = !Chain.any; use.textContent = NAME; });
     show('Log in', text, text, acts(button('Back', back), use));
   };
+  /** The campaign stays with the account it was played with. Who never saw the words of this one takes it along. */
+  const goes = async (b: HTMLElement, bits: Uint8Array | null) => { b.textContent = 'One moment'; if (await Campaign.leaves(!!bits && !asked())) Chain.become(bits); else b.textContent = 'No connection, try again'; };
   const logout = async () => {
     const words = await Player.words(), stay = button('Back', () => { void open(); });
-    show('Log out?', stay, say('p', 'Only your twelve words bring you back. Nobody can give them to you again.', 'small'), say('p', words.join(' '), 'glass words'), acts(copy(words)), acts(stay, button('Log out', () => Chain.become(null))));
+    show('Log out?', stay, say('p', 'Only your twelve words bring you back. Nobody can give them to you again.', 'small'), say('p', words.join(' '), 'glass words'), acts(copy(words)), acts(stay, button('Log out', b => { void goes(b, null); })));
   };
   const open = async () => {
     const words = await Player.words(), c = copy(words), name = document.createElement('input'); name.className = 'code'; name.placeholder = 'Your name'; name.setAttribute('aria-label', 'Your name'); name.value = Player.name; name.maxLength = 16; name.setAttribute('autocorrect', 'off'); name.autocomplete = 'off'; name.spellcheck = false;
@@ -427,13 +429,19 @@ const Account = (() => {
   box.addEventListener('keydown', e => { const w = Look.way(e); if (!w) return; e.preventDefault(); glide?.step(...w); });
   Menu.add({ key: 'profile', name: 'Profile', under: 'settings', go() { void open(); }, build() {} });
   return {
-    room,
+    room, named,
+    /** The campaign went on on two devices, and only one of them can be kept. */
+    choose(here: { level: number; creatures: number }, there: typeof here, then: (mine: boolean) => void) {
+      const one = (name: string, c: typeof here, mine: boolean) => { const b = Look.button('row glass', '<span><b></b><i></i></span>', () => { box.removeEventListener('cancel', stay); box.close(); then(mine); }); b.querySelector('b')!.textContent = name; b.querySelector('i')!.textContent = `Level ${c.level}, ${c.creatures} ${c.creatures === 1 ? 'creature' : 'creatures'}`; return b; };
+      const stay = (e: Event) => e.preventDefault(), other = one('Other device', there, false); box.addEventListener('cancel', stay);
+      show('Which campaign?', other, say('p', 'Your campaign went on on two devices. The one you choose is kept.', 'small'), other, one('This device', here, true));
+    },
     /** Does it at once if he has been asked before, else as soon as he has stored his words. */
     first(then: () => void) { if (held || asked()) then(); else void first(then); },
     /** He has them: he has just typed them in. Or he has not seen those of this account yet. */
     known(yes: boolean) { if (yes) known(); else Saved.set(KEEP, ''); },
     /** The box is open, and what a controller presses goes there. */
-    pad(pressed: Set<string>) { if (!box.open) return false; for (const k of pressed) if (Look.WAYS[k]) glide?.step(...Look.WAYS[k]); else if (k === 'do') glide?.press(); else if (k === 'back') box.close(); return true; },
+    pad(pressed: Set<string>) { if (!box.open) return false; for (const k of pressed) if (Look.WAYS[k]) glide?.step(...Look.WAYS[k]); else if (k === 'do') glide?.press(); else if (k === 'back' && box.dispatchEvent(new Event('cancel', { cancelable: true }))) box.close(); return true; },
   };
 })();
 
