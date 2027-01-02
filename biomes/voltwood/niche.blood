@@ -87,15 +87,15 @@ pub struct Colony {
 /// The colony of a field of the grid. Wide stretches are lush, others are clearings with hardly any.
 pub fn colony(i: i64, j: i64) -> Option<Colony> {
     let s = WORLD + 660
-    let lush = noise2(i.to_f64() / 3.3, j.to_f64() / 3.3, s + 7)
-    if rnd(i, j, s) > 0.72 + 0.7 * lush { return .None }
+    let lush = kit.noise2(i.to_f64() / 3.3, j.to_f64() / 3.3, s + 7)
+    if kit.rnd(i, j, s) > 0.72 + 0.7 * lush { return .None }
     let slack = 1.0 - HEARTS / COLONY
-    let pick = rnd(i, j, s + 3)
+    let pick = kit.rnd(i, j, s + 3)
     let table = kinds()
     let kind: u64 = 0
     for q in 0..table.len() { if pick >= 0.0 { kind = q; pick -= table[q].share } }
-    let roll = rnd(i, j, s + 4)
-    .Some(Colony { x: (i.to_f64() + 0.5 + slack * (rnd(i, j, s + 1).to_f64() - 0.5)) * COLONY, z: (j.to_f64() + 0.5 + slack * (rnd(i, j, s + 2).to_f64() - 0.5)) * COLONY, r: mix(table[kind].small, table[kind].large, roll), kind })
+    let roll = kit.rnd(i, j, s + 4)
+    .Some(Colony { x: (i.to_f64() + 0.5 + slack * (kit.rnd(i, j, s + 1).to_f64() - 0.5)) * COLONY, z: (j.to_f64() + 0.5 + slack * (kit.rnd(i, j, s + 2).to_f64() - 0.5)) * COLONY, r: kit.mix(table[kind].small, table[kind].large, roll), kind })
 }
 
 /// How far a place is from everything a plant may want to be close to, in metres.
@@ -145,8 +145,8 @@ pub fn Niche.likes(n: Niche, s: Spot, crowd: f32) -> f32 {
     // Only reeds stand in water, and nothing but vines grows on the very edge or under a wall.
     if n.plant != REEDS && s.by[BY_WATER.to_u64()] < 0.35 || n.plant != CRYSTALS && s.by[BY_WALL.to_u64()] < 1.0 { return 0.0 }
     // Densest at its best place, fading out toward the end of its reach.
-    let mid = if n.by == BY_TREE { step01(n.to, n.to * 0.3, d) } else { step01(n.to * 1.15, n.to * 0.5, d) }
-    n.share * mid * mix(1.0, 1.5 * step01(0.45, 0.62, crowd), n.groups)
+    let mid = if n.by == BY_TREE { kit.step01(n.to, n.to * 0.3, d) } else { kit.step01(n.to * 1.15, n.to * 0.5, d) }
+    n.share * mid * kit.mix(1.0, 1.5 * kit.step01(0.45, 0.62, crowd), n.groups)
 }
 
 /// Something that grows in a tile.
@@ -173,11 +173,11 @@ pub fn Tile.sprouts(t: Tile) -> Vec<Sprout> {
     for j in j0..=j0 + n {
         for i in i0..=i0 + n {
             let s = WORLD + 620
-            let wx = (i.to_f64() + 0.1 + 0.8 * rnd(i, j, s).to_f64()) * grid
-            let wz = (j.to_f64() + 0.1 + 0.8 * rnd(i, j, s + 1).to_f64()) * grid
+            let wx = (i.to_f64() + 0.1 + 0.8 * kit.rnd(i, j, s).to_f64()) * grid
+            let wz = (j.to_f64() + 0.1 + 0.8 * kit.rnd(i, j, s + 1).to_f64()) * grid
             let x = (wx - t.ox).to_f32()
             let z = (wz - t.oz).to_f32()
-            if x < 0.0 || z < 0.0 || x >= t.size || z >= t.size || wx * wx + wz * wz < 4.0 || !border.stands(border.VOLTWOOD, wx, wz, rnd(i, j, s + 2)) { continue }
+            if x < 0.0 || z < 0.0 || x >= t.size || z >= t.size || wx * wx + wz * wz < 4.0 || !border.stands(border.VOLTWOOD, wx, wz, kit.rnd(i, j, s + 2)) { continue }
             for k in 0..LAYERS {
                 if !t.sheets[k].some { continue }
                 let f = read(t, t.sheets[k].f, x, z)
@@ -187,10 +187,10 @@ pub fn Tile.sprouts(t: Tile) -> Vec<Sprout> {
                     let line = table[q]
                     if line.by != BY_EDGE && f < 0.9 { continue }
                     let c = q.to_i64() * 7
-                    let crowd = noise2(wx / 4.5 + c.to_f64() * 3.1, wz / 4.5, s + 5) * 0.5 + 0.5
-                    if rnd(i + c, j - c, s + 9 + k.to_u32()) >= line.likes(spot, crowd) { continue }
-                    let roll = rnd(i + c, j - c, s + 17)
-                    out.push(Sprout { plant: line.plant, layer: k, x, z, size: mix(line.small, line.large, roll * roll), seed: hash(i, j, s + 4 + k.to_u32() + line.plant * 5) | 1, home: 0 })
+                    let crowd = kit.noise2(wx / 4.5 + c.to_f64() * 3.1, wz / 4.5, s + 5) * 0.5 + 0.5
+                    if kit.rnd(i + c, j - c, s + 9 + k.to_u32()) >= line.likes(spot, crowd) { continue }
+                    let roll = kit.rnd(i + c, j - c, s + 17)
+                    out.push(Sprout { plant: line.plant, layer: k, x, z, size: kit.mix(line.small, line.large, roll * roll), seed: kit.hash(i, j, s + 4 + k.to_u32() + line.plant * 5) | 1, home: 0 })
                     break
                 }
             }
@@ -215,17 +215,17 @@ priv fn Tile.settle(t: Tile, mut out: Vec<Sprout>) {
             let c = match colony(i, j) { .Some(c) => c, .None => continue }
             let kind = table[c.kind]
             let many = std.f32.max(3.0, 2.2 * (c.r / kind.apart) * (c.r / kind.apart)).to_u64()
-            let turn = rnd(i, j, s) * std.f32.TAU
+            let turn = kit.rnd(i, j, s) * std.f32.TAU
             for q in 0..many {
                 let id = i * 64 + q.to_i64()
                 let far = std.f32.sqrt((q.to_f32() + 0.3) / many.to_f32())
-                let to = around(turn + q.to_f32() * 2.39996).scale(far * c.r)
-                let x = (c.x - t.ox).to_f32() + to.x + 0.5 * kind.apart * (rnd(id, j, s + 1) - 0.5)
-                let z = (c.z - t.oz).to_f32() + to.z + 0.5 * kind.apart * (rnd(id, j, s + 2) - 0.5)
-                if x < 0.0 || z < 0.0 || x >= t.size || z >= t.size || !border.stands(border.VOLTWOOD, c.x, c.z, rnd(i, j, s + 6)) { continue }
-                let plant = if rnd(id, j, s + 3) < 0.30 { kind.guest } else { kind.plant }
+                let to = kit.around(turn + q.to_f32() * 2.39996).scale(far * c.r)
+                let x = (c.x - t.ox).to_f32() + to.x + 0.5 * kind.apart * (kit.rnd(id, j, s + 1) - 0.5)
+                let z = (c.z - t.oz).to_f32() + to.z + 0.5 * kind.apart * (kit.rnd(id, j, s + 2) - 0.5)
+                if x < 0.0 || z < 0.0 || x >= t.size || z >= t.size || !border.stands(border.VOLTWOOD, c.x, c.z, kit.rnd(i, j, s + 6)) { continue }
+                let plant = if kit.rnd(id, j, s + 3) < 0.30 { kind.guest } else { kind.plant }
                 let size: f32 = 0.0
-                for n in sizes { if n.plant == plant { size = mix(n.small, n.large, sat(1.15 - far) * mix(0.45, 1.0, rnd(id, j, s + 4))) } }
+                for n in sizes { if n.plant == plant { size = kit.mix(n.small, n.large, kit.sat(1.15 - far) * kit.mix(0.45, 1.0, kit.rnd(id, j, s + 4))) } }
                 for k in 0..LAYERS {
                     if !t.sheets[k].some { continue }
                     let f = read(t, t.sheets[k].f, x, z)
@@ -234,7 +234,7 @@ priv fn Tile.settle(t: Tile, mut out: Vec<Sprout>) {
                     if !welcome(spot) { continue }
                     let taken = false
                     for o in 0..others { if out[o].layer == k && (out[o].x - x) * (out[o].x - x) + (out[o].z - z) * (out[o].z - z) < 0.5 { taken = true } }
-                    if !taken { out.push(Sprout { plant, layer: k, x, z, size, seed: hash(id, j, s + 5 + k.to_u32()) | 1, home: hash(i, j, s + 90) | 1 }) }
+                    if !taken { out.push(Sprout { plant, layer: k, x, z, size, seed: kit.hash(id, j, s + 5 + k.to_u32()) | 1, home: kit.hash(i, j, s + 90) | 1 }) }
                 }
             }
         }

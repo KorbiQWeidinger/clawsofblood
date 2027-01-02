@@ -62,16 +62,16 @@ pub fn island(i: i64, j: i64) -> Island {
     // Where a visit starts lies a large one with many pools.
     if i == 0 && j == 0 { return Island { i, j, x: 60.0, z: 60.0, r: 40.0, peak: 11.0, step: 1.5, wet: 1.0 } }
     let s = WORLD + 100
-    let size = rnd(i, j, s + 2)
+    let size = kit.rnd(i, j, s + 2)
     let r = 20.0 + 25.0 * std.f32.pow(size, 1.2)
     Island {
         i, j,
-        x: (i.to_f64() + 0.5 + 0.34 * (rnd(i, j, s).to_f64() - 0.5)) * CELL,
-        z: (j.to_f64() + 0.5 + 0.34 * (rnd(i, j, s + 1).to_f64() - 0.5)) * CELL,
+        x: (i.to_f64() + 0.5 + 0.34 * (kit.rnd(i, j, s).to_f64() - 0.5)) * CELL,
+        z: (j.to_f64() + 0.5 + 0.34 * (kit.rnd(i, j, s + 1).to_f64() - 0.5)) * CELL,
         r,
-        peak: 2.5 + r * 0.17 * (0.75 + 0.6 * rnd(i, j, s + 3)),
-        step: 1.15 + 0.85 * rnd(i, j, s + 4),
-        wet: if rnd(i, j, s + 5) < 0.30 { 0.0 } else { 0.35 + 0.65 * rnd(i, j, s + 6) },
+        peak: 2.5 + r * 0.17 * (0.75 + 0.6 * kit.rnd(i, j, s + 3)),
+        step: 1.15 + 0.85 * kit.rnd(i, j, s + 4),
+        wet: if kit.rnd(i, j, s + 5) < 0.30 { 0.0 } else { 0.35 + 0.65 * kit.rnd(i, j, s + 6) },
     }
 }
 
@@ -79,8 +79,8 @@ pub fn island(i: i64, j: i64) -> Island {
 pub fn hole(i: i64, j: i64) -> Option<Hole> {
     if i == 0 && j == 0 { return .Some(Hole { x: 113.0, z: 3.0, r: 20.0 }) }
     let s = WORLD + 200
-    if rnd(i, j, s) > 0.45 { return .None }
-    .Some(Hole { x: (i.to_f64() + 1.0) * CELL + 14.0 * (rnd(i, j, s + 1).to_f64() - 0.5), z: j.to_f64() * CELL + 14.0 * (rnd(i, j, s + 2).to_f64() - 0.5), r: 12.0 + 11.0 * rnd(i, j, s + 3) })
+    if kit.rnd(i, j, s) > 0.45 { return .None }
+    .Some(Hole { x: (i.to_f64() + 1.0) * CELL + 14.0 * (kit.rnd(i, j, s + 1).to_f64() - 0.5), z: j.to_f64() * CELL + 14.0 * (kit.rnd(i, j, s + 2).to_f64() - 0.5), r: 12.0 + 11.0 * kit.rnd(i, j, s + 3) })
 }
 
 /// The sandbar from an island to the next along x (`way` 0) or along z (`way` 1).
@@ -90,7 +90,7 @@ pub fn bar(i: i64, j: i64, way: i64) -> Bar {
     let s = WORLD + 300 + way.to_u32() * 10
     // Whoever starts can walk to all four neighbours.
     let first = i == 0 && j == 0 || i == -1 && j == 0 && way == 0 || i == 0 && j == -1 && way == 1
-    Bar { ax: a.x, az: a.z, bx: b.x, bz: b.z, bend: 44.0 * (rnd(i, j, s) - 0.5), there: first || rnd(i, j, s + 1) < 0.62 }
+    Bar { ax: a.x, az: a.z, bx: b.x, bz: b.z, bend: 44.0 * (kit.rnd(i, j, s) - 0.5), there: first || kit.rnd(i, j, s + 1) < 0.62 }
 }
 
 /// A place on a bar, `t` from 0 at its island to 1 at the next.
@@ -138,25 +138,25 @@ pub fn groves(i: i64, j: i64) -> Vec<Grove> {
         ways.push(std.f32.atan2((z - a.z).to_f32(), (x - a.x).to_f32()))
     }
     let out: Vec<Grove> = []
-    let s = WORLD + 600 + (hash(i, j, 7) & 1023)
+    let s = WORLD + 600 + (kit.hash(i, j, 7) & 1023)
     let great = a.r > 27.0
     let n = (if great { 1i64 } else { 0 }) + 1 + (a.r / 13.0).to_i64()
     for k in 0..n {
         let first = k == 0 && great
-        let far = a.r * (if first { 0.24 } else { mix(0.38, 0.72, rnd(k, 3, s)) })
+        let far = a.r * (if first { 0.24 } else { kit.mix(0.38, 0.72, kit.rnd(k, 3, s)) })
         // Of a dozen directions, the one furthest from all ways and from the trees that stand already.
         let best: f32 = if first { 4.5 } else { 6.0 }
         let turn: f32 = -1.0
         for q in 0..12i64 {
-            let c = (q.to_f32() + rnd(k * 16 + q, 4, s)) / 12.0 * std.f32.TAU
+            let c = (q.to_f32() + kit.rnd(k * 16 + q, 4, s)) / 12.0 * std.f32.TAU
             let free: f32 = 1.0e3
             for w in ways {
                 let off = (c - w) - std.f32.round((c - w) / std.f32.TAU) * std.f32.TAU
                 free = std.f32.min(free, if off.abs() < 1.5 { std.f32.sin(off.abs()) * far } else { far })
             }
             for g in out {
-                let dx = (a.x - g.x).to_f32() + around(c).x * far
-                let dz = (a.z - g.z).to_f32() + around(c).z * far
+                let dx = (a.x - g.x).to_f32() + kit.around(c).x * far
+                let dz = (a.z - g.z).to_f32() + kit.around(c).z * far
                 free = std.f32.min(free, std.f32.sqrt(dx * dx + dz * dz) * (if g.great { 0.5 } else { 0.7 }))
             }
             if free > best {
@@ -165,8 +165,8 @@ pub fn groves(i: i64, j: i64) -> Vec<Grove> {
             }
         }
         if turn < 0.0 { continue }
-        let d = around(turn).scale(far)
-        out.push(Grove { x: a.x + d.x.to_f64(), z: a.z + d.z.to_f64(), r: if first { 6.5 } else { 3.0 }, great: first, number: 1 + hash(k, 5, s) % 4 })
+        let d = kit.around(turn).scale(far)
+        out.push(Grove { x: a.x + d.x.to_f64(), z: a.z + d.z.to_f64(), r: if first { 6.5 } else { 3.0 }, great: first, number: 1 + kit.hash(k, 5, s) % 4 })
     }
     out
 }
@@ -236,11 +236,11 @@ pub struct Rise {
 /// The smooth height at a place.
 pub fn Land.rise(l: Land, x: f64, z: f64) -> Rise {
     // The open sea floor, with wide basins in it.
-    let wide = fbm(x / 230.0, z / 230.0, 2, WORLD + 1)
-    let bed = -5.2 + 2.6 * fbm(x / 47.0, z / 47.0, 2, WORLD + 2) - 14.0 * step01(-0.25, 0.10, wide)
+    let wide = kit.fbm(x / 230.0, z / 230.0, 2, WORLD + 1)
+    let bed = -5.2 + 2.6 * kit.fbm(x / 47.0, z / 47.0, 2, WORLD + 2) - 14.0 * kit.step01(-0.25, 0.10, wide)
     let out = Rise { e: bed, slope: 0.22, rock: 0.0, step: 1.5, pool: 0.0, hole: -1.0e3 }
     // Patches of living reef lie on the sand, where there is light enough.
-    let reef = step01(0.20, 0.36, noise2(x / 14.0, z / 14.0, WORLD + 17)) * step01(-13.0, -9.0, bed)
+    let reef = kit.step01(0.20, 0.36, kit.noise2(x / 14.0, z / 14.0, WORLD + 17)) * kit.step01(-13.0, -9.0, bed)
     out.e += 0.9 * reef
     out.rock = 0.75 * reef
     let land: f32 = -1.0e3
@@ -250,8 +250,8 @@ pub fn Land.rise(l: Land, x: f64, z: f64) -> Rise {
         let dz = (z - a.z).to_f32()
         let d = std.f32.sqrt(dx * dx + dz * dz)
         if d > a.r * 1.4 + 46.0 { continue }
-        let s = WORLD + 400 + (hash(a.i, a.j, 5) & 1023)
-        let q = d / (a.r * (1.0 + 0.30 * noise2(x / (a.r.to_f64() * 0.95), z / (a.r.to_f64() * 0.95), s) + 0.105 * noise2(x / 9.0, z / 9.0, s + 1)))
+        let s = WORLD + 400 + (kit.hash(a.i, a.j, 5) & 1023)
+        let q = d / (a.r * (1.0 + 0.30 * kit.noise2(x / (a.r.to_f64() * 0.95), z / (a.r.to_f64() * 0.95), s) + 0.105 * kit.noise2(x / 9.0, z / 9.0, s + 1)))
         let slope = a.peak / a.r / 0.80
         let e = if q < 1.0 { std.f32.min(a.peak / 0.80 * (1.0 - q), a.peak) } else { (1.0 - q) * a.r * 0.45 }
         if e > land {
@@ -259,15 +259,15 @@ pub fn Land.rise(l: Land, x: f64, z: f64) -> Rise {
             inner = q
             out.step = a.step
             out.slope = if e > 0.0 { slope } else { 0.45 }
-            let some = noise2(x / 17.0, z / 17.0, s + 2) * 0.55 + 0.5
-            out.pool = if e > 0.0 && e < a.peak - 0.4 { step01(1.0 - a.wet - 0.10, 1.0 - a.wet + 0.12, some + 0.12) } else { 0.0 }
+            let some = kit.noise2(x / 17.0, z / 17.0, s + 2) * 0.55 + 0.5
+            out.pool = if e > 0.0 && e < a.peak - 0.4 { kit.step01(1.0 - a.wet - 0.10, 1.0 - a.wet + 0.12, some + 0.12) } else { 0.0 }
         }
     }
     if land > bed - 3.0 {
         // The foot of an island runs out into the sand.
-        let k = sat(0.5 + (land - bed) / 3.0)
-        out.e = mix(bed, land, k) + 0.75 * k * (1.0 - k)
-        out.rock = std.f32.max(out.rock * (1.0 - k), step01(2.0, 1.35, inner) * step01(0.35, 0.75, k))
+        let k = kit.sat(0.5 + (land - bed) / 3.0)
+        out.e = kit.mix(bed, land, k) + 0.75 * k * (1.0 - k)
+        out.rock = std.f32.max(out.rock * (1.0 - k), kit.step01(2.0, 1.35, inner) * kit.step01(0.35, 0.75, k))
         out.e += 0.9 * reef * (1.0 - k)
         if out.e <= 0.0 { out.pool = 0.0 }
     }
@@ -275,37 +275,37 @@ pub fn Land.rise(l: Land, x: f64, z: f64) -> Rise {
     for b in l.bars { off = std.f32.min(off, b.off(x, z)) }
     if off < 60.0 {
         // Its width comes and goes, and is never less than what a creature needs to walk.
-        let wander = off * (1.0 + 0.32 * noise2(x / 31.0, z / 31.0, WORLD + 12)) + 1.1 * noise2(x / 9.0, z / 9.0, WORLD + 3)
-        let sand = 0.85 + 0.22 * noise2(x / 13.0, z / 13.0, WORLD + 4) - 0.17 * std.f32.max(0.0, wander - BAR) - 0.008 * std.f32.max(0.0, wander - BAR) * std.f32.max(0.0, wander - BAR)
+        let wander = off * (1.0 + 0.32 * kit.noise2(x / 31.0, z / 31.0, WORLD + 12)) + 1.1 * kit.noise2(x / 9.0, z / 9.0, WORLD + 3)
+        let sand = 0.85 + 0.22 * kit.noise2(x / 13.0, z / 13.0, WORLD + 4) - 0.17 * std.f32.max(0.0, wander - BAR) - 0.008 * std.f32.max(0.0, wander - BAR) * std.f32.max(0.0, wander - BAR)
         // Where it reaches an island the sand goes on as a way up to the top.
-        let way = step01(1.8, 4.2, off)
-        out.rock = out.rock * (if land > sand - 1.5 { way } else { step01(0.0, 2.5, out.e - sand) })
+        let way = kit.step01(1.8, 4.2, off)
+        out.rock = out.rock * (if land > sand - 1.5 { way } else { kit.step01(0.0, 2.5, out.e - sand) })
         out.e = std.f32.max(out.e, sand)
         // No pool where the way is, nor on its banks.
-        out.pool = out.pool * step01(0.985, 1.0, way)
+        out.pool = out.pool * kit.step01(0.985, 1.0, way)
     }
     for g in l.groves {
         let dx = (x - g.x).to_f32()
         let dz = (z - g.z).to_f32()
-        out.pool = out.pool * step01(g.r * 0.75, g.r * 1.15, std.f32.sqrt(dx * dx + dz * dz))
+        out.pool = out.pool * kit.step01(g.r * 0.75, g.r * 1.15, std.f32.sqrt(dx * dx + dz * dz))
     }
     for h in l.holes {
         let dx = (x - h.x).to_f32()
         let dz = (z - h.z).to_f32()
         let d = std.f32.sqrt(dx * dx + dz * dz)
         if d > h.r + 11.0 { continue }
-        let edge = h.r * (1.0 + 0.05 * noise2(x / 9.0, z / 9.0, WORLD + 5)) + 0.7 * noise2(x / 3.7, z / 3.7, WORLD + 6)
+        let edge = h.r * (1.0 + 0.05 * kit.noise2(x / 9.0, z / 9.0, WORLD + 5)) + 0.7 * kit.noise2(x / 3.7, z / 3.7, WORLD + 6)
         let into = edge - d
         // A shallow reef surrounds it.
-        let lip = step01(-10.0, -1.0, into)
-        out.e = mix(out.e, std.f32.max(out.e, -3.4), lip)
+        let lip = kit.step01(-10.0, -1.0, into)
+        out.e = kit.mix(out.e, std.f32.max(out.e, -3.4), lip)
         out.rock = std.f32.max(out.rock, lip)
-        out.slope = mix(out.slope, 0.30, lip)
+        out.slope = kit.mix(out.slope, 0.30, lip)
         if into > 0.0 {
             // Its wall drops in ledges.
-            let ledge = 0.5 + 0.5 * std.f32.sin(into * 1.7 + 1.5 * noise2(x / 6.0, z / 6.0, WORLD + 7))
-            out.e = std.f32.max(out.e - into * 3.0 - 2.2 * ledge * step01(0.0, 2.0, into), DEEPEST + 1.5 * noise2(x / 7.0, z / 7.0, WORLD + 8))
-            out.rock = step01(0.8, 0.0, into) * out.rock
+            let ledge = 0.5 + 0.5 * std.f32.sin(into * 1.7 + 1.5 * kit.noise2(x / 6.0, z / 6.0, WORLD + 7))
+            out.e = std.f32.max(out.e - into * 3.0 - 2.2 * ledge * kit.step01(0.0, 2.0, into), DEEPEST + 1.5 * kit.noise2(x / 7.0, z / 7.0, WORLD + 8))
+            out.rock = kit.step01(0.8, 0.0, into) * out.rock
             out.pool = 0.0
         }
         out.hole = into
@@ -313,11 +313,11 @@ pub fn Land.rise(l: Land, x: f64, z: f64) -> Rise {
     // Toward another biome the sea floor rises to a beach, then to the common ground.
     let own = border.own(border.CORALMERE, x, z)
     if own < 1.0 {
-        out.e = mix(border.ground(x, z), out.e, own)
-        let firm = step01(0.75, 1.0, own)
+        out.e = kit.mix(border.ground(x, z), out.e, own)
+        let firm = kit.step01(0.75, 1.0, own)
         out.rock = out.rock * firm
-        out.pool = out.pool * step01(0.985, 1.0, own)
-        out.hole = std.f32.min(out.hole, mix(-20.0, out.hole, firm))
+        out.pool = out.pool * kit.step01(0.985, 1.0, own)
+        out.hole = std.f32.min(out.hole, kit.mix(-20.0, out.hole, firm))
     }
     out
 }
@@ -338,16 +338,16 @@ pub struct Ground {
 
 /// How far a place is from the line between its basin and the next, 0 on that line.
 priv fn parted(x: f64, z: f64) -> f32 {
-    let px = x / 7.5 + 0.35 * noise2(x / 5.0, z / 5.0, WORLD + 13).to_f64()
-    let pz = z / 7.5 + 0.35 * noise2(x / 5.0, z / 5.0, WORLD + 14).to_f64()
+    let px = x / 7.5 + 0.35 * kit.noise2(x / 5.0, z / 5.0, WORLD + 13).to_f64()
+    let pz = z / 7.5 + 0.35 * kit.noise2(x / 5.0, z / 5.0, WORLD + 14).to_f64()
     let i = std.f64.floor(px).to_i64()
     let j = std.f64.floor(pz).to_i64()
     let first: f32 = 9.0
     let second: f32 = 9.0
     for b in j - 1..=j + 1 {
         for a in i - 1..=i + 1 {
-            let dx = (a.to_f64() + 0.15 + 0.7 * rnd(a, b, WORLD + 15).to_f64() - px).to_f32()
-            let dz = (b.to_f64() + 0.15 + 0.7 * rnd(a, b, WORLD + 16).to_f64() - pz).to_f32()
+            let dx = (a.to_f64() + 0.15 + 0.7 * kit.rnd(a, b, WORLD + 15).to_f64() - px).to_f32()
+            let dz = (b.to_f64() + 0.15 + 0.7 * kit.rnd(a, b, WORLD + 16).to_f64() - pz).to_f32()
             let d = std.f32.sqrt(dx * dx + dz * dz)
             if d < first {
                 second = first
@@ -368,17 +368,17 @@ pub fn Rise.cut(q: Rise, x: f64, z: f64) -> Ground {
     let at = if above { 0.5 + n * high } else { -0.9 + (n + 1.0) * high }
     let under = if above && n < 0.5 { -0.9 } else { at - high }
     // Rims also part the pools of one step from each other.
-    let sunk = 0.50 * q.pool * step01(0.10, 0.34, parted(x, z))
-    let rise = step01(0.0, WALL, edge)
+    let sunk = 0.50 * q.pool * kit.step01(0.10, 0.34, parted(x, z))
+    let rise = kit.step01(0.0, WALL, edge)
     let under_floor = under - (if n < 0.5 { 0.0 } else { sunk })
-    let y = if edge < WALL { mix(under_floor, at, rise) } else { at - sunk * step01(WALL + 0.35, RIM + 0.4, edge) }
-    if !above && edge >= WALL { y -= 0.05 * std.f32.min(edge, 6.0) * step01(0.0, 1.0, (high / q.slope - edge) * 0.5) }
+    let y = if edge < WALL { kit.mix(under_floor, at, rise) } else { at - sunk * kit.step01(WALL + 0.35, RIM + 0.4, edge) }
+    if !above && edge >= WALL { y -= 0.05 * std.f32.min(edge, 6.0) * kit.step01(0.0, 1.0, (high / q.slope - edge) * 0.5) }
     // Rock is a little uneven, but rims stay level or the water would run out.
-    let bump = noise2(x / 3.1, z / 3.1, WORLD + 9) * 0.5 + noise2(x / 1.2, z / 1.2, WORLD + 10) * 0.25
-    y += bump * (if above { 0.10 * (1.0 - q.pool) } else { 0.55 }) * step01(-0.2, 0.6, (y - 0.0).abs())
-    let sand = q.e + 0.05 * noise2(x / 2.3, z / 2.3, WORLD + 11)
+    let bump = kit.noise2(x / 3.1, z / 3.1, WORLD + 9) * 0.5 + kit.noise2(x / 1.2, z / 1.2, WORLD + 10) * 0.25
+    y += bump * (if above { 0.10 * (1.0 - q.pool) } else { 0.55 }) * kit.step01(-0.2, 0.6, (y - 0.0).abs())
+    let sand = q.e + 0.05 * kit.noise2(x / 2.3, z / 2.3, WORLD + 11)
     let level = at - FULL
-    Ground { y: mix(sand, y, q.rock), rock: q.rock, edge, floor: n.to_i32(), level: if edge < WALL { level - high } else { level }, pool: above && q.pool > 0.0 && (edge >= WALL || n >= 1.0), hole: q.hole }
+    Ground { y: kit.mix(sand, y, q.rock), rock: q.rock, edge, floor: n.to_i32(), level: if edge < WALL { level - high } else { level }, pool: above && q.pool > 0.0 && (edge >= WALL || n >= 1.0), hole: q.hole }
 }
 
 pub fn Land.ground(l: Land, x: f64, z: f64) -> Ground { l.rise(x, z).cut(x, z) }

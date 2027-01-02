@@ -36,10 +36,10 @@ pub struct Skin {
 pub fn Mesh.wrap(mut m: Mesh, l: Limb, s: Skin, seed: u32) {
     let n = l.at.len()
     let from = m.dots.len()
-    let side = side_of(unit3(l.at[1].sub(l.at[0])))
+    let side = kit.side_of(kit.unit3(l.at[1].sub(l.at[0])))
     for i in 0..n {
-        let way = unit3(l.at[std.num.min(i + 1, n - 1)].sub(l.at[if i == 0 { 0 } else { i - 1 }]))
-        side = unit3(side.sub(way.scale(side.dot(way))))
+        let way = kit.unit3(l.at[std.num.min(i + 1, n - 1)].sub(l.at[if i == 0 { 0 } else { i - 1 }]))
+        side = kit.unit3(side.sub(way.scale(side.dot(way))))
         let up = side.cross(way)
         let v = i.to_f32() / (n - 1).to_f32()
         for k in 0..s.sides {
@@ -47,14 +47,14 @@ pub fn Mesh.wrap(mut m: Mesh, l: Limb, s: Skin, seed: u32) {
             let (sn, cs) = std.f32.sin_cos(a)
             let out = side.scale(cs).add(up.scale(sn))
             let r = l.r[i]
-            let bump = if s.rough == 0.0 { 0.0 } else { s.rough * noise3(l.at[i].add(out.scale(r)).scale(1.0 / s.grain).add(v3((seed & 63).to_f32(), 0.0, 7.0)), seed) }
+            let bump = if s.rough == 0.0 { 0.0 } else { s.rough * kit.noise3(l.at[i].add(out.scale(r)).scale(1.0 / s.grain).add(kit.v3((seed & 63).to_f32(), 0.0, 7.0)), seed) }
             let rib = s.ribs * (1.0 - v) * (1.0 - v) * std.f32.sin(a * 5.0 + 2.0 * v + (seed & 7).to_f32())
-            m.dots.push(Dot { pos: l.at[i].add(out.scale(r * (1.0 + bump + rib))), color: s.low.lerp(s.high, v), kind: s.kind, sky: s.open * (1.0 - 0.3 * sat(-rib * 3.0)), v, u: cs, sway: s.sway * v })
+            m.dots.push(kit.Dot { pos: l.at[i].add(out.scale(r * (1.0 + bump + rib))), color: s.low.lerp(s.high, v), kind: s.kind, sky: s.open * (1.0 - 0.3 * kit.sat(-rib * 3.0)), v, u: cs, sway: s.sway * v })
         }
     }
     m.weave(from, s.sides, n, true)
     // A round end.
-    let tip = m.dot(Dot { pos: l.at[n - 1].add(unit3(l.at[n - 1].sub(l.at[n - 2])).scale(l.r[n - 1] * 0.6)), color: s.high, kind: s.kind, sky: s.open, v: 1.0, sway: s.sway })
+    let tip = m.dot(kit.Dot { pos: l.at[n - 1].add(kit.unit3(l.at[n - 1].sub(l.at[n - 2])).scale(l.r[n - 1] * 0.6)), color: s.high, kind: s.kind, sky: s.open, v: 1.0, sway: s.sway })
     let last = from + (n - 1) * s.sides
     for k in 0..s.sides { m.face(last + k, tip, last + (k + 1) % s.sides) }
 }
@@ -68,17 +68,17 @@ const FROST_HIGH: math.Vec3 = math.Vec3 { x: 0.90, y: 0.88, z: 0.98 }
 
 /// A twig grown over with hoarfrost: a rib with needles to both sides, flat like a feather, that hangs over a little.
 priv fn Mesh.feather(mut m: Mesh, foot: math.Vec3, way: math.Vec3, up: math.Vec3, long: f32, tone: f32, open: f32) {
-    let side = unit3(way.cross(up))
+    let side = kit.unit3(way.cross(up))
     let pairs: u64 = [5u64, 3, 0][m.lod.to_u64()]
     let low = FROST_LOW.lerp(FROST_HIGH, 0.15 * tone)
-    let high = FROST_HIGH.lerp(v3(0.78, 0.80, 1.0), 0.6 * tone)
+    let high = FROST_HIGH.lerp(kit.v3(0.78, 0.80, 1.0), 0.6 * tone)
     let end = foot.add(way.scale(long)).add(up.scale(-0.16 * long))
     if pairs == 0 {
         // Far away one broad leaf stands for all needles.
-        let a = m.dot(Dot { pos: foot, color: low, kind: FROST, sky: open * 0.6, sway: 0.1 })
-        let b = m.dot(Dot { pos: foot.add(way.scale(long * 0.55)).add(side.scale(long * 0.34)), color: high, kind: FROST, sky: open, v: 0.7, sway: 0.3 })
-        let c = m.dot(Dot { pos: foot.add(way.scale(long * 0.55)).sub(side.scale(long * 0.34)), color: high, kind: FROST, sky: open, v: 0.7, sway: 0.3 })
-        let d = m.dot(Dot { pos: end, color: high, kind: FROST, sky: open, v: 1.0, sway: 0.4 })
+        let a = m.dot(kit.Dot { pos: foot, color: low, kind: FROST, sky: open * 0.6, sway: 0.1 })
+        let b = m.dot(kit.Dot { pos: foot.add(way.scale(long * 0.55)).add(side.scale(long * 0.34)), color: high, kind: FROST, sky: open, v: 0.7, sway: 0.3 })
+        let c = m.dot(kit.Dot { pos: foot.add(way.scale(long * 0.55)).sub(side.scale(long * 0.34)), color: high, kind: FROST, sky: open, v: 0.7, sway: 0.3 })
+        let d = m.dot(kit.Dot { pos: end, color: high, kind: FROST, sky: open, v: 1.0, sway: 0.4 })
         m.face(a, b, c)
         m.face(b, d, c)
         return
@@ -90,17 +90,17 @@ priv fn Mesh.feather(mut m: Mesh, foot: math.Vec3, way: math.Vec3, up: math.Vec3
         // The needles in the middle are the longest.
         let far = long * (0.20 + 0.36 * std.f32.sin((0.18 + 0.72 * t) * std.f32.PI)) * (if m.lod == 0 { m.range(0.78, 1.22) } else { 1.0 })
         if k == pairs {
-            let a = m.dot(Dot { pos: at.sub(side.scale(wide)), color: low.lerp(high, 0.7), kind: FROST, sky: open, v: 0.7, sway: 0.35 })
-            let b = m.dot(Dot { pos: at.add(side.scale(wide)), color: low.lerp(high, 0.7), kind: FROST, sky: open, v: 0.7, sway: 0.35 })
-            let c = m.dot(Dot { pos: end, color: high, kind: FROST, sky: open, v: 1.0, sway: 0.4 })
+            let a = m.dot(kit.Dot { pos: at.sub(side.scale(wide)), color: low.lerp(high, 0.7), kind: FROST, sky: open, v: 0.7, sway: 0.35 })
+            let b = m.dot(kit.Dot { pos: at.add(side.scale(wide)), color: low.lerp(high, 0.7), kind: FROST, sky: open, v: 0.7, sway: 0.35 })
+            let c = m.dot(kit.Dot { pos: end, color: high, kind: FROST, sky: open, v: 1.0, sway: 0.4 })
             m.face(a, b, c)
             continue
         }
         for s in [-1.0f32, 1.0] {
-            let out = unit3(way.scale(0.75).add(side.scale(s)).add(up.scale(0.12)))
-            let a = m.dot(Dot { pos: at.sub(way.scale(wide)), color: low, kind: FROST, sky: open * 0.7, v: 0.2, sway: 0.3 * t })
-            let b = m.dot(Dot { pos: at.add(way.scale(wide * 1.2)), color: low.lerp(high, 0.35), kind: FROST, sky: open * 0.85, v: 0.4, sway: 0.3 * t })
-            let c = m.dot(Dot { pos: at.add(out.scale(far)), color: high, kind: FROST, sky: open, v: 1.0, sway: 0.15 + 0.25 * t })
+            let out = kit.unit3(way.scale(0.75).add(side.scale(s)).add(up.scale(0.12)))
+            let a = m.dot(kit.Dot { pos: at.sub(way.scale(wide)), color: low, kind: FROST, sky: open * 0.7, v: 0.2, sway: 0.3 * t })
+            let b = m.dot(kit.Dot { pos: at.add(way.scale(wide * 1.2)), color: low.lerp(high, 0.35), kind: FROST, sky: open * 0.85, v: 0.4, sway: 0.3 * t })
+            let c = m.dot(kit.Dot { pos: at.add(out.scale(far)), color: high, kind: FROST, sky: open, v: 1.0, sway: 0.15 + 0.25 * t })
             m.face(a, b, c)
         }
     }
@@ -119,11 +119,11 @@ priv fn Mesh.cushion(mut m: Mesh, mid: math.Vec3, r: f32, many: u64, tint: f32) 
         let tone = m.unit()
         let y = m.range(-0.08, 0.10)
         if i % less != 0 { continue }
-        let d = around(a)
-        let foot = mid.add(d.scale(r * 0.66 * q)).add(v3(0.0, r * (0.34 * (1.0 - q * q) + 1.6 * y), 0.0))
-        let way = unit3(around(turn).add(v3(0.0, lift, 0.0)))
-        let up = unit3(v3(-way.x * way.y, 1.0 - way.y * way.y, -way.z * way.y).add(v3(m.range(-0.7, 0.7), 0.0, m.range(-0.7, 0.7))))
-        m.feather(foot, way, up, long * grow, sat(tone * 0.6 + tint * 0.4), mix(0.45, 1.0, sat(q * 0.7 + 0.3 + y * 2.0)))
+        let d = kit.around(a)
+        let foot = mid.add(d.scale(r * 0.66 * q)).add(kit.v3(0.0, r * (0.34 * (1.0 - q * q) + 1.6 * y), 0.0))
+        let way = kit.unit3(kit.around(turn).add(kit.v3(0.0, lift, 0.0)))
+        let up = kit.unit3(kit.v3(-way.x * way.y, 1.0 - way.y * way.y, -way.z * way.y).add(kit.v3(m.range(-0.7, 0.7), 0.0, m.range(-0.7, 0.7))))
+        m.feather(foot, way, up, long * grow, kit.sat(tone * 0.6 + tint * 0.4), kit.mix(0.45, 1.0, kit.sat(q * 0.7 + 0.3 + y * 2.0)))
     }
 }
 
@@ -135,7 +135,7 @@ pub struct Tree {
     pub trunk: f32
 }
 pub fn tree_of(number: u32, great: bool) -> Tree {
-    let k = rnd(number.to_i64(), 3, WORLD)
+    let k = kit.rnd(number.to_i64(), 3, WORLD)
     if great { Tree { tall: 9.5 + 3.0 * k, crown: 7.4 + 1.8 * k, trunk: 0.80 + 0.22 * k } } else { Tree { tall: 3.4 + 1.9 * k, crown: 2.3 + 1.0 * k, trunk: 0.21 + 0.09 * k } }
 }
 
@@ -148,18 +148,18 @@ priv struct Stem {
 }
 priv fn Mesh.stem(mut m: Mesh, t: Tree) -> Stem {
     // Its foot leans out, its head comes back, as trees do on a windy shore.
-    let lean = around(m.range(0.0, std.f32.TAU)).scale(t.tall * m.range(0.13, 0.22))
-    let kink = around(m.range(0.0, std.f32.TAU)).scale(t.trunk * m.range(0.5, 0.9))
+    let lean = kit.around(m.range(0.0, std.f32.TAU)).scale(t.tall * m.range(0.13, 0.22))
+    let kink = kit.around(m.range(0.0, std.f32.TAU)).scale(t.trunk * m.range(0.5, 0.9))
     Stem { lean, kink, fork: t.tall * m.range(0.40, 0.48) }
 }
 /// The middle of the trunk at the share `q` of the way to its fork.
 priv fn Stem.at(s: Stem, t: Tree, q: f32) -> math.Vec3 {
-    s.lean.scale(std.f32.sin(q * 2.2)).add(s.kink.scale(std.f32.sin(q * 6.5))).add(v3(0.0, -0.9 * t.trunk + q * (s.fork + 0.9 * t.trunk), 0.0))
+    s.lean.scale(std.f32.sin(q * 2.2)).add(s.kink.scale(std.f32.sin(q * 6.5))).add(kit.v3(0.0, -0.9 * t.trunk + q * (s.fork + 0.9 * t.trunk), 0.0))
 }
 
 /// A tree that the wind has bent and the frost has covered: a dark twisted trunk under flat white crowns.
 pub fn rime_tree(number: u32, great: bool, lod: u32) -> Mesh {
-    let m = Mesh.new(hash(number.to_i64(), if great { 11 } else { 12 }, WORLD), lod)
+    let m = Mesh.new(kit.hash(number.to_i64(), if great { 11 } else { 12 }, WORLD), lod)
     let t = tree_of(number, great)
     let seed = m.bits()
     let sides: u64 = [14u64, 8, 5][lod.to_u64()]
@@ -170,21 +170,21 @@ pub fn rime_tree(number: u32, great: bool, lod: u32) -> Mesh {
     for i in 0..steps {
         let q = i.to_f32() / (steps - 1).to_f32()
         let flare = 1.0 + 0.9 * std.f32.pow(1.0 - q, 4.0) + 0.15 * q
-        trunk.to(stem.at(t, q), t.trunk * mix(1.0, 0.68, q) * flare)
+        trunk.to(stem.at(t, q), t.trunk * kit.mix(1.0, 0.68, q) * flare)
     }
     m.wrap(trunk, skin, seed)
     let turn = m.range(0.0, std.f32.TAU)
     let roots: u64 = if great { 7 } else { 4 }
     for k in 0..roots {
-        let d = around(turn + (k.to_f32() + m.range(-0.25, 0.25)) / roots.to_f32() * std.f32.TAU)
+        let d = kit.around(turn + (k.to_f32() + m.range(-0.25, 0.25)) / roots.to_f32() * std.f32.TAU)
         let far = t.trunk * m.range(1.4, 2.5)
         let bend = m.range(-0.7, 0.7)
         let l = Limb.new()
         let n: u64 = if lod == 0 { 6 } else { 4 }
         for i in 0..n {
             let q = i.to_f32() / (n - 1).to_f32()
-            let p = d.scale(t.trunk * 0.7 + far * q).add(v3(-d.z, 0.0, d.x).scale(bend * q * q * t.trunk))
-            l.to(p.add(v3(0.0, t.trunk * (0.75 * (1.0 - q) * (1.0 - q) - 0.45 * q), 0.0)), t.trunk * (0.42 - 0.26 * q))
+            let p = d.scale(t.trunk * 0.7 + far * q).add(kit.v3(-d.z, 0.0, d.x).scale(bend * q * q * t.trunk))
+            l.to(p.add(kit.v3(0.0, t.trunk * (0.75 * (1.0 - q) * (1.0 - q) - 0.45 * q), 0.0)), t.trunk * (0.42 - 0.26 * q))
         }
         m.wrap(l, Skin { sides: [7u64, 5, 3][lod.to_u64()], ribs: 0.0, high: BARK_LOW, ..skin }, seed + k.to_u32())
     }
@@ -194,7 +194,7 @@ pub fn rime_tree(number: u32, great: bool, lod: u32) -> Mesh {
     for k in 0..=boughs {
         let middle = k == boughs
         let a = spin + (k.to_f32() + m.range(-0.2, 0.2)) / boughs.to_f32() * std.f32.TAU
-        let d = around(a)
+        let d = kit.around(a)
         let reach = if middle { t.crown * 0.10 } else { t.crown * m.range(0.50, 0.74) }
         let high = if middle { t.tall * 0.95 } else { t.tall * m.range(0.60, 0.88) }
         let l = Limb.new()
@@ -204,8 +204,8 @@ pub fn rime_tree(number: u32, great: bool, lod: u32) -> Mesh {
         let from = trunk.at[if middle { steps - 1 } else { steps - 1 - (k % 2) }]
         for i in 0..n {
             let q = i.to_f32() / (n - 1).to_f32()
-            let p = v3(mix(from.x, top.x * 0.5 + d.x * reach, q), mix(from.y - t.trunk * 0.3, high, 0.55 * q + 0.45 * q * q), mix(from.z, top.z * 0.5 + d.z * reach, q))
-            l.to(p.add(v3(-d.z, 0.25, d.x).scale(bend * std.f32.sin(q * 5.6) * (1.0 - 0.4 * q))), t.trunk * mix(0.52, 0.12, q))
+            let p = kit.v3(kit.mix(from.x, top.x * 0.5 + d.x * reach, q), kit.mix(from.y - t.trunk * 0.3, high, 0.55 * q + 0.45 * q * q), kit.mix(from.z, top.z * 0.5 + d.z * reach, q))
+            l.to(p.add(kit.v3(-d.z, 0.25, d.x).scale(bend * std.f32.sin(q * 5.6) * (1.0 - 0.4 * q))), t.trunk * kit.mix(0.52, 0.12, q))
         }
         m.wrap(l, Skin { sides: [8u64, 5, 3][lod.to_u64()], ribs: 0.0, rough: 0.3, low: BARK, ..skin }, seed + 20 + k.to_u32())
         let end = l.at[n - 1]
@@ -213,13 +213,13 @@ pub fn rime_tree(number: u32, great: bool, lod: u32) -> Mesh {
         let twigs: u64 = if great { 120 } else { 62 }
         m.cushion(end, size, twigs, 0.3)
         for s in [-1.0f32, 1.0] {
-            let e = around(a + s * m.range(0.36, 0.60)).scale(reach * m.range(0.85, 1.12) + t.crown * 0.10).add(v3(top.x * 0.5, high - t.tall * m.range(0.03, 0.13), top.z * 0.5))
+            let e = kit.around(a + s * m.range(0.36, 0.60)).scale(reach * m.range(0.85, 1.12) + t.crown * 0.10).add(kit.v3(top.x * 0.5, high - t.tall * m.range(0.03, 0.13), top.z * 0.5))
             let half = l.at[n / 2]
             let twig = Limb.new()
             let c: u64 = if lod == 0 { 5 } else { 3 }
             for i in 0..c {
                 let q = i.to_f32() / (c - 1).to_f32()
-                twig.to(v3(mix(half.x, e.x, q), mix(half.y, e.y, q * (0.5 + 0.5 * q)), mix(half.z, e.z, q)), t.trunk * mix(0.22, 0.03, q))
+                twig.to(kit.v3(kit.mix(half.x, e.x, q), kit.mix(half.y, e.y, q * (0.5 + 0.5 * q)), kit.mix(half.z, e.z, q)), t.trunk * kit.mix(0.22, 0.03, q))
             }
             m.wrap(twig, Skin { sides: [6u64, 4, 3][lod.to_u64()], ribs: 0.0, low: BARK, ..skin }, seed + 40)
             m.cushion(e, t.crown * m.range(0.25, 0.33), twigs / 2, 0.7)
@@ -230,19 +230,19 @@ pub fn rime_tree(number: u32, great: bool, lod: u32) -> Mesh {
 
 /// A low bush under hoarfrost.
 pub fn frost_bush(number: u32, lod: u32) -> Mesh {
-    let m = Mesh.new(hash(number.to_i64(), 13, WORLD), lod)
+    let m = Mesh.new(kit.hash(number.to_i64(), 13, WORLD), lod)
     let r = m.range(0.7, 1.25)
     let n: u64 = 11
     for k in 0..n {
         let a = k.to_f32() * 2.39996 + m.range(-0.3, 0.3)
         let q = std.f32.sqrt((k.to_f32() + 0.3) / n.to_f32())
-        let end = around(a).scale(r * 0.78 * q).add(v3(0.0, r * (0.92 - 0.62 * q * q) * m.range(0.85, 1.12), 0.0))
+        let end = kit.around(a).scale(r * 0.78 * q).add(kit.v3(0.0, r * (0.92 - 0.62 * q * q) * m.range(0.85, 1.12), 0.0))
         let l = Limb.new()
-        l.to(around(a).scale(0.07).add(v3(0.0, -0.12, 0.0)), 0.028)
-        l.to(end.scale(0.5).add(around(a + 1.5).scale(0.06)), 0.018)
+        l.to(kit.around(a).scale(0.07).add(kit.v3(0.0, -0.12, 0.0)), 0.028)
+        l.to(end.scale(0.5).add(kit.around(a + 1.5).scale(0.06)), 0.018)
         l.to(end, 0.008)
         m.wrap(l, Skin { kind: WOOD, low: BARK_LOW, high: BARK, sides: [5u64, 3, 3][lod.to_u64()] }, 3)
-        m.cushion(end.sub(v3(0.0, r * 0.10, 0.0)), r * m.range(0.42, 0.56), 18, m.unit())
+        m.cushion(end.sub(kit.v3(0.0, r * 0.10, 0.0)), r * m.range(0.42, 0.56), 18, m.unit())
     }
     m
 }
@@ -265,17 +265,17 @@ priv fn Mesh.blades(mut m: Mesh, t: Tuft) {
     let wide = t.wide * (if m.lod == 0 { 1.0 } else if m.lod == 1 { 1.5 } else { 3.2 })
     let steps: u64 = [5u64, 4, 3][m.lod.to_u64()]
     for k in 0..n {
-        let d = around(k.to_f32() * 2.39996)
+        let d = kit.around(k.to_f32() * 2.39996)
         let at = d.scale(t.spread * std.f32.sqrt((k.to_f32() + 0.4) / n.to_f32()))
-        let face = around(m.range(0.0, std.f32.TAU))
-        let lean = unit3(d.add(v3(m.range(-0.7, 0.7), 0.0, m.range(-0.7, 0.7)))).scale(t.droop * m.range(0.5, 1.2))
+        let face = kit.around(m.range(0.0, std.f32.TAU))
+        let lean = kit.unit3(d.add(kit.v3(m.range(-0.7, 0.7), 0.0, m.range(-0.7, 0.7)))).scale(t.droop * m.range(0.5, 1.2))
         let tall = t.tall * m.range(0.6, 1.0)
         let from = m.dots.len()
         for j in 0..steps {
             let q = j.to_f32() / (steps - 1).to_f32()
             let w = wide * (1.0 - q * q) * 0.5 + 0.002
-            let p = at.add(lean.scale(q * q * tall)).add(v3(0.0, tall * q * (1.0 - 0.35 * t.droop * q) - 0.14, 0.0))
-            for s in [-1.0f32, 1.0] { m.dots.push(Dot { pos: p.add(face.scale(s * w)), color: t.low.lerp(t.high, q), kind: BLADE, sky: 0.45 + 0.55 * q, u: s, v: q, sway: t.sway * q * q }) }
+            let p = at.add(lean.scale(q * q * tall)).add(kit.v3(0.0, tall * q * (1.0 - 0.35 * t.droop * q) - 0.14, 0.0))
+            for s in [-1.0f32, 1.0] { m.dots.push(kit.Dot { pos: p.add(face.scale(s * w)), color: t.low.lerp(t.high, q), kind: BLADE, sky: 0.45 + 0.55 * q, u: s, v: q, sway: t.sway * q * q }) }
         }
         m.weave(from, 2, steps, false)
     }
@@ -284,8 +284,8 @@ priv fn Mesh.blades(mut m: Mesh, t: Tuft) {
 
 /// Dry grass that stands out of the snow, white at its tips.
 pub fn frost_grass(number: u32, lod: u32) -> Mesh {
-    let m = Mesh.new(hash(number.to_i64(), 19, WORLD), lod)
-    let t = Tuft { n: 46, wide: 0.026, tall: m.range(0.40, 0.75), spread: 0.22, droop: 0.65, sway: 0.5, low: paint(0.42, 0.36, 0.32), high: paint(0.90, 0.90, 0.98) }
+    let m = Mesh.new(kit.hash(number.to_i64(), 19, WORLD), lod)
+    let t = Tuft { n: 46, wide: 0.026, tall: m.range(0.40, 0.75), spread: 0.22, droop: 0.65, sway: 0.5, low: kit.paint(0.42, 0.36, 0.32), high: kit.paint(0.90, 0.90, 0.98) }
     m.blades(t)
     m
 }
@@ -293,46 +293,46 @@ pub fn frost_grass(number: u32, lod: u32) -> Mesh {
 /// A six-sided crystal with a slanting point, `long` metres from `foot` along `way`. Every face has corners of its own, so that
 /// its edges stay sharp.
 priv fn Mesh.crystal(mut m: Mesh, foot: math.Vec3, way: math.Vec3, long: f32, r: f32, tone: f32) {
-    let a = side_of(way)
+    let a = kit.side_of(way)
     let b = way.cross(a)
     let sides: u64 = if m.lod == 2 { 4 } else { 6 }
     let spin = m.range(0.0, 1.0)
-    let slip = around(m.range(0.0, std.f32.TAU)).scale(r * 0.45)
+    let slip = kit.around(m.range(0.0, std.f32.TAU)).scale(r * 0.45)
     let tip = foot.add(way.scale(long)).add(a.scale(slip.x)).add(b.scale(slip.z))
     let ring: Vec<(math.Vec3, math.Vec3)> = []
     for k in 0..sides {
-        let e = around(spin + (k.to_f32() + m.range(-0.16, 0.16)) / sides.to_f32() * std.f32.TAU).scale(r * m.range(0.86, 1.12))
+        let e = kit.around(spin + (k.to_f32() + m.range(-0.16, 0.16)) / sides.to_f32() * std.f32.TAU).scale(r * m.range(0.86, 1.12))
         let out = a.scale(e.x).add(b.scale(e.z))
         ring.push((foot.add(out.scale(0.78)), foot.add(way.scale(long * m.range(0.70, 0.82))).add(out)))
     }
-    let deep = v3(0.16, 0.52, 0.66).lerp(v3(0.30, 0.46, 0.78), tone)
-    let pale = v3(0.74, 0.92, 1.0)
+    let deep = kit.v3(0.16, 0.52, 0.66).lerp(kit.v3(0.30, 0.46, 0.78), tone)
+    let pale = kit.v3(0.74, 0.92, 1.0)
     for k in 0..sides {
         let (p, q) = ring[k]
         let (s, t) = ring[(k + 1) % sides]
         let from = m.dots.len()
-        for (pos, v, u) in [(p, 0.0f32, -1.0f32), (s, 0.0, 1.0), (q, 0.75, -1.0), (t, 0.75, 1.0)] { m.dots.push(Dot { pos, color: deep.lerp(pale, v * v), kind: CRYSTAL, sky: 0.55 + 0.45 * v, u, v }) }
+        for (pos, v, u) in [(p, 0.0f32, -1.0f32), (s, 0.0, 1.0), (q, 0.75, -1.0), (t, 0.75, 1.0)] { m.dots.push(kit.Dot { pos, color: deep.lerp(pale, v * v), kind: CRYSTAL, sky: 0.55 + 0.45 * v, u, v }) }
         m.face(from, from + 1, from + 2)
         m.face(from + 1, from + 3, from + 2)
         let head = m.dots.len()
-        for (pos, v, u) in [(q, 0.75f32, -1.0f32), (t, 0.75, 1.0), (tip, 1.0, 0.0)] { m.dots.push(Dot { pos, color: pale, kind: CRYSTAL, u, v }) }
+        for (pos, v, u) in [(q, 0.75f32, -1.0f32), (t, 0.75, 1.0), (tip, 1.0, 0.0)] { m.dots.push(kit.Dot { pos, color: pale, kind: CRYSTAL, u, v }) }
         m.face(head, head + 1, head + 2)
     }
 }
 
 /// Clear crystals that lean away from one root.
 pub fn ice_crystals(number: u32, lod: u32) -> Mesh {
-    let m = Mesh.new(hash(number.to_i64(), 14, WORLD), lod)
+    let m = Mesh.new(kit.hash(number.to_i64(), 14, WORLD), lod)
     let tall = m.range(0.9, 2.3)
     let tone = m.unit()
     let n: u64 = 6 + (m.bits() % 5).to_u64()
     for k in 0..n {
         let q = k.to_f32() / n.to_f32()
         let a = k.to_f32() * 2.39996 + m.range(-0.3, 0.3)
-        let d = around(a)
+        let d = kit.around(a)
         let long = tall * (if k == 0 { 1.0 } else { m.range(0.30, 0.85) * (1.0 - 0.35 * q) })
         let r = long * m.range(0.105, 0.16)
-        m.crystal(d.scale(tall * 0.30 * std.f32.sqrt(q)).add(v3(0.0, -0.22, 0.0)), unit3(v3(d.x * q * 0.75, 1.0, d.z * q * 0.75).add(v3(m.range(-0.12, 0.12), 0.0, m.range(-0.12, 0.12)))), long + 0.22, r, tone)
+        m.crystal(d.scale(tall * 0.30 * std.f32.sqrt(q)).add(kit.v3(0.0, -0.22, 0.0)), kit.unit3(kit.v3(d.x * q * 0.75, 1.0, d.z * q * 0.75).add(kit.v3(m.range(-0.12, 0.12), 0.0, m.range(-0.12, 0.12)))), long + 0.22, r, tone)
     }
     m
 }
@@ -342,8 +342,8 @@ priv fn clefts(seed: u32) -> [math.Vec3; 11] {
     let out: [math.Vec3; 11] = [math.Vec3.Y; 11]
     for k in 0..11i64 {
         let y = 1.0 - 2.0 * (k.to_f32() + 0.5) / 11.0
-        let d = around(k.to_f32() * 2.39996 + 1.2 * rnd(k, 1, seed)).scale(std.f32.sqrt(1.0 - y * y))
-        out[k.to_u64()] = unit3(v3(d.x, y + 0.5 * (rnd(k, 2, seed) - 0.5), d.z)).scale(1.0 / (0.70 + 0.34 * rnd(k, 3, seed)))
+        let d = kit.around(k.to_f32() * 2.39996 + 1.2 * kit.rnd(k, 1, seed)).scale(std.f32.sqrt(1.0 - y * y))
+        out[k.to_u64()] = kit.unit3(kit.v3(d.x, y + 0.5 * (kit.rnd(k, 2, seed) - 0.5), d.z)).scale(1.0 / (0.70 + 0.34 * kit.rnd(k, 3, seed)))
     }
     out
 }
@@ -355,24 +355,24 @@ priv fn block(cuts: [math.Vec3; 11], d: math.Vec3, seed: u32) -> f32 {
         if along > 0.4 { far = std.f32.min(far, 1.0 / along) }
     }
     // Frost has split pieces off it.
-    let hole = noise3(d.scale(2.6), seed)
-    let crumb = noise3(d.scale(5.5), seed + 2)
-    far * (1.0 + 0.07 * noise3(d.scale(1.5), seed + 1) + 0.05 * crumb - 0.35 * std.f32.max(0.0, hole - 0.25))
+    let hole = kit.noise3(d.scale(2.6), seed)
+    let crumb = kit.noise3(d.scale(5.5), seed + 2)
+    far * (1.0 + 0.07 * kit.noise3(d.scale(1.5), seed + 1) + 0.05 * crumb - 0.35 * std.f32.max(0.0, hole - 0.25))
 }
 
 /// The size of a boulder or a small stone.
 pub fn stone_size(number: u32, small: bool) -> f32 {
-    let k = rnd(number.to_i64(), 4, WORLD)
+    let k = kit.rnd(number.to_i64(), 4, WORLD)
     if small { 0.12 + 0.22 * k * k } else { 0.8 + 1.0 * k }
 }
-priv fn squat(number: u32) -> f32 { 0.68 + 0.35 * rnd(number.to_i64(), 5, WORLD) }
+priv fn squat(number: u32) -> f32 { 0.68 + 0.35 * kit.rnd(number.to_i64(), 5, WORLD) }
 
 /// A block with straight breaks: a boulder of slate or a small stone, both with snow on top, or a block of drifting ice.
 pub fn boulder(number: u32, kind: u32, lod: u32) -> Mesh {
     let m = Mesh.new(1, lod)
     let small = kind == PEBBLE
     let icy = kind == BLOCK_OF_ICE
-    let seed = hash(number.to_i64(), if small { 23 } else if icy { 27 } else { 22 }, WORLD)
+    let seed = kit.hash(number.to_i64(), if small { 23 } else if icy { 27 } else { 22 }, WORLD)
     let size = if icy { ice_size(number) } else { stone_size(number, small) }
     let flat = if icy { 0.62 } else { squat(number) }
     let cuts = clefts(seed)
@@ -381,16 +381,16 @@ pub fn boulder(number: u32, kind: u32, lod: u32) -> Mesh {
     for j in 0..rows {
         let (sn, cs) = std.f32.sin_cos(j.to_f32() / (rows - 1).to_f32() * 3.1 + 0.02)
         for i in 0..cols {
-            let a = around(-i.to_f32() / cols.to_f32() * std.f32.TAU)
-            let d = v3(a.x * sn, cs, a.z * sn)
+            let a = kit.around(-i.to_f32() / cols.to_f32() * std.f32.TAU)
+            let d = kit.v3(a.x * sn, cs, a.z * sn)
             let r = block(cuts, d, seed)
-            m.dots.push(Dot { pos: v3(d.x * r, d.y * r * flat + (if icy { 0.10 } else { 0.30 }), d.z * r).scale(size), color: if icy { v3(0.5, 1.0, 0.0) } else { SLATE }, kind: if icy { FALL } else { STONE }, sky: mix(0.5, 1.0, sat(cs * 0.7 + 0.6)), v: 0.5 })
+            m.dots.push(kit.Dot { pos: kit.v3(d.x * r, d.y * r * flat + (if icy { 0.10 } else { 0.30 }), d.z * r).scale(size), color: if icy { kit.v3(0.5, 1.0, 0.0) } else { SLATE }, kind: if icy { FALL } else { STONE }, sky: kit.mix(0.5, 1.0, kit.sat(cs * 0.7 + 0.6)), v: 0.5 })
         }
     }
     m.weave(0, cols, rows, true)
     m
 }
-pub fn ice_size(number: u32) -> f32 { 0.55 + 1.35 * rnd(number.to_i64(), 6, WORLD) * rnd(number.to_i64(), 16, WORLD) }
+pub fn ice_size(number: u32) -> f32 { 0.55 + 1.35 * kit.rnd(number.to_i64(), 6, WORLD) * kit.rnd(number.to_i64(), 16, WORLD) }
 
 /// One of the splinters a needle of rock is made of: its foot, the way it leans, how tall and how wide it is.
 @derive(Copy)
@@ -406,22 +406,22 @@ priv struct Splinter {
 const NEEDLE_FOOT: f32 = -14.0
 priv fn splinters(number: u32) -> Vec<Splinter> {
     let out: Vec<Splinter> = []
-    let s = hash(number.to_i64(), 24, WORLD)
-    let tall = 19.0 + 21.0 * rnd(number.to_i64(), 7, WORLD)
-    let wide = tall * (0.13 + 0.05 * rnd(number.to_i64(), 8, WORLD))
+    let s = kit.hash(number.to_i64(), 24, WORLD)
+    let tall = 19.0 + 21.0 * kit.rnd(number.to_i64(), 7, WORLD)
+    let wide = tall * (0.13 + 0.05 * kit.rnd(number.to_i64(), 8, WORLD))
     let n = 7 + (s % 4).to_i64()
     for k in 0..n {
         let q = k.to_f32() / n.to_f32()
-        let d = around(k.to_f32() * 2.39996 + rnd(k, 1, s))
+        let d = kit.around(k.to_f32() * 2.39996 + kit.rnd(k, 1, s))
         let far = wide * 1.55 * std.f32.sqrt(q)
-        out.push(Splinter { x: d.x * far, z: d.z * far, lx: d.x * 0.05 + 0.07 * (rnd(k, 2, s) - 0.5), lz: d.z * 0.05 + 0.07 * (rnd(k, 3, s) - 0.5), tall: tall * (if k == 0 { 1.0 } else { (0.86 - 0.62 * q) * (0.7 + 0.5 * rnd(k, 4, s)) }), wide: wide * (0.95 - 0.35 * q) * (0.8 + 0.4 * rnd(k, 5, s)), seed: s + k.to_u32() * 7 })
+        out.push(Splinter { x: d.x * far, z: d.z * far, lx: d.x * 0.05 + 0.07 * (kit.rnd(k, 2, s) - 0.5), lz: d.z * 0.05 + 0.07 * (kit.rnd(k, 3, s) - 0.5), tall: tall * (if k == 0 { 1.0 } else { (0.86 - 0.62 * q) * (0.7 + 0.5 * kit.rnd(k, 4, s)) }), wide: wide * (0.95 - 0.35 * q) * (0.8 + 0.4 * kit.rnd(k, 5, s)), seed: s + k.to_u32() * 7 })
     }
     out
 }
 /// How wide a splinter still is at the share `q` of its height.
 priv fn Splinter.keeps(p: Splinter, q: f32) -> f32 {
-    let step = std.f32.floor(q * 6.0 + 0.3 * rnd(1, 1, p.seed))
-    p.wide * (1.0 - 0.66 * std.f32.pow(sat(q), 1.3)) * (0.76 + 0.38 * rnd(step.to_i64(), 2, p.seed))
+    let step = std.f32.floor(q * 6.0 + 0.3 * kit.rnd(1, 1, p.seed))
+    p.wide * (1.0 - 0.66 * std.f32.pow(kit.sat(q), 1.3)) * (0.76 + 0.38 * kit.rnd(step.to_i64(), 2, p.seed))
 }
 
 /// A needle of slate that stands alone in the ice, splintered by the frost.
@@ -438,14 +438,14 @@ pub fn rock_needle(number: u32, lod: u32) -> Mesh {
             let q = j.to_f32() / (rows - 1).to_f32()
             // Below the ice it goes on down.
             let y = if j == 0 { NEEDLE_FOOT } else { p.tall * (j - 1).to_f32() / (rows - 2).to_f32() }
-            let r = p.keeps(sat(y / p.tall)) * (if y < 0.0 { 1.3 } else { 1.0 })
+            let r = p.keeps(kit.sat(y / p.tall)) * (if y < 0.0 { 1.3 } else { 1.0 })
             for i in 0..sides {
-                let a = (i.to_f32() + 0.35 * (rnd(i.to_i64(), 3, p.seed) - 0.5)) / sides.to_f32() * std.f32.TAU
-                let d = around(a)
-                let e = r * (0.80 + 0.36 * rnd(i.to_i64(), 4, p.seed)) * (if lod == 0 { 0.95 + 0.10 * rnd(i.to_i64(), 10 + j.to_i64(), p.seed) } else { 1.0 })
+                let a = (i.to_f32() + 0.35 * (kit.rnd(i.to_i64(), 3, p.seed) - 0.5)) / sides.to_f32() * std.f32.TAU
+                let d = kit.around(a)
+                let e = r * (0.80 + 0.36 * kit.rnd(i.to_i64(), 4, p.seed)) * (if lod == 0 { 0.95 + 0.10 * kit.rnd(i.to_i64(), 10 + j.to_i64(), p.seed) } else { 1.0 })
                 // Its head is broken off at a slant.
                 let head = if j == rows - 1 { -(d.x * std.f32.cos(p.seed.to_f32()) + d.z * std.f32.sin(p.seed.to_f32())) * r * 1.5 } else { 0.0 }
-                m.dots.push(Dot { pos: v3(p.x + p.lx * y + d.x * e, y + head, p.z + p.lz * y + d.z * e), color: SLATE, kind: STONE, sky: mix(0.55, 1.0, sat(q * 1.6)), v: 1.0 })
+                m.dots.push(kit.Dot { pos: kit.v3(p.x + p.lx * y + d.x * e, y + head, p.z + p.lz * y + d.z * e), color: SLATE, kind: STONE, sky: kit.mix(0.55, 1.0, kit.sat(q * 1.6)), v: 1.0 })
             }
         }
         m.weave(from, sides, rows, true)
@@ -457,38 +457,38 @@ pub fn rock_needle(number: u32, lod: u32) -> Mesh {
 
 /// The bow of an arch of ice, from foot to foot.
 priv fn bow(number: u32) -> Limb {
-    let k = rnd(number.to_i64(), 9, WORLD)
-    let q = rnd(number.to_i64(), 10, WORLD)
+    let k = kit.rnd(number.to_i64(), 9, WORLD)
+    let q = kit.rnd(number.to_i64(), 10, WORLD)
     let half = 7.6 + 2.4 * k
     let l = Limb.new()
     for i in 0..=10 {
         let t = i.to_f32() / 10.0 * 2.0 - 1.0
         let up = std.f32.sqrt(std.f32.max(0.0, 1.0 - t * t))
-        l.to(v3(t * half, -3.0 + (9.6 + 2.0 * q) * std.f32.pow(up, 0.85), 1.6 * (q - 0.5) * std.f32.sin(t * 2.4)), 1.15 + 1.85 * std.f32.pow(t.abs(), 2.2) + 0.25 * std.f32.sin(t * 5.0 + 9.0 * k) + 0.20 * std.f32.sin(t * 11.0 + 7.0 * q))
+        l.to(kit.v3(t * half, -3.0 + (9.6 + 2.0 * q) * std.f32.pow(up, 0.85), 1.6 * (q - 0.5) * std.f32.sin(t * 2.4)), 1.15 + 1.85 * std.f32.pow(t.abs(), 2.2) + 0.25 * std.f32.sin(t * 5.0 + 9.0 * k) + 0.20 * std.f32.sin(t * 11.0 + 7.0 * q))
     }
     l
 }
 /// An arch of old blue ice with icicles below, one foot on the land and one in the water.
 pub fn ice_arch(number: u32, lod: u32) -> Mesh {
-    let m = Mesh.new(hash(number.to_i64(), 17, WORLD), lod)
+    let m = Mesh.new(kit.hash(number.to_i64(), 17, WORLD), lod)
     let coarse = bow(number)
     let l = Limb.new()
     let parts: u64 = [5u64, 2, 1][lod.to_u64()]
     for i in 0..10 {
         for k in 0..parts {
             let t = k.to_f32() / parts.to_f32()
-            l.to(coarse.at[i].lerp(coarse.at[i + 1], t), mix(coarse.r[i], coarse.r[i + 1], t))
+            l.to(coarse.at[i].lerp(coarse.at[i + 1], t), kit.mix(coarse.r[i], coarse.r[i + 1], t))
         }
     }
     l.to(coarse.at[10], coarse.r[10])
     let sides: u64 = [26u64, 13, 8][lod.to_u64()]
-    m.wrap(l, Skin { kind: FALL, low: v3(0.45, 1.0, 0.0), high: v3(0.6, 1.0, 0.0), sides, rough: 0.40, grain: 1.7 }, number + 5)
+    m.wrap(l, Skin { kind: FALL, low: kit.v3(0.45, 1.0, 0.0), high: kit.v3(0.6, 1.0, 0.0), sides, rough: 0.40, grain: 1.7 }, number + 5)
     // Snow lies thick on its back.
     for i in 0..l.at.len() {
         for k in 0..sides {
             let d = m.dots[i * sides + k]
-            let high = step01(0.35, 0.80, (d.pos.y - l.at[i].y) / l.r[i])
-            m.dots[i * sides + k] = Dot { pos: d.pos.add(v3(0.0, high * (0.38 + 0.16 * noise3(d.pos.scale(0.6), number)), 0.0)), ..d }
+            let high = kit.step01(0.35, 0.80, (d.pos.y - l.at[i].y) / l.r[i])
+            m.dots[i * sides + k] = kit.Dot { pos: d.pos.add(kit.v3(0.0, high * (0.38 + 0.16 * kit.noise3(d.pos.scale(0.6), number)), 0.0)), ..d }
         }
     }
     let n: u64 = 46
@@ -496,15 +496,15 @@ pub fn ice_arch(number: u32, lod: u32) -> Mesh {
         // They hang in bundles, the longest in the middle of each.
         let off = m.range(-1.0, 1.0)
         let bundle = (k % 4).to_i64()
-        let t = 0.22 + 0.18 * bundle.to_f32() + 0.10 * rnd(bundle, 12, number) + 0.07 * off
+        let t = 0.22 + 0.18 * bundle.to_f32() + 0.10 * kit.rnd(bundle, 12, number) + 0.07 * off
         let side = m.range(-0.75, 0.75)
-        let long = m.range(0.5, 1.0) * (0.5 + (1.2 + 2.6 * rnd(bundle, 13, number)) * (1.0 - off * off))
+        let long = m.range(0.5, 1.0) * (0.5 + (1.2 + 2.6 * kit.rnd(bundle, 13, number)) * (1.0 - off * off))
         if k % [1u64, 2, 4][lod.to_u64()] != 0 { continue }
         let s = t * (l.at.len() - 1).to_f32()
         let i = s.to_u64()
         let p = l.at[i].lerp(l.at[i + 1], s - i.to_f32())
         let r = l.r[i]
-        m.icicle(p.add(v3(0.0, -r * std.f32.sqrt(1.0 - side * side) * 0.80, side * r)), long, 0.07 + 0.06 * long)
+        m.icicle(p.add(kit.v3(0.0, -r * std.f32.sqrt(1.0 - side * side) * 0.80, side * r)), long, 0.07 + 0.06 * long)
     }
     m
 }
@@ -515,12 +515,12 @@ priv fn Mesh.icicle(mut m: Mesh, top: math.Vec3, long: f32, r: f32) {
     let rows: [(f32, f32); 4] = [(-0.10, 0.10), (0.06, 1.0), (0.5, 0.48), (0.8, 0.2)]
     for (y, wide) in rows {
         for k in 0..sides {
-            let d = around(-k.to_f32() / sides.to_f32() * std.f32.TAU)
-            m.dots.push(Dot { pos: top.add(v3(d.x * r * wide, -y * long, d.z * r * wide)), color: v3(0.36, 0.72, 0.86).lerp(v3(0.80, 0.95, 1.0), sat(y)), kind: CRYSTAL, sky: 0.75, v: sat(y) })
+            let d = kit.around(-k.to_f32() / sides.to_f32() * std.f32.TAU)
+            m.dots.push(kit.Dot { pos: top.add(kit.v3(d.x * r * wide, -y * long, d.z * r * wide)), color: kit.v3(0.36, 0.72, 0.86).lerp(kit.v3(0.80, 0.95, 1.0), kit.sat(y)), kind: CRYSTAL, sky: 0.75, v: kit.sat(y) })
         }
     }
     m.weave(from, sides, 4, true)
-    let tip = m.dot(Dot { pos: top.add(v3(0.0, -long, 0.0)), color: v3(0.85, 0.97, 1.0), kind: CRYSTAL, v: 1.0 })
+    let tip = m.dot(kit.Dot { pos: top.add(kit.v3(0.0, -long, 0.0)), color: kit.v3(0.85, 0.97, 1.0), kind: CRYSTAL, v: 1.0 })
     for k in 0..sides { m.face(from + 3 * sides + k, tip, from + 3 * sides + (k + 1) % sides) }
 }
 
@@ -545,7 +545,7 @@ const SUNK: f32 = 2.4
 
 priv fn ring_of(number: u32) -> Vec<Menhir> {
     let out: Vec<Menhir> = []
-    let s = hash(number.to_i64(), 31, WORLD)
+    let s = kit.hash(number.to_i64(), 31, WORLD)
     // Ten places around the middle. Two beside +z are the gate and always stand, and of the others time has taken some.
     let roof = 4 + (s % 2).to_i64()
     // What fell lies at the back, where the snow climbs.
@@ -553,50 +553,50 @@ priv fn ring_of(number: u32) -> Vec<Menhir> {
     for k in 0..10i64 {
         let gate = k == 0 || k == 9
         let held = k == roof || k == roof + 1
-        let lot = rnd((k * 7 + number.to_i64() * 3) % 10, 1, s)
+        let lot = kit.rnd((k * 7 + number.to_i64() * 3) % 10, 1, s)
         let a = 1.5707963 + (k.to_f32() + 0.5) * 0.62831853
-        let d = around(a + (if gate || held { 0.0 } else { 0.10 * (rnd(k, 2, s) - 0.5) }))
-        let foot = d.scale(RING_R * (if gate { 1.0 } else { 0.97 + 0.08 * rnd(k, 3, s) }))
+        let d = kit.around(a + (if gate || held { 0.0 } else { 0.10 * (kit.rnd(k, 2, s) - 0.5) }))
+        let foot = d.scale(RING_R * (if gate { 1.0 } else { 0.97 + 0.08 * kit.rnd(k, 3, s) }))
         let inward = d.scale(-1.0)
-        let tall = if gate { 6.2 } else if held { 5.0 } else { 3.8 + 2.4 * rnd(k, 4, s) }
-        let wide = tenths(1.75 + 0.55 * rnd(k, 5, s))
-        let deep = 1.0 + 0.3 * rnd(k, 6, s)
-        let rest = hash(k, 7, s)
+        let tall = if gate { 6.2 } else if held { 5.0 } else { 3.8 + 2.4 * kit.rnd(k, 4, s) }
+        let wide = tenths(1.75 + 0.55 * kit.rnd(k, 5, s))
+        let deep = 1.0 + 0.3 * kit.rnd(k, 6, s)
+        let rest = kit.hash(k, 7, s)
         if !gate && !held && k == fell {
             // It fell to the side and lies half in the snow.
-            let way = unit3(around(a + (1.15 + 0.15 * lot) * (if k > 4 { -1.0 } else { 1.0 })).add(v3(0.0, 0.03, 0.0)))
-            out.push(Menhir { at: d.scale(RING_R + 0.5).add(v3(0.0, -0.12, 0.0)), up: way, face: unit3(v3(0.0, 1.0, 0.0).sub(way.scale(way.y))), long: quarters(std.f32.min(tall, 4.6)), wide, deep, glow: 0.35, seed: rest })
+            let way = kit.unit3(kit.around(a + (1.15 + 0.15 * lot) * (if k > 4 { -1.0 } else { 1.0 })).add(kit.v3(0.0, 0.03, 0.0)))
+            out.push(Menhir { at: d.scale(RING_R + 0.5).add(kit.v3(0.0, -0.12, 0.0)), up: way, face: kit.unit3(kit.v3(0.0, 1.0, 0.0).sub(way.scale(way.y))), long: quarters(std.f32.min(tall, 4.6)), wide, deep, glow: 0.35, seed: rest })
             continue
         }
         let stump = !gate && !held && (k == 7 || lot > 0.65 && k > 1 && k < 8 && (k - fell).abs() > 1)
         let lean = if gate || held { 0.015 } else { 0.10 }
-        let up = unit3(v3(lean * (rnd(k, 8, s) - 0.5) * 2.0, 1.0, lean * (rnd(k, 9, s) - 0.5) * 2.0))
-        let face = unit3(inward.sub(up.scale(inward.dot(up))))
-        let high = if stump { 1.3 + 1.3 * rnd(k, 10, s) } else { tall }
+        let up = kit.unit3(kit.v3(lean * (kit.rnd(k, 8, s) - 0.5) * 2.0, 1.0, lean * (kit.rnd(k, 9, s) - 0.5) * 2.0))
+        let face = kit.unit3(inward.sub(up.scale(inward.dot(up))))
+        let high = if stump { 1.3 + 1.3 * kit.rnd(k, 10, s) } else { tall }
         out.push(Menhir { at: foot.sub(up.scale(SUNK)), up, face, long: quarters(high + SUNK), wide, deep, glow: if stump { 0.25 } else { 1.0 }, seed: rest, broken: stump })
         if stump {
             // What broke off lies before it.
-            let way = unit3(around(a + 2.2 * (rnd(k, 11, s) - 0.5)).add(v3(0.0, 0.06, 0.0)))
-            out.push(Menhir { at: d.scale(RING_R + 1.3).add(v3(0.0, -0.15, 0.0)), up: way, face: unit3(v3(0.0, 1.0, 0.0).sub(way.scale(way.y))), long: 2.0, wide: tenths(wide * 0.9), deep, glow: 0.0, seed: rest + 1, broken: true })
+            let way = kit.unit3(kit.around(a + 2.2 * (kit.rnd(k, 11, s) - 0.5)).add(kit.v3(0.0, 0.06, 0.0)))
+            out.push(Menhir { at: d.scale(RING_R + 1.3).add(kit.v3(0.0, -0.15, 0.0)), up: way, face: kit.unit3(kit.v3(0.0, 1.0, 0.0).sub(way.scale(way.y))), long: 2.0, wide: tenths(wide * 0.9), deep, glow: 0.0, seed: rest + 1, broken: true })
         }
     }
     // A stone lies across the gate, and one across two stones behind it.
     for (k, high) in [(9i64, 6.2f32), (roof, 5.0f32)] {
-        let a = around(1.5707963 + (k.to_f32() + 0.5) * 0.62831853).scale(RING_R)
-        let b = around(1.5707963 + (k.to_f32() + 1.5) * 0.62831853).scale(RING_R)
+        let a = kit.around(1.5707963 + (k.to_f32() + 0.5) * 0.62831853).scale(RING_R)
+        let b = kit.around(1.5707963 + (k.to_f32() + 1.5) * 0.62831853).scale(RING_R)
         if k == roof && s % 5 < 3 {
             // This one slid off and leans against the stone that held it.
-            let foot = b.scale(0.80).add(v3(0.0, -0.5, 0.0))
-            let way = a.scale(0.90).add(v3(0.0, high * 0.93, 0.0)).sub(foot)
-            let up = unit3(way)
+            let foot = b.scale(0.80).add(kit.v3(0.0, -0.5, 0.0))
+            let way = a.scale(0.90).add(kit.v3(0.0, high * 0.93, 0.0)).sub(foot)
+            let up = kit.unit3(way)
             let face = a.scale(-1.0)
-            out.push(Menhir { at: foot, up, face: unit3(face.sub(up.scale(face.dot(up)))), long: quarters(way.length() + 0.7), wide: tenths(1.0 + 0.3 * rnd(k, 13, s)), deep: 1.2, glow: 0.5, seed: hash(k, 12, s) })
+            out.push(Menhir { at: foot, up, face: kit.unit3(face.sub(up.scale(face.dot(up)))), long: quarters(way.length() + 0.7), wide: tenths(1.0 + 0.3 * kit.rnd(k, 13, s)), deep: 1.2, glow: 0.5, seed: kit.hash(k, 12, s) })
             continue
         }
-        let way = unit3(b.sub(a))
+        let way = kit.unit3(b.sub(a))
         let mid = a.add(b).scale(0.5)
-        let long = b.sub(a).length() + 2.4 + 0.5 * rnd(k, 14, s)
-        out.push(Menhir { at: mid.sub(way.scale(long * 0.5)).add(v3(0.0, high + 0.42, 0.0)), up: way, face: unit3(mid.scale(-1.0)), long: quarters(long), wide: tenths(1.0 + 0.3 * rnd(k, 13, s)), deep: 1.35, glow: if k == 9 { 1.0 } else { 0.6 }, seed: hash(k, 12, s) })
+        let long = b.sub(a).length() + 2.4 + 0.5 * kit.rnd(k, 14, s)
+        out.push(Menhir { at: mid.sub(way.scale(long * 0.5)).add(kit.v3(0.0, high + 0.42, 0.0)), up: way, face: kit.unit3(mid.scale(-1.0)), long: quarters(long), wide: tenths(1.0 + 0.3 * kit.rnd(k, 13, s)), deep: 1.35, glow: if k == 9 { 1.0 } else { 0.6 }, seed: kit.hash(k, 12, s) })
     }
     out
 }
@@ -604,7 +604,7 @@ priv fn ring_of(number: u32) -> Vec<Menhir> {
 priv fn tenths(a: f32) -> f32 { std.f32.floor(a * 10.0 + 0.5) / 10.0 }
 priv fn quarters(a: f32) -> f32 { std.f32.floor(a * 4.0 + 0.5) / 4.0 }
 /// How much of its width a stone still has at the share `t` of its length.
-priv fn Menhir.keeps(p: Menhir, t: f32) -> f32 { (1.0 - 0.26 * t) * (0.96 + 0.10 * noise3(v3(t * 3.0, 1.0, 2.0), p.seed)) }
+priv fn Menhir.keeps(p: Menhir, t: f32) -> f32 { (1.0 - 0.26 * t) * (0.96 + 0.10 * kit.noise3(kit.v3(t * 3.0, 1.0, 2.0), p.seed)) }
 /// The third side of it, across its carved face.
 priv fn Menhir.side(p: Menhir) -> math.Vec3 { p.up.cross(p.face) }
 
@@ -615,30 +615,30 @@ priv fn Mesh.menhir(mut m: Mesh, p: Menhir) {
     let side = p.side()
     let from = m.dots.len()
     // What lies there is closed at its foot too. The last rows close its head.
-    if p.up.y < 0.9 { for i in 0..cols { m.dots.push(Dot { pos: p.at, color: v3(0.0, (p.long * 4.0 + 0.5) / 64.0, (p.wide * 10.0 + 0.5) / 32.0), kind: CARVED, sky: 0.7 }) } }
+    if p.up.y < 0.9 { for i in 0..cols { m.dots.push(kit.Dot { pos: p.at, color: kit.v3(0.0, (p.long * 4.0 + 0.5) / 64.0, (p.wide * 10.0 + 0.5) / 32.0), kind: CARVED, sky: 0.7 }) } }
     let more: u64 = if p.up.y < 0.9 { 1 } else { 0 }
     for j in 0..rows + 3 {
         let last = j >= rows - 1
         let t = std.f32.min(1.0, j.to_f32() / (rows - 1).to_f32())
         let shut = if j <= rows - 1 { 1.0 } else { [0.86f32, 0.45, 0.02][j - rows] }
         for i in 0..cols {
-            let d = around((i.to_f32() + 0.5) / cols.to_f32() * std.f32.TAU)
+            let d = kit.around((i.to_f32() + 0.5) / cols.to_f32() * std.f32.TAU)
             // Nearly a square, with round corners.
             let r = 1.0 / std.f32.pow(std.f32.pow(d.x.abs(), 5.0) + std.f32.pow(d.z.abs(), 5.0), 0.2)
             let w = d.x * r * p.wide * 0.5 * p.keeps(t) * shut
             let q = d.z * r * p.deep * 0.5 * p.keeps(t) * shut
             // Its head is slanted, and rough where it broke.
             let head = if t < 0.55 { 0.0 } else { (t - 0.55) / 0.45 }
-            let slant = (0.30 * (rnd(1, 1, p.seed) - 0.5) * w * 2.0 + (if p.broken { 0.60 } else { 0.22 }) * noise3(v3(w * 1.7, 2.0, q * 1.7), p.seed + 3)) * head
+            let slant = (0.30 * (kit.rnd(1, 1, p.seed) - 0.5) * w * 2.0 + (if p.broken { 0.60 } else { 0.22 }) * kit.noise3(kit.v3(w * 1.7, 2.0, q * 1.7), p.seed + 3)) * head
             let h = t * p.long + slant + (if j < rows { 0.0 } else { [0.07f32, 0.12, 0.13][j - rows] })
-            let c = v3(w, h, q)
-            let edge = sat((r - 1.08) * 5.0)
-            let worn = 0.22 * noise3(c.scale(0.8), p.seed + 1) + 0.09 * noise3(c.scale(2.6), p.seed + 2) - (0.20 + 0.55 * edge) * std.f32.max(0.0, noise3(c.scale(1.3), p.seed + 4) - 0.12)
+            let c = kit.v3(w, h, q)
+            let edge = kit.sat((r - 1.08) * 5.0)
+            let worn = 0.22 * kit.noise3(c.scale(0.8), p.seed + 1) + 0.09 * kit.noise3(c.scale(2.6), p.seed + 2) - (0.20 + 0.55 * edge) * std.f32.max(0.0, kit.noise3(c.scale(1.3), p.seed + 4) - 0.12)
             // The carved side stays flat enough to read.
             let flat = if d.z.abs() > 0.6 { 0.5 } else { 1.0 }
             let out = worn * flat * (if last { shut } else { 1.0 })
             let pos = p.at.add(side.scale(w + d.x * out)).add(p.up.scale(h)).add(p.face.scale(q + d.z * out))
-            m.dots.push(Dot { pos, color: v3(if j > rows - 1 { 0.0 } else if d.z > 0.30 { p.glow } else if d.z < -0.30 { p.glow * 0.7 } else { 0.0 }, (p.long * 4.0 + 0.5) / 64.0, (p.wide * 10.0 + 0.5) / 32.0), kind: CARVED, sky: mix(0.62, 1.0, sat(pos.y / 2.5)), u: std.f32.clamp(d.x * r, -1.0, 1.0), v: t })
+            m.dots.push(kit.Dot { pos, color: kit.v3(if j > rows - 1 { 0.0 } else if d.z > 0.30 { p.glow } else if d.z < -0.30 { p.glow * 0.7 } else { 0.0 }, (p.long * 4.0 + 0.5) / 64.0, (p.wide * 10.0 + 0.5) / 32.0), kind: CARVED, sky: kit.mix(0.62, 1.0, kit.sat(pos.y / 2.5)), u: std.f32.clamp(d.x * r, -1.0, 1.0), v: t })
         }
     }
     m.weave(from, cols, rows + 3 + more, true)
@@ -650,9 +650,9 @@ priv fn Mesh.menhir(mut m: Mesh, p: Menhir) {
     let round: u64 = [18u64, 10, 7][m.lod.to_u64()]
     for (far, y) in [(0.35f32, 0.30f32), (1.05, 0.14), (1.9, -0.22), (3.0, -1.30)] {
         for i in 0..round {
-            let d = around(-i.to_f32() / round.to_f32() * std.f32.TAU)
-            let r = far * (1.0 + 0.35 * noise3(d.scale(1.4), p.seed + 5))
-            m.dots.push(Dot { pos: v3(foot.x + d.x * r, lies + y + 0.22 * noise3(d.scale(1.1), p.seed + 6), foot.z + d.z * r), kind: SNOW, sky: 0.9, sun: 0.6, v: 0.5 })
+            let d = kit.around(-i.to_f32() / round.to_f32() * std.f32.TAU)
+            let r = far * (1.0 + 0.35 * kit.noise3(d.scale(1.4), p.seed + 5))
+            m.dots.push(kit.Dot { pos: kit.v3(foot.x + d.x * r, lies + y + 0.22 * kit.noise3(d.scale(1.1), p.seed + 6), foot.z + d.z * r), kind: SNOW, sky: 0.9, sun: 0.6, v: 0.5 })
         }
     }
     m.weave(drift, round, 4, true)
@@ -660,7 +660,7 @@ priv fn Mesh.menhir(mut m: Mesh, p: Menhir) {
 /// A point as the stone sees it: across it, along it and out of its carved side.
 priv fn Menhir.from(p: Menhir, x: math.Vec3) -> math.Vec3 {
     let d = x.sub(p.at)
-    v3(d.dot(p.side()), d.dot(p.up), d.dot(p.face))
+    kit.v3(d.dot(p.side()), d.dot(p.up), d.dot(p.face))
 }
 priv fn Menhir.holds(p: Menhir, x: math.Vec3) -> bool {
     let q = p.from(x)
@@ -671,7 +671,7 @@ priv fn Menhir.holds(p: Menhir, x: math.Vec3) -> bool {
 /// How far a way from `x` toward `s`, a unit long, leads through it.
 priv fn Menhir.cut(p: Menhir, x: math.Vec3, s: math.Vec3) -> f32 {
     let q = p.from(x)
-    let w = v3(s.dot(p.side()), s.dot(p.up), s.dot(p.face))
+    let w = kit.v3(s.dot(p.side()), s.dot(p.up), s.dot(p.face))
     let (a, b): (f32, f32) = (0.0, 99.0)
     for (o, d, low, high) in [(q.x, w.x, -p.wide * 0.45, p.wide * 0.45), (q.y, w.y, 0.0f32, p.long), (q.z, w.z, -p.deep * 0.45, p.deep * 0.45)] {
         let by = if d.abs() < 1.0e-4 { 1.0e-4f32 } else { d }
@@ -684,24 +684,24 @@ priv fn Menhir.cut(p: Menhir, x: math.Vec3, s: math.Vec3) -> f32 {
 
 /// A ring of old stones that somebody raised. Their gate is open toward +z, their signs glow, and in the middle lies a round carved slab.
 pub fn stone_ring(number: u32, lod: u32) -> Mesh {
-    let m = Mesh.new(hash(number.to_i64(), 31, WORLD), lod)
+    let m = Mesh.new(kit.hash(number.to_i64(), 31, WORLD), lod)
     for p in ring_of(number) { m.menhir(p) }
-    let seed = hash(number.to_i64(), 31, WORLD)
+    let seed = kit.hash(number.to_i64(), 31, WORLD)
     // The slab. It lies along the slope and rises so little above the snow that whoever comes walks over it.
     let cols: u64 = [44u64, 24, 12][lod.to_u64()]
     let from = m.dots.len()
     for (far, y) in [(1.08f32, -1.4f32), (1.06, 0.03), (1.0, 0.11), (0.55, 0.12), (0.002, 0.12)] {
         for i in 0..cols {
-            let d = around(i.to_f32() / cols.to_f32() * std.f32.TAU)
-            let r = SLAB * far * (1.0 + (if far > 0.9 { 0.035 * noise3(d.scale(3.0), seed) } else { 0.0 }))
-            m.dots.push(Dot { pos: v3(d.x * r, y - FALLS * d.z * r, d.z * r), color: v3(if y > 0.1 { 1.0 } else { 0.0 }, 0.0, 0.0), kind: CARVED, sky: 0.95, v: 0.0 })
+            let d = kit.around(i.to_f32() / cols.to_f32() * std.f32.TAU)
+            let r = SLAB * far * (1.0 + (if far > 0.9 { 0.035 * kit.noise3(d.scale(3.0), seed) } else { 0.0 }))
+            m.dots.push(kit.Dot { pos: kit.v3(d.x * r, y - FALLS * d.z * r, d.z * r), color: kit.v3(if y > 0.1 { 1.0 } else { 0.0 }, 0.0, 0.0), kind: CARVED, sky: 0.95, v: 0.0 })
         }
     }
     m.weave(from, cols, 5, true)
     for k in 0..7u32 {
-        let d = around(k.to_f32() * 2.39996 + m.range(-0.4, 0.4)).scale(m.range(3.6, 9.4))
+        let d = kit.around(k.to_f32() * 2.39996 + m.range(-0.4, 0.4)).scale(m.range(3.6, 9.4))
         let r = m.range(0.16, 0.42)
-        m.lump(v3(d.x, -r * 0.4 - FALLS * d.z, d.z), r, seed + k * 3)
+        m.lump(kit.v3(d.x, -r * 0.4 - FALLS * d.z, d.z), r, seed + k * 3)
     }
     m
 }
@@ -730,9 +730,9 @@ priv fn Mesh.lump(mut m: Mesh, mid: math.Vec3, r: f32, seed: u32) {
     for j in 0..rows {
         let (sn, cs) = std.f32.sin_cos(j.to_f32() / (rows - 1).to_f32() * 3.1 + 0.02)
         for i in 0..cols {
-            let a = around(-i.to_f32() / cols.to_f32() * std.f32.TAU)
-            let d = v3(a.x * sn, cs, a.z * sn)
-            m.dots.push(Dot { pos: mid.add(d.scale(r * block(cuts, d, seed))), color: SLATE.scale(1.25), kind: STONE, sky: 0.8, v: 0.4 })
+            let a = kit.around(-i.to_f32() / cols.to_f32() * std.f32.TAU)
+            let d = kit.v3(a.x * sn, cs, a.z * sn)
+            m.dots.push(kit.Dot { pos: mid.add(d.scale(r * block(cuts, d, seed))), color: SLATE.scale(1.25), kind: STONE, sky: 0.8, v: 0.4 })
         }
     }
     m.weave(from, cols, rows, true)
@@ -771,21 +771,21 @@ pub fn shade(kind: u32, number: u32, p: math.Vec3, s: math.Vec3) -> f32 {
     match kind {
         GREAT_TREE | TREE => {
             let t = tree_of(number, kind == GREAT_TREE)
-            let crown = sat((t.crown * 0.85 - off) / (soft + 0.6)) * sat((t.tall * 0.95 - y) / soft) * sat((y - t.tall * 0.5) / soft)
-            let gap = 0.5 + 0.8 * noise3(v3(off * 1.3, y * 1.3, 2.0), number)
-            let stem = sat((t.trunk - off) / 0.3) * sat((t.tall * 0.6 - y) / soft)
-            1.0 - sat(std.f32.max(crown * sat(gap + 0.25), stem) * 0.85)
+            let crown = kit.sat((t.crown * 0.85 - off) / (soft + 0.6)) * kit.sat((t.tall * 0.95 - y) / soft) * kit.sat((y - t.tall * 0.5) / soft)
+            let gap = 0.5 + 0.8 * kit.noise3(kit.v3(off * 1.3, y * 1.3, 2.0), number)
+            let stem = kit.sat((t.trunk - off) / 0.3) * kit.sat((t.tall * 0.6 - y) / soft)
+            1.0 - kit.sat(std.f32.max(crown * kit.sat(gap + 0.25), stem) * 0.85)
         },
         NEEDLE => {
             let q = splinters(number)[0]
-            1.0 - sat((q.wide * 1.7 * (1.0 - 0.7 * sat(y / q.tall)) - off) / soft) * sat((q.tall * 0.95 - y) / soft)
+            1.0 - kit.sat((q.wide * 1.7 * (1.0 - 0.7 * kit.sat(y / q.tall)) - off) / soft) * kit.sat((q.tall * 0.95 - y) / soft)
         },
         RING => {
             if off > RING_R + 3.7 || y > 8.2 + (RING_R + 3.7) * s.y / flat { return 1.0 }
             let way = s.scale(1.0 / s.length())
             let most: f32 = 0.0
             for q in ring_of(number) { most += q.cut(p, way) }
-            1.0 - 0.85 * sat(most * 1.6)
+            1.0 - 0.85 * kit.sat(most * 1.6)
         },
         ARCH => {
             let l = bow(number)
@@ -796,7 +796,7 @@ pub fn shade(kind: u32, number: u32, p: math.Vec3, s: math.Vec3) -> f32 {
                 let way = to.dot(s) / long
                 if way < 0.0 { continue }
                 let far = std.f32.sqrt(std.f32.max(0.0, to.length_sq() - way * way))
-                most = std.f32.max(most, sat((l.r[i] - far) / (0.4 + way * 0.05) + 0.5))
+                most = std.f32.max(most, kit.sat((l.r[i] - far) / (0.4 + way * 0.05) + 0.5))
             }
             1.0 - 0.8 * most
         },
@@ -812,23 +812,23 @@ pub fn inside(kind: u32, number: u32, p: math.Vec3) -> bool {
             let far = t.tall * 0.3 + t.trunk * 2.0
             if p.y > t.tall * 0.48 || p.y < -1.0 || p.x * p.x + p.z * p.z > far * far { return false }
             let great = kind == GREAT_TREE
-            let m = Mesh.new(hash(number.to_i64(), if great { 11 } else { 12 }, WORLD), 2)
+            let m = Mesh.new(kit.hash(number.to_i64(), if great { 11 } else { 12 }, WORLD), 2)
             m.bits()
             let s = m.stem(t)
             if p.y > s.fork { return false }
-            let q = sat((p.y + 0.9 * t.trunk) / (s.fork + 0.9 * t.trunk))
+            let q = kit.sat((p.y + 0.9 * t.trunk) / (s.fork + 0.9 * t.trunk))
             let c = s.at(t, q)
-            let r = t.trunk * mix(1.0, 0.68, q) * (1.0 + 0.9 * std.f32.pow(1.0 - q, 4.0))
+            let r = t.trunk * kit.mix(1.0, 0.68, q) * (1.0 + 0.9 * std.f32.pow(1.0 - q, 4.0))
             (p.x - c.x) * (p.x - c.x) + (p.z - c.z) * (p.z - c.z) < r * r
         },
         BOULDER | BLOCK_OF_ICE => {
             let icy = kind == BLOCK_OF_ICE
             let size = if icy { ice_size(number) } else { stone_size(number, false) }
-            let c = v3(p.x / size, (p.y / size - (if icy { 0.10 } else { 0.30 })) / (if icy { 0.62 } else { squat(number) }), p.z / size)
+            let c = kit.v3(p.x / size, (p.y / size - (if icy { 0.10 } else { 0.30 })) / (if icy { 0.62 } else { squat(number) }), p.z / size)
             let far = c.length()
             if far > 1.3 { return false }
             if far < 0.3 { return true }
-            let seed = hash(number.to_i64(), if icy { 27 } else { 22 }, WORLD)
+            let seed = kit.hash(number.to_i64(), if icy { 27 } else { 22 }, WORLD)
             far < block(clefts(seed), c.scale(1.0 / far), seed)
         },
         NEEDLE => {
@@ -845,8 +845,8 @@ pub fn inside(kind: u32, number: u32, p: math.Vec3) -> bool {
             let l = bow(number)
             for i in 0..10 {
                 let way = l.at[i + 1].sub(l.at[i])
-                let t = sat(p.sub(l.at[i]).dot(way) / way.length_sq())
-                let r = mix(l.r[i], l.r[i + 1], t) * 0.95
+                let t = kit.sat(p.sub(l.at[i]).dot(way) / way.length_sq())
+                let r = kit.mix(l.r[i], l.r[i + 1], t) * 0.95
                 if p.distance_sq(l.at[i].add(way.scale(t))) < r * r { return true }
             }
             false
@@ -870,13 +870,13 @@ pub fn blocks(kind: u32, number: u32) -> Vec<Block> {
     match kind {
         GREAT_TREE | TREE => {
             let t = tree_of(number, kind == GREAT_TREE)
-            let m = Mesh.new(hash(number.to_i64(), if kind == GREAT_TREE { 11 } else { 12 }, WORLD), 2)
+            let m = Mesh.new(kit.hash(number.to_i64(), if kind == GREAT_TREE { 11 } else { 12 }, WORLD), 2)
             m.bits()
             let s = m.stem(t)
             for q in [0.0f32, 0.34, 0.67] {
                 let c = s.at(t, q + 0.165)
                 let foot = s.at(t, q).y
-                out.push(Block { at: v3(c.x, foot, c.z), tall: s.at(t, q + 0.33).y - foot, wide: t.trunk * (if q == 0.0 { 1.6 } else { 0.95 }), top: t.trunk * 0.85 })
+                out.push(Block { at: kit.v3(c.x, foot, c.z), tall: s.at(t, q + 0.33).y - foot, wide: t.trunk * (if q == 0.0 { 1.6 } else { 0.95 }), top: t.trunk * 0.85 })
             }
         },
         BOULDER | BLOCK_OF_ICE => {
@@ -885,10 +885,10 @@ pub fn blocks(kind: u32, number: u32) -> Vec<Block> {
             let flat = if icy { 0.62 } else { squat(number) }
             out.push(Block { at: math.Vec3.ZERO, tall: size * (0.3 + 0.8 * flat), wide: size * 0.95, top: size * 0.6 })
         },
-        NEEDLE => { for q in splinters(number) { out.push(Block { at: v3(q.x + q.lx * q.tall * 0.4, 0.0, q.z + q.lz * q.tall * 0.4), tall: q.tall, wide: q.wide, top: q.wide * 0.4 }) } },
+        NEEDLE => { for q in splinters(number) { out.push(Block { at: kit.v3(q.x + q.lx * q.tall * 0.4, 0.0, q.z + q.lz * q.tall * 0.4), tall: q.tall, wide: q.wide, top: q.wide * 0.4 }) } },
         ARCH => {
             let l = bow(number)
-            for i in 0..=10 { out.push(Block { at: l.at[i].sub(v3(0.0, l.r[i], 0.0)), tall: l.r[i] * 2.0, wide: l.r[i], top: l.r[i] }) }
+            for i in 0..=10 { out.push(Block { at: l.at[i].sub(kit.v3(0.0, l.r[i], 0.0)), tall: l.r[i] * 2.0, wide: l.r[i], top: l.r[i] }) }
         },
         RING => {
             for p in ring_of(number) {
@@ -898,13 +898,13 @@ pub fn blocks(kind: u32, number: u32) -> Vec<Block> {
                     let foot = p.at.add(p.side().scale(q * std.f32.max(0.0, p.wide * 0.85 - p.deep)))
                     if p.up.y > 0.9 {
                         let mid = foot.add(p.up.scale(p.long * 0.6))
-                        out.push(Block { at: v3(mid.x, p.at.y, mid.z), tall: p.long, wide: r, top: r })
+                        out.push(Block { at: kit.v3(mid.x, p.at.y, mid.z), tall: p.long, wide: r, top: r })
                         continue
                     }
                     let n = std.f32.ceil(p.long / 0.8).to_i64()
                     for k in 0..n {
                         let c = foot.add(p.up.scale(p.long * (k.to_f32() + 0.5) / n.to_f32()))
-                        out.push(Block { at: v3(c.x, c.y - 0.45, c.z), tall: 0.9, wide: 0.5, top: 0.5 })
+                        out.push(Block { at: kit.v3(c.x, c.y - 0.45, c.z), tall: 0.9, wide: 0.5, top: 0.5 })
                     }
                 }
             }

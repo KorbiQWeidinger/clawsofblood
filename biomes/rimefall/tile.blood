@@ -23,7 +23,7 @@ pub fn sunlit(l: Land, tall: Vec<Stand>, x: f64, y: f32, z: f64, fine: bool) -> 
         if ray > 80.0 { break }
         let h = l.ground(x + (s.x / flat).to_f64() * t, z + (s.z / flat).to_f64() * t).y
         // The edge of a shadow is softer the further away what throws it is.
-        light = std.f32.min(light, sat(0.5 + (ray - h) / (0.25 + 0.09 * t.to_f32())))
+        light = std.f32.min(light, kit.sat(0.5 + (ray - h) / (0.25 + 0.09 * t.to_f32())))
         if light <= 0.0 { return 0.0 }
     }
     for p in tall { light = std.f32.min(light, p.shade(x, y, z)) }
@@ -38,7 +38,7 @@ pub fn square(tx: i32, tz: i32, level: u32) -> (Mesh, Vec<math.Vec3>) {
     let step = (size / CELLS.to_f64())
     let l = Land.near(ox - 60.0, oz - 60.0, ox + size + 60.0, oz + size + 60.0)
     let tall = if level < 3 { large_in(ox - 60.0, oz - 60.0, ox + size + 60.0, oz + size + 60.0) } else { [] }
-    let m = Mesh.new(hash(tx.to_i64(), tz.to_i64(), WORLD + level), level)
+    let m = Mesh.new(kit.hash(tx.to_i64(), tz.to_i64(), WORLD + level), level)
     let edge = CELLS + 1 + MORE * 2
     let g: Vec<Ground> = Vec.with_capacity(edge * edge)
     for j in 0..edge {
@@ -51,18 +51,18 @@ pub fn square(tx: i32, tz: i32, level: u32) -> (Mesh, Vec<math.Vec3>) {
         for i in 0..cols {
             let at = (j + MORE) * edge + i + MORE
             let p = g[at]
-            let a = v3(2.0 * wide, g[at + 1].y - g[at - 1].y, 0.0)
-            let b = v3(0.0, g[at + edge].y - g[at - edge].y, 2.0 * wide)
-            lean.push(unit3(b.cross(a)))
+            let a = kit.v3(2.0 * wide, g[at + 1].y - g[at - 1].y, 0.0)
+            let b = kit.v3(0.0, g[at + edge].y - g[at - edge].y, 2.0 * wide)
+            lean.push(kit.unit3(b.cross(a)))
             // Dark where the ground around is higher.
             let shut: f32 = 0.0
             for (far, weight) in [(1u64, 0.35f32), (MORE, 0.65f32)] {
-                for h in [g[at + far].y, g[at - far].y, g[at + far * edge].y, g[at - far * edge].y] { shut += weight * 0.25 * sat((h - p.y) / (far.to_f32() * wide * 1.6)) }
+                for h in [g[at + far].y, g[at - far].y, g[at + far * edge].y, g[at - far * edge].y] { shut += weight * 0.25 * kit.sat((h - p.y) / (far.to_f32() * wide * 1.6)) }
             }
             let x = ox + i.to_f64() * step
             let z = oz + j.to_f64() * step
             let lit = if p.y < -3.0 { 0.6 } else { sunlit(l, tall, x, p.y + 0.12 + 0.05 * wide, z, level < 2) }
-            m.dots.push(Dot { pos: v3((x - ox).to_f32(), p.y, (z - oz).to_f32()), color: v3(p.rock, p.fall, 0.0), kind: GROUND, sky: 1.0 - 0.72 * shut, sun: lit })
+            m.dots.push(kit.Dot { pos: kit.v3((x - ox).to_f32(), p.y, (z - oz).to_f32()), color: kit.v3(p.rock, p.fall, 0.0), kind: GROUND, sky: 1.0 - 0.72 * shut, sun: lit })
         }
     }
     // Far below the ice nobody sees more than a few large triangles.
@@ -143,7 +143,7 @@ pub fn Land.falls(l: Land, x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Fall> {
         let half = (x1 - x0) * 0.72 + 6.0
         let along = mx * c.dx.to_f64() + mz * c.dz.to_f64()
         let off = (mz * c.dx.to_f64() - mx * c.dz.to_f64()).abs()
-        if off > half || along < -half || rnd(c.mass.i * 16 + c.number, c.mass.j, WORLD + 210) > 0.86 { continue }
+        if off > half || along < -half || kit.rnd(c.mass.i * 16 + c.number, c.mass.j, WORLD + 210) > 0.86 { continue }
         // Steps at the same places for every rectangle, so that a fall always stands where it stands.
         let t = std.f64.floor(std.f64.max(0.0, along - half) * 2.0) * 0.5
         let end = along + half
@@ -159,7 +159,7 @@ pub fn Land.falls(l: Land, x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Fall> {
                     let e: f64 = 1.5
                     let gx = l.shore(x + e, z).s - l.shore(x - e, z).s
                     let gz = l.shore(x, z + e).s - l.shore(x, z - e).s
-                    let d = unit3(v3(-gx, 0.0, -gz))
+                    let d = kit.unit3(kit.v3(-gx, 0.0, -gz))
                     // The land sinks toward another biome and its cliffs with it: there no water ever fell.
                     let whole = own(x - (d.x * 8.0).to_f64(), z - (d.z * 8.0).to_f64()) == 1.0 && own(x + (d.x * 33.0).to_f64(), z + (d.z * 33.0).to_f64()) == 1.0
                     if whole && d.x * c.dx + d.z * c.dz > 0.45 { out.push(Fall { x, z, ox: d.x, oz: d.z, wide: c.wide, top: lie(q, x, z), run: 24.0 }) }
@@ -178,12 +178,12 @@ priv fn thick(f: Fall, u: f32, q: f32) -> (f32, f32) {
     let a = u * f.wide * 0.5
     let seed = (f.x * 0.37).to_f32()
     // Pillars side by side, some of them stout, each with rings where it froze layer by layer.
-    let pillar = 1.0 - noise3(v3(a * 0.62, q * 0.9, seed), 41).abs() * 1.9
-    let small = 1.0 - noise3(v3(a * 1.7, q * 2.2, seed + 5.0), 42).abs() * 1.7
-    let bulb = noise3(v3(a * 0.5, q * 7.0, seed + 9.0), 43)
+    let pillar = 1.0 - kit.noise3(kit.v3(a * 0.62, q * 0.9, seed), 41).abs() * 1.9
+    let small = 1.0 - kit.noise3(kit.v3(a * 1.7, q * 2.2, seed + 5.0), 42).abs() * 1.7
+    let bulb = kit.noise3(kit.v3(a * 0.5, q * 7.0, seed + 9.0), 43)
     let edge = 1.0 - std.f32.pow(u.abs(), 6.0)
-    let much = (0.45 + (1.95 * pillar + 0.40 * small + 0.40 * bulb) * step01(0.02, 0.16, q) + 1.3 * step01(0.80, 0.97, q)) * edge - 0.7 * (1.0 - edge)
-    (much, sat(0.62 * pillar + 0.38 * small))
+    let much = (0.45 + (1.95 * pillar + 0.40 * small + 0.40 * bulb) * kit.step01(0.02, 0.16, q) + 1.3 * kit.step01(0.80, 0.97, q)) * edge - 0.7 * (1.0 - edge)
+    (much, kit.sat(0.62 * pillar + 0.38 * small))
 }
 
 /// Lays the ice of a fall over the rock behind it.
@@ -191,7 +191,7 @@ priv fn curtain(mut m: Mesh, mut lean: Vec<math.Vec3>, l: Land, f: Fall, ox: f64
     let k = std.num.min(level.to_u64(), 4)
     let cols = std.num.max((f.wide * [2.3f32, 1.4, 0.8, 0.5, 0.35][k]).to_u64(), 5)
     let rows: u64 = [44u64, 28, 18, 12, 9][k]
-    let side = v3(f.oz, 0.0, -f.ox)
+    let side = kit.v3(f.oz, 0.0, -f.ox)
     let from = m.dots.len()
     let first = m.faces.len()
     for i in 0..cols {
@@ -225,20 +225,20 @@ priv fn curtain(mut m: Mesh, mut lean: Vec<math.Vec3>, l: Land, f: Fall, ox: f64
             }
             let (t0, y0, w0) = line[at]
             let (t1, y1, w1) = line[at + 1]
-            let r = sat((to - w0) / std.f32.max(w1 - w0, 1.0e-4))
-            let t = mix(t0, t1, r)
-            let y = mix(y0, y1, r)
+            let r = kit.sat((to - w0) / std.f32.max(w1 - w0, 1.0e-4))
+            let t = kit.mix(t0, t1, r)
+            let y = kit.mix(y0, y1, r)
             let long = std.f32.sqrt((t1 - t0) * (t1 - t0) + (y1 - y0) * (y1 - y0)) + 1.0e-4
             // Outward from the rock, but never into the ground.
             let nt = (y0 - y1) / long
             let ny = std.f32.max((t1 - t0) / long, 0.15)
             let (much, stout) = thick(f, u, q)
             // Its sides are uneven.
-            let w = u * u.abs() * f.wide * 0.09 * noise2((q * 5.0).to_f64(), f.x * 0.37 + (if u > 0.0 { 50.0 } else { 0.0 }), 44) * step01(1.0, 0.85, q)
-            let p = v3((bx - ox).to_f32() + f.ox * (t + nt * much) + side.x * w, y + ny * much, (bz - oz).to_f32() + f.oz * (t + nt * much) + side.z * w)
+            let w = u * u.abs() * f.wide * 0.09 * kit.noise2((q * 5.0).to_f64(), f.x * 0.37 + (if u > 0.0 { 50.0 } else { 0.0 }), 44) * kit.step01(1.0, 0.85, q)
+            let p = kit.v3((bx - ox).to_f32() + f.ox * (t + nt * much) + side.x * w, y + ny * much, (bz - oz).to_f32() + f.oz * (t + nt * much) + side.z * w)
             // Its foot stands in the ice of the fjord.
-            if j == rows - 1 { p = m.dots[m.dots.len() - 1].pos.add(v3(f.ox * 0.5, -3.0 - 0.5 * much, f.oz * 0.5)) }
-            m.dots.push(Dot { pos: p, color: v3(stout, 0.0, 0.0), kind: FALL, sky: mix(0.62, 1.0, sat(much * 0.55)), sun: 1.0, u, v: q })
+            if j == rows - 1 { p = m.dots[m.dots.len() - 1].pos.add(kit.v3(f.ox * 0.5, -3.0 - 0.5 * much, f.oz * 0.5)) }
+            m.dots.push(kit.Dot { pos: p, color: kit.v3(stout, 0.0, 0.0), kind: FALL, sky: kit.mix(0.62, 1.0, kit.sat(much * 0.55)), sun: 1.0, u, v: q })
             lean.push(math.Vec3.ZERO)
         }
     }
@@ -301,7 +301,7 @@ priv fn cut(p: Vec<Tip>, dx: f32, dz: f32, far: f32, free: f32) -> Vec<Tip> {
         if da >= 0.0 { out.push(a) }
         if (da >= 0.0) != (db >= 0.0) {
             let t = da / (da - db)
-            out.push(Tip { x: mix(a.x, b.x, t), z: mix(a.z, b.z, t), free: if da >= 0.0 { free } else { a.free } })
+            out.push(Tip { x: kit.mix(a.x, b.x, t), z: kit.mix(a.z, b.z, t), free: if da >= 0.0 { free } else { a.free } })
         }
     }
     out
@@ -334,7 +334,7 @@ priv fn sheet(mut m: Mesh, mut lean: Vec<math.Vec3>, l: Land, ox: f64, oz: f64, 
                 }
             }
             if shape.len() < 3 { continue }
-            floe(mut m, mut lean, shape, (px - ox).to_f32(), (pz - oz).to_f32(), rnd(i0 + i, j0 + j, WORLD + 38), px, pz, level)
+            floe(mut m, mut lean, shape, (px - ox).to_f32(), (pz - oz).to_f32(), kit.rnd(i0 + i, j0 + j, WORLD + 38), px, pz, level)
         }
     }
 }
@@ -355,26 +355,26 @@ priv fn floe(mut m: Mesh, mut lean: Vec<math.Vec3>, shape: Vec<Tip>, x: f32, z: 
         let parts = std.num.max((long / ([1.5f32, 3.0, 4.5][level.to_u64()])).to_u64(), 1)
         for q in 1..parts {
             let t = q.to_f32() / parts.to_f32()
-            let ex = mix(a.x, b.x, t)
-            let ez = mix(a.z, b.z, t)
+            let ex = kit.mix(a.x, b.x, t)
+            let ez = kit.mix(a.z, b.z, t)
             let bite = bitten(wx + ex.to_f64(), wz + ez.to_f64())
             rim.push(Tip { x: ex * bite, z: ez * bite, free: 1.0 })
         }
     }
     let c = rim.len()
     let up = math.Vec3.Y
-    let base = Dot { pos: math.Vec3.ZERO, color: v3(0.0, tone, 0.0), kind: PLATE }
+    let base = kit.Dot { pos: math.Vec3.ZERO, color: kit.v3(0.0, tone, 0.0), kind: PLATE }
     let mid = m.dots.len()
-    m.dots.push(Dot { pos: v3(x, ICE, z), ..base })
+    m.dots.push(kit.Dot { pos: kit.v3(x, ICE, z), ..base })
     lean.push(up)
     for ring in 0..2 {
         for k in 0..c {
             let p = rim[k]
             let far = std.f32.sqrt(p.x * p.x + p.z * p.z)
-            let in_ = if ring == 0 { sat(1.0 - 1.1 / std.f32.max(far, 0.1)) } else { 1.0 }
+            let in_ = if ring == 0 { kit.sat(1.0 - 1.1 / std.f32.max(far, 0.1)) } else { 1.0 }
             // Beside open water its edge is heaped up a little.
             let free = std.f32.max(p.free, rim[(k + c - 1) % c].free)
-            m.dots.push(Dot { pos: v3(x + p.x * in_, ICE + (if ring == 1 { heap(rim, k) } else { 0.0 }), z + p.z * in_), color: v3(free, tone, 0.0), kind: PLATE, v: ring.to_f32() })
+            m.dots.push(kit.Dot { pos: kit.v3(x + p.x * in_, ICE + (if ring == 1 { heap(rim, k) } else { 0.0 }), z + p.z * in_), color: kit.v3(free, tone, 0.0), kind: PLATE, v: ring.to_f32() })
             lean.push(up)
         }
     }
@@ -392,10 +392,10 @@ priv fn floe(mut m: Mesh, mut lean: Vec<math.Vec3>, shape: Vec<Tip>, x: f32, z: 
         if rim[k].free < 0.5 && rim[(k + 1) % c].free < 0.5 && rim[(k + c - 1) % c].free < 0.5 { continue }
         let p = rim[k]
         let q = rim[(k + 1) % c]
-        let out = unit3(v3(p.z - q.z, 0.0, q.x - p.x))
+        let out = kit.unit3(kit.v3(p.z - q.z, 0.0, q.x - p.x))
         let from = m.dots.len().to_u32()
         for (t, y) in [(p, ICE + heap(rim, k)), (q, ICE + heap(rim, (k + 1) % c)), (p, -0.75), (q, -0.75)] {
-            m.dots.push(Dot { pos: v3(x + t.x, y, z + t.z), color: v3(1.0, tone, 1.0), kind: PLATE, sky: if y > 0.0 { 1.0 } else { 0.5 }, v: 1.0 })
+            m.dots.push(kit.Dot { pos: kit.v3(x + t.x, y, z + t.z), color: kit.v3(1.0, tone, 1.0), kind: PLATE, sky: if y > 0.0 { 1.0 } else { 0.5 }, v: 1.0 })
             lean.push(out)
         }
         for w in [from, from + 2, from + 3, from, from + 3, from + 1] { m.water.push(w) }
@@ -403,7 +403,7 @@ priv fn floe(mut m: Mesh, mut lean: Vec<math.Vec3>, shape: Vec<Tip>, x: f32, z: 
     if level > 0 { return }
     let from = m.dots.len().to_u32()
     for k in 0..c {
-        m.dots.push(Dot { pos: v3(x + rim[k].x, -0.75, z + rim[k].z), color: v3(0.0, tone, 1.0), kind: PLATE, sky: 0.5 })
+        m.dots.push(kit.Dot { pos: kit.v3(x + rim[k].x, -0.75, z + rim[k].z), color: kit.v3(0.0, tone, 1.0), kind: PLATE, sky: 0.5 })
         lean.push(math.Vec3.Y.scale(-1.0))
     }
     for k in 1..c.to_u32() - 1 { for w in [from, from + k + 1, from + k] { m.water.push(w) } }

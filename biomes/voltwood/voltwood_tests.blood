@@ -187,7 +187,7 @@ test "the ground is level where a tree stands, so no root hangs in the air" {
         for p in t.props {
             if p.shape >= STONE { continue }
             for i in 0..24 {
-                let d = around(i.to_f32() * 0.2618).scale(foot(p.shape) * p.size * (if i % 2 == 0 { 0.95 } else { 0.6 }))
+                let d = kit.around(i.to_f32() * 0.2618).scale(foot(p.shape) * p.size * (if i % 2 == 0 { 0.95 } else { 0.6 }))
                 let x = (p.x - t.ox).to_f32() + d.x
                 let z = (p.z - t.oz).to_f32() + d.z
                 if x < 0.0 || z < 0.0 || x > t.size || z > t.size { continue }
@@ -277,8 +277,8 @@ priv fn reach(c: Cloud) -> (math.Vec3, math.Vec3) {
         let n = if list == 0 { c.clay.faces.len() } else { c.clay.leaves.len() }
         for i in 0..n {
             let p = c.clay.dots[(if list == 0 { c.clay.faces[i] } else { c.clay.leaves[i] }).to_u64()].pos
-            lo = v3(std.f32.min(lo.x, p.x), std.f32.min(lo.y, p.y), std.f32.min(lo.z, p.z))
-            hi = v3(std.f32.max(hi.x, p.x), std.f32.max(hi.y, p.y), std.f32.max(hi.z, p.z))
+            lo = kit.v3(std.f32.min(lo.x, p.x), std.f32.min(lo.y, p.y), std.f32.min(lo.z, p.z))
+            hi = kit.v3(std.f32.max(hi.x, p.x), std.f32.max(hi.y, p.y), std.f32.max(hi.z, p.z))
         }
     }
     (lo, hi)
@@ -297,7 +297,7 @@ test "a camera beside a cliff is outside, one in the rock is not" {
 /// Squares spread far over the world, to look for rock and trees that break the rules.
 priv fn spread(i: u64) -> (i32, i32) {
     let n = i.to_i64()
-    ((hash(n, 3, 91) % 4000).to_i32() - 2000, (hash(n, 4, 92) % 4000).to_i32() - 2000)
+    ((kit.hash(n, 3, 91) % 4000).to_i32() - 2000, (kit.hash(n, 4, 92) % 4000).to_i32() - 2000)
 }
 
 test "no rock is thinner than a metre, and none is thinner at its foot than above" {
@@ -439,12 +439,12 @@ test "a stone is closed at its top and sides, and faces outward" {
     let c = Cloud.new(5)
     boulder_carved(mut c, math.Vec3.ZERO, 1.0, 11)
     let first = c.clay.faces.len()
-    pebble(mut c, v3(9.0, 0.0, 0.0), 1.0, 12)
+    pebble(mut c, kit.v3(9.0, 0.0, 0.0), 1.0, 12)
     assert first > 0 && c.clay.faces.len() > first
     let wrong: u64 = 0
     let i: u64 = 0
     while i + 2 < c.clay.faces.len() {
-        let mid = if i < first { math.Vec3.ZERO } else { v3(9.0, -0.2, 0.0) }
+        let mid = if i < first { math.Vec3.ZERO } else { kit.v3(9.0, -0.2, 0.0) }
         let a = c.clay.dots[c.clay.faces[i].to_u64()].pos
         let n = c.clay.dots[c.clay.faces[i + 1].to_u64()].pos.sub(a).cross(c.clay.dots[c.clay.faces[i + 2].to_u64()].pos.sub(a))
         if n.length() > 1.0e-4 && n.dot(a.sub(mid)) < -0.02 { wrong += 1 }
@@ -490,7 +490,7 @@ test "a standing stone is a metre through at half its height, however small it g
         let c = carved_stone(WORLD + 304 + (STONE + id) * 7, 3.8 + 0.25 * id.to_f32(), 0)
         // The narrowest way through, over all directions, of the slab around the middle.
         for a in 0..18 {
-            let d = around(a.to_f32() * std.f32.PI / 18.0)
+            let d = kit.around(a.to_f32() * std.f32.PI / 18.0)
             let lo: f32 = 1.0e6
             let hi: f32 = -1.0e6
             for v in c.clay.dots {

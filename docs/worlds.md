@@ -11,6 +11,7 @@ Another biome, **Cinderscar** (working name), stands in `biomes/cinderscar/` wit
 
 ## Folders
 
+    biomes/kit/               the maths all biomes share: vectors, `hash` and `rnd`, dice, noise
     biomes/voltwood/          one Blood package and the page of the endless forest
       land.blood              where land is, how high, and where water runs
       cliff.blood             the rock between the heights
@@ -31,7 +32,7 @@ Another biome, **Cinderscar** (working name), stands in `biomes/cinderscar/` wit
     biomes/parts/             that page for all biomes: its buttons, touches, keys and camera (assets.ts), page.html and how it is built (page.sh)
     biomes/voltwood/island/   one small island, to look at things closely
 
-A new biome gets the same folders. Its addresses are lines in `site/pages.txt`:
+A new biome gets the same folders, and its `package.blood` names `border`, `kit` and `rules` in `deps`. It calls the shared maths by its name, `kit.noise3(…)`, and copies none of it. Its addresses are lines in `site/pages.txt`:
 
     assets/biomes/y | biome | Y | A sentence or two about it. | | 2 | Its kind | the asset that stands for it, such as island:4
     assets/biomes/y/3d | biomes/y | Y in 3D | What it shows. |
@@ -43,7 +44,7 @@ How the index shows it and what else it needs: `docs/menus.md`, "The index".
 
 Everything follows from a place and one number for the whole world (`WORLD`). Any piece can be made at any time, in any order, at any detail, and comes out the same. Nothing is stored, and nothing may depend on what was made before.
 
-- Randomness comes from `hash(i, j, purpose)` and `rnd` with the place on a grid. Never from a sequence that runs across squares.
+- Randomness comes from `kit.hash(i, j, purpose)` and `kit.rnd` with the place on a grid. Never from a sequence that runs across squares.
 - A square asks beyond its edge for whatever reaches into it: trees, water, walls.
 - Squares near the camera are fine, far ones coarse, and each level is twice as wide. They are carved in workers.
 
@@ -100,7 +101,7 @@ In the game the biomes lie beside each other, and one flies from one to the next
 
 ### To add a biome
 
-Besides its own folder `biomes/<name>/`, these are ALL the places, and each is one row or one line:
+Besides its own folder `biomes/<name>/`, whose `package.blood` has `border`, `kit` and `rules` in `deps`, these are ALL the places, and each is one row or one line:
 
 1. `workspace.blood`: its folder in `members`.
 2. `biomes/border/border.blood`: its number, the next one, and its name at the end of `ALL`. The name is that of the folder in capitals: the build of the game and `check.sh` read this list.
@@ -163,7 +164,7 @@ It does not look at what the game asks a biome (floor, rock, air, homes), at the
 
 ## Coralmere
 
-The second biome, the home of the water dragon: `biomes/coralmere/`. Its picture is `inspiration.png`, picked by Korbi on 30 December 2026. It is a package of its own and takes nothing from Voltwood; `kit.blood` and the form of `Mesh` began as copies.
+The second biome, the home of the water dragon: `biomes/coralmere/`. Its picture is `inspiration.png`, picked by Korbi on 30 December 2026. It is a package of its own and takes nothing from Voltwood but the maths they share in `biomes/kit/`; the form of `Mesh` began as a copy.
 
 | Rule | Where it lives |
 |---|---|

@@ -58,7 +58,7 @@ pub fn within_stone(x: f64, y: f64, z: f64) -> u32 {
         let dx = (x - p.x).to_f32() / p.size
         let dz = (z - p.z).to_f32() / p.size
         let (s, c) = std.f32.sin_cos(p.turn)
-        let at = v3(dx * c - dz * s, (h - p.y) / p.size, dz * c + dx * s)
+        let at = kit.v3(dx * c - dz * s, (h - p.y) / p.size, dz * c + dx * s)
         // Whether it really stands there, or gave way to something else, is only asked when it matters.
         if at.y >= -0.5 && holds(p.shape, at) {
             for q in props_in(p.x, p.z, p.x + 0.001, p.z + 0.001) { if q.shape == p.shape { return 1 } }
@@ -77,12 +77,12 @@ pub fn air_at(mut out: [f32], x: f64, y: f64, z: f64, t: f64) -> u32 {
     let l = lie(x, z)
     out[0] = WIND_X * g
     out[1] = WIND_Z * g
-    out[2] = 2.4 * step01(20.0, 29.0, l.f) * step01(38.0, 33.0, l.f) * step01(l.top + 14.0, l.top, h)
+    out[2] = 2.4 * kit.step01(20.0, 29.0, l.f) * kit.step01(38.0, 33.0, l.f) * kit.step01(l.top + 14.0, l.top, h)
     for p in floaters_in(x - 14.0, z - 14.0, x + 14.0, z + 14.0) {
         let dx = (x - p.x).to_f32()
         let dz = (z - p.z).to_f32()
         let k = std.f32.sqrt(dx * dx + dz * dz) / (floater_reach(p.shape) * p.size * 0.62)
-        if h < p.y { out[2] += 4.5 * step01(1.0, 0.5, k) }
+        if h < p.y { out[2] += 4.5 * kit.step01(1.0, 0.5, k) }
     }
     1
 }

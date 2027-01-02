@@ -49,7 +49,7 @@ pub fn grow(kind: u32, number: u32, lod: u64) -> Mesh {
         10 => grass(small, 0),
         11 => thorn(small, 0),
         12 => broken_column(small, 0),
-        13 => boulder(small, 0, 0.35 + 0.5 * rnd(number.to_i64(), 2, WORLD)),
+        13 => boulder(small, 0, 0.35 + 0.5 * kit.rnd(number.to_i64(), 2, WORLD)),
         _ => piece(kind, number),
     }
 }
@@ -57,7 +57,7 @@ pub fn grow(kind: u32, number: u32, lod: u64) -> Mesh {
 /// A few low columns, for what is part of the ground to stand on.
 priv fn clod(r: f32) -> Mesh {
     let m = Mesh.new(0)
-    let d = Dice.new(77)
+    let d = kit.Dice.new(77)
     let wide = std.f32.max(0.30, r * 0.42)
     for b in -2..=2i64 {
         for a in -2..=2i64 {
@@ -78,8 +78,8 @@ priv fn clod(r: f32) -> Mesh {
 pub fn place_of(kind: u32, number: u32) -> (f64, f64) {
     let h = number.to_i64()
     for t in 0..400i64 {
-        let x = std.f64.floor((rnd(h, t, WORLD + 51).to_f64() - 0.5) * 8000.0)
-        let z = std.f64.floor((rnd(h, t, WORLD + 52).to_f64() - 0.5) * 8000.0)
+        let x = std.f64.floor((kit.rnd(h, t, WORLD + 51).to_f64() - 0.5) * 8000.0)
+        let z = std.f64.floor((kit.rnd(h, t, WORLD + 52).to_f64() - 0.5) * 8000.0)
         if kind == LAVA_FALL {
             let near = spills_in(x - 40.0, z - 40.0, x + 40.0, z + 40.0)
             if near.len() > 0 {
@@ -94,7 +94,7 @@ pub fn place_of(kind: u32, number: u32) -> (f64, f64) {
         if m.lava > -4.0 || m.lava < -8.0 { continue }
         let hi: f32 = 0.0
         for q in 0..6 {
-            let a = around(q.to_f32() * 1.0472).scale(8.0)
+            let a = kit.around(q.to_f32() * 1.0472).scale(8.0)
             hi = std.f32.max(hi, lie(x + a.x.to_f64(), z + a.z.to_f64(), 0.0).high)
         }
         if hi > 6.0 && hi < 13.0 { return (x, z) }
@@ -112,11 +112,11 @@ priv fn piece(kind: u32, number: u32) -> Mesh {
         let r = PIECE - needs(p.shape).to_f64()
         if dx * dx + dz * dz > r * r { continue }
         let c = standing_on(p.x, p.z)
-        m.join(shape(p.shape, 0), v3((dx + PIECE).to_f32(), p.y, (dz + PIECE).to_f32()), p.turn, p.size, 1.0, f.shine(c, p.x, p.y, p.z), sunlit(p.x, p.y + 1.0, p.z))
+        m.join(shape(p.shape, 0), kit.v3((dx + PIECE).to_f32(), p.y, (dz + PIECE).to_f32()), p.turn, p.size, 1.0, f.shine(c, p.x, p.y, p.z), sunlit(p.x, p.y + 1.0, p.z))
     }
     for i in 0..m.corners.len() {
         let p = m.corners[i].pos
-        m.corners[i].pos = v3(p.x - PIECE.to_f32(), p.y, p.z - PIECE.to_f32())
+        m.corners[i].pos = kit.v3(p.x - PIECE.to_f32(), p.y, p.z - PIECE.to_f32())
     }
     m
 }

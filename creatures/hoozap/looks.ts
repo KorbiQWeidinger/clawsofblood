@@ -1,4 +1,4 @@
-// The looks of a creature as a menu shows them: small faces drawn by its own shaders, and the choice by rarity that the game's
+// The looks of a creature as a menu shows them: small pictures drawn by its own shaders, and the choice by rarity that the game's
 // menu and his own page share. Which look a number has is decided in shape/looks.blood.
 
 /** What a page needs to know about a number: its look and the numbers for the shaders, see `hoozap_traits`. */
@@ -10,10 +10,10 @@ const RARITIES = ['Common', 'Rare', 'Epic', 'Legendary'];
 /** The rarity of a look: one in 20 is rare, one in 100 epic, one in 1,000 legendary. Mirrored in `ONE_IN` in shape/looks.blood. */
 const rarityOf = (kind: number) => kind === 0 ? 0 : kind < 3 ? 1 : kind < 5 ? 2 : 3;
 
-/** Draws faces with a module and a graphics context of its own, in a worker, so that nothing on the page waits for it. `from` is the package of the creature, which its doors are named after, `stage` which of the package's forms is drawn. */
-const Faces = (module: Promise<ArrayBuffer>, from = 'hoozap', stage = 0) => {
+/** Draws small pictures with a module and a graphics context of its own, in a worker, so that nothing on the page waits for it. `from` is the package of the creature, which its doors are named after, `stage` which of the package's forms is drawn. It is seen whole, or with `near` only its face, if its package has a camera for that (`_frame`). */
+const Faces = (module: Promise<ArrayBuffer>, from = 'hoozap', stage = 0, near = false) => {
   // Runs in a worker, so it can only use what is inside it.
-  const craft = async (bytes: ArrayBuffer, canvas: OffscreenCanvas | HTMLCanvasElement, from: string, stage: number) => {
+  const craft = async (bytes: ArrayBuffer, canvas: OffscreenCanvas | HTMLCanvasElement, from: string, stage: number, near: boolean) => {
     const x = (await WebAssembly.instantiate(bytes, {})).instance.exports as unknown as BloodModule & Record<string, (...a: number[]) => number>; x.__wasm_call_ctors?.();
     const room = <A>(n: number) => { const p = x.blood_alloc(n, 16) >>> 0; if (!p) throw Error('out of memory'); return p as At<A>; };
     const CAP = 1500000, WORDS = 8, kinAt = room<Float32Array>(112);
@@ -28,19 +28,21 @@ const Faces = (module: Promise<ArrayBuffer>, from = 'hoozap', stage = 0) => {
       }
       gl.transformFeedbackVaryings(p, ['vP'], gl.SEPARATE_ATTRIBS); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p) ?? 'link'); gl.useProgram(p);
       const u = (n: string) => gl.getUniformLocation(p, n), size = canvas.width;
-      if (`${from}_frame` in x) { new Float32Array(x.memory.buffer, viewAt, 8).set([0, 0, 4.7, 0, 1.12, 0, size, size]); x[`${from}_frame`](frameAt, 32, viewAt, 8); gl.uniform4fv(u('U'), new Float32Array(x.memory.buffer, frameAt, 32)); }
-      else {
+      if (near) { new Float32Array(x.memory.buffer, viewAt, 8).set([0, 0, 4.7, 0, 1.12, 0, size, size]); x[`${from}_frame`](frameAt, 32, viewAt, 8); gl.uniform4fv(u('U'), new Float32Array(x.memory.buffer, frameAt, 32)); }
+      if (`${from}_bones` in x) {
         gl.uniform4fv(u('rig'), [...Array(25).fill(0), 1, 0, 0]);
         const poseAt = room<Float32Array>(144), bonesAt = room<Float32Array>(8192); new Float32Array(x.memory.buffer, poseAt, 36).fill(0); const n = x[`${from}_bones`](stage, poseAt, 36, .6, bonesAt, 2048); gl.uniform4fv(u('bones'), new Float32Array(x.memory.buffer, bonesAt, n * 4));
       }
+      // Wings lie close to the body, or a whole owl would be small in its drop.
+      if (!near) gl.uniform1f(u('fold'), 1);
       gl.uniform1f(u('life'), 1); gl.uniform1i(u('stage'), stage); gl.uniform1i(u('only'), -1); gl.uniform3f(u('pulse'), .2, 0, 0);
       const [mesh, index] = [gl.createBuffer(), gl.createBuffer()]; gl.bindBuffer(gl.ARRAY_BUFFER, mesh); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, index);
       const part = (i: number, n: number, t: number, norm: boolean, off: number) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, t, norm, WORDS * 4, off); };
       part(0, 3, gl.FLOAT, false, 0); part(1, 3, gl.BYTE, true, 12); part(2, 3, gl.UNSIGNED_SHORT, true, 16); part(3, 2, gl.UNSIGNED_BYTE, true, 22);
       gl.enableVertexAttribArray(4); gl.vertexAttribIPointer(4, 2, gl.UNSIGNED_BYTE, WORDS * 4, 24); part(5, 2, gl.UNSIGNED_BYTE, true, 26); part(6, 2, gl.UNSIGNED_SHORT, true, 28);
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.viewport(0, 0, size, size);
-      // Whoever has no camera of its own is seen a little from the side, and whole: its own shader first says where every corner
-      // of it stands, and the camera steps back until all of them are in the picture. So this fits creatures of any size and shape.
+      // It is seen a little from the side, and whole: its own shader first says where every corner of it stands, and the camera
+      // steps back until all of them are in a circle as wide as the picture, because a drop is round. So this fits creatures of any size and shape.
       const yaw = .5, pitch = .08, tan = .13, Z = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)], X = [Math.cos(yaw), 0, -Math.sin(yaw)], Y = [Z[1] * X[2], Z[2] * X[0] - Z[0] * X[2], -Z[1] * X[0]];
       const places = gl.createBuffer(), aim = (nv: number, ni: number) => {
         gl.bindBuffer(gl.TRANSFORM_FEEDBACK_BUFFER, places); gl.bufferData(gl.TRANSFORM_FEEDBACK_BUFFER, nv * 12, gl.STREAM_READ); gl.bindBuffer(gl.TRANSFORM_FEEDBACK_BUFFER, null); gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, places);
@@ -49,16 +51,16 @@ const Faces = (module: Promise<ArrayBuffer>, from = 'hoozap', stage = 0) => {
         // Only what is solid counts, not its sparks and drops.
         const solid = new Set(new Uint32Array(x.memory.buffer, meshAt + nv * WORDS * 4, ni)), along = (e: number[], v: number) => at[v * 3] * e[0] + at[v * 3 + 1] * e[1] + at[v * 3 + 2] * e[2];
         const [mx, my, mz] = [X, Y, Z].map(e => { let low = Infinity, high = -Infinity; for (const v of solid) { const d = along(e, v); low = Math.min(low, d); high = Math.max(high, d); } return [(low + high) / 2, (high - low) / 2]; });
-        let far = 0; for (const v of solid) far = Math.max(far, along(Z, v) - mz[0] + Math.max(Math.abs(along(X, v) - mx[0]), Math.abs(along(Y, v) - my[0])) * 1.04 / tan);
-        const eye = [0, 1, 2].map(i => X[i] * mx[0] + Y[i] * my[0] + Z[i] * (mz[0] + far)), near = Math.max(far * .1, far - mz[1] * 1.5), end = far + mz[1] * 1.5, lens: number[] = [];
-        const row = (e: number[]) => [...e, -(e[0] * eye[0] + e[1] * eye[1] + e[2] * eye[2])], [rx, ry, rz] = [X, Y, Z].map(row); for (let k = 0; k < 4; k++) lens.push(rx[k] / tan, ry[k] / tan, (end + near) / (near - end) * rz[k] + (k === 3 ? 2 * end * near / (near - end) : 0), -rz[k]);
+        let far = 0; for (const v of solid) far = Math.max(far, along(Z, v) - mz[0] + Math.hypot(along(X, v) - mx[0], along(Y, v) - my[0]) * 1.04 / tan);
+        const eye = [0, 1, 2].map(i => X[i] * mx[0] + Y[i] * my[0] + Z[i] * (mz[0] + far)), start = Math.max(far * .1, far - mz[1] * 1.5), end = far + mz[1] * 1.5, lens: number[] = [];
+        const row = (e: number[]) => [...e, -(e[0] * eye[0] + e[1] * eye[1] + e[2] * eye[2])], [rx, ry, rz] = [X, Y, Z].map(row); for (let k = 0; k < 4; k++) lens.push(rx[k] / tan, ry[k] / tan, (end + start) / (start - end) * rz[k] + (k === 3 ? 2 * end * start / (start - end) : 0), -rz[k]);
         gl.uniform4fv(u('U'), [...lens, ...eye, tan, ...X, tan, ...Y, size, ...Z, 0]);
       };
       return (seed: number) => {
         if (!x[`${from}_build_form`](seed, stage * 10, meshAt, CAP, countAt, 3)) throw Error('mesh buffer too small');
         const [nv, ni, nh] = new Uint32Array(x.memory.buffer, countAt, 3), memory = x.memory.buffer as ArrayBuffer;
         gl.bufferData(gl.ARRAY_BUFFER, new Uint32Array(memory, meshAt, nv * WORDS), gl.STREAM_DRAW); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(memory, meshAt + nv * WORDS * 4, ni + nh), gl.STREAM_DRAW);
-        gl.uniform4fv(u('kin'), traits(seed)); if (!(`${from}_frame` in x)) aim(nv, ni); gl.disable(gl.BLEND); gl.depthMask(true); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+        gl.uniform4fv(u('kin'), traits(seed)); if (!near) aim(nv, ni); gl.disable(gl.BLEND); gl.depthMask(true); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
         gl.drawElements(gl.TRIANGLES, ni, gl.UNSIGNED_INT, 0); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
         // The shine is added over him, but not into what is see-through.
         gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.DST_ALPHA, gl.ONE, gl.ZERO, gl.ONE); gl.depthMask(false); gl.drawElements(gl.TRIANGLES, nh, gl.UNSIGNED_INT, ni * 4);
@@ -76,10 +78,10 @@ const Faces = (module: Promise<ArrayBuffer>, from = 'hoozap', stage = 0) => {
   const begin = () => {
     // Without a canvas for workers the page draws the faces itself.
     if (typeof OffscreenCanvas === 'undefined') {
-      const c = document.createElement('canvas'); c.width = c.height = SIZE; const own = module.then(m => craft(m, c, from, stage));
+      const c = document.createElement('canvas'); c.width = c.height = SIZE; const own = module.then(m => craft(m, c, from, stage, near));
       return async (w: Wish) => 'know' in w ? (await own).know(w.know) : (await own).face(w.face);
     }
-    const code = `const craft=${craft};let own;onmessage=async e=>{const {n,w,bytes}=e.data;try{if(bytes){own=craft(bytes,new OffscreenCanvas(${SIZE},${SIZE}),${JSON.stringify(from)},${stage});return}const r=w.know?(await own).know(w.know):await(await own).face(w.face);postMessage({n,r})}catch(e){postMessage({n,error:String(e&&e.message||e)})}}`;
+    const code = `const craft=${craft};let own;onmessage=async e=>{const {n,w,bytes}=e.data;try{if(bytes){own=craft(bytes,new OffscreenCanvas(${SIZE},${SIZE}),${JSON.stringify(from)},${stage},${near});return}const r=w.know?(await own).know(w.know):await(await own).face(w.face);postMessage({n,r})}catch(e){postMessage({n,error:String(e&&e.message||e)})}}`;
     const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' })), worker = new Worker(url), waiting = new Map<number, { done(r: unknown): void; no(e: Error): void }>(); let count = 0;
     const sent = module.then(m => worker.postMessage({ bytes: m }));
     worker.onmessage = e => { const f = waiting.get(e.data.n); waiting.delete(e.data.n); if (e.data.error) f?.no(Error(e.data.error)); else f?.done(e.data.r); };

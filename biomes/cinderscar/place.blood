@@ -32,7 +32,7 @@ pub fn seed_of(shape: u32) -> u32 { WORLD + number_of(shape) }
 pub fn number_of(shape: u32) -> u32 { 100 + shape * 7 }
 
 /// The height of an ember tree with a seed.
-pub fn tall_of(seed: u32, small: bool) -> f32 { if small { 3.2 + 1.5 * rnd(seed.to_i64(), 5, 9) } else { 6.8 + 3.4 * rnd(seed.to_i64(), 5, 9) } }
+pub fn tall_of(seed: u32, small: bool) -> f32 { if small { 3.2 + 1.5 * kit.rnd(seed.to_i64(), 5, 9) } else { 6.8 + 3.4 * kit.rnd(seed.to_i64(), 5, 9) } }
 
 /// A shared shape, made for distance `lod`.
 pub fn shape(id: u32, lod: u64) -> Mesh {
@@ -73,7 +73,7 @@ pub fn footing(x: f64, z: f64, r: f32, shore: f32, spills: Vec<Spill>) -> Option
     let lo = m.high
     let hi = m.high
     for q in 0..6 {
-        let a = around(q.to_f32() * 1.0472 + 0.3).scale(r)
+        let a = kit.around(q.to_f32() * 1.0472 + 0.3).scale(r)
         let l = lie(x + a.x.to_f64(), z + a.z.to_f64(), 0.0)
         if l.lava > -shore || l.road > 0.4 { return .None }
         sum += l.high
@@ -111,16 +111,16 @@ priv fn found(k: Kind, i: i64, j: i64, spills: Vec<Spill>) -> Option<Prop> {
     let s = WORLD + k.seed
     for t in 0..k.tries {
         let e = s + t.to_u32() * 2 + 20000
-        let x = (i.to_f64() + rnd(i, j, e).to_f64()) * k.cell
-        let z = (j.to_f64() + rnd(i, j, e + 1).to_f64()) * k.cell
-        let luck = rnd(i, j, s + 1)
-        let pick = rnd(i, j, s + 2)
+        let x = (i.to_f64() + kit.rnd(i, j, e).to_f64()) * k.cell
+        let z = (j.to_f64() + kit.rnd(i, j, e + 1).to_f64()) * k.cell
+        let luck = kit.rnd(i, j, s + 1)
+        let pick = kit.rnd(i, j, s + 2)
         let shape = k.shape
-        let size = 0.82 + 0.36 * rnd(i, j, s + 3)
+        let size = 0.82 + 0.36 * kit.rnd(i, j, s + 3)
         let shore: f32 = 1.4
         if k.shape == TREE {
-            let grove = step01(-0.05, 0.32, noise2(x / 85.0, z / 85.0, s + 9))
-            if luck > mix(0.03, 0.86, grove) { return .None }
+            let grove = kit.step01(-0.05, 0.32, kit.noise2(x / 85.0, z / 85.0, s + 9))
+            if luck > kit.mix(0.03, 0.86, grove) { return .None }
             // At the rim of a grove stand those that burnt down.
             let burnt = 0.42 - 0.30 * grove
             shape = if pick < burnt * 0.65 { SNAG + (pick * 997.0).to_u32() % 2 } else if pick < burnt { FALLEN + (pick * 997.0).to_u32() % 2 } else if pick < 0.62 { SMALL_TREE + (pick * 997.0).to_u32() % 2 } else { TREE + (pick * 997.0).to_u32() % 3 }
@@ -130,7 +130,7 @@ priv fn found(k: Kind, i: i64, j: i64, spills: Vec<Spill>) -> Option<Prop> {
             let l = lie(x, z, 0.0)
             if (l.lava < -11.0 || l.lava > -1.6) && luck > 0.06 { continue }
             shape += (pick * 3.999).to_u32()
-            size = 0.75 + 1.15 * rnd(i, j, s + 3) * rnd(i, j, s + 6)
+            size = 0.75 + 1.15 * kit.rnd(i, j, s + 3) * kit.rnd(i, j, s + 6)
         } else if k.shape == VENT {
             if luck > 0.42 { return .None }
             if lie(x, z, 0.0).high > 6.8 && luck > 0.15 { continue }
@@ -144,7 +144,7 @@ priv fn found(k: Kind, i: i64, j: i64, spills: Vec<Spill>) -> Option<Prop> {
             shore = 7.0
         }
         if footing(x, z, needs(shape) * size, shore, spills) is .Some(y) {
-            let turn = rnd(i, j, s + 4) * std.f32.TAU
+            let turn = kit.rnd(i, j, s + 4) * std.f32.TAU
             if shape >= DEN {
                 // The way out of a den is level too: a wall can pass between the places that were looked at.
                 let (sn, cs) = std.f32.sin_cos(turn)
@@ -156,7 +156,7 @@ priv fn found(k: Kind, i: i64, j: i64, spills: Vec<Spill>) -> Option<Prop> {
                 if !level { continue }
             }
             // Everything goes a little into the ground, because the columns below it are not quite level.
-            return .Some(Prop { x, y: y - 0.10, z, shape, turn, size, beat: rnd(i, j, s + 5) })
+            return .Some(Prop { x, y: y - 0.10, z, shape, turn, size, beat: kit.rnd(i, j, s + 5) })
         }
     }
     .None
@@ -197,15 +197,15 @@ pub fn smokes_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Prop> {
     for s in spills_in(x0 - 6.0, z0 - 6.0, x1 + 6.0, z1 + 6.0) {
         let x = s.lx + (s.ox * 2.0).to_f64()
         let z = s.lz + (s.oz * 2.0).to_f64()
-        if x >= x0 && z >= z0 && x < x1 && z < z1 { out.push(Prop { x, y: 0.0, z, shape: FOOT, turn: std.f32.atan2(s.ox, s.oz), size: s.y, beat: rnd(std.f64.floor(s.x).to_i64(), std.f64.floor(s.z).to_i64(), 5) }) }
+        if x >= x0 && z >= z0 && x < x1 && z < z1 { out.push(Prop { x, y: 0.0, z, shape: FOOT, turn: std.f32.atan2(s.ox, s.oz), size: s.y, beat: kit.rnd(std.f64.floor(s.x).to_i64(), std.f64.floor(s.z).to_i64(), 5) }) }
     }
     let cell: f64 = 13.0
     for j in std.f64.floor(z0 / cell).to_i64()..=std.f64.floor(z1 / cell).to_i64() {
         for i in std.f64.floor(x0 / cell).to_i64()..=std.f64.floor(x1 / cell).to_i64() {
-            let x = (i.to_f64() + rnd(i, j, WORLD + 90).to_f64()) * cell
-            let z = (j.to_f64() + rnd(i, j, WORLD + 91).to_f64()) * cell
+            let x = (i.to_f64() + kit.rnd(i, j, WORLD + 90).to_f64()) * cell
+            let z = (j.to_f64() + kit.rnd(i, j, WORLD + 91).to_f64()) * cell
             if x < x0 || z < z0 || x >= x1 || z >= z1 { continue }
-            if lie(x, z, 0.0).lava > 0.5 { out.push(Prop { x, y: 0.0, z, shape: HAZE, turn: 0.0, size: 1.0, beat: rnd(i, j, WORLD + 92) }) }
+            if lie(x, z, 0.0).lava > 0.5 { out.push(Prop { x, y: 0.0, z, shape: HAZE, turn: 0.0, size: 1.0, beat: kit.rnd(i, j, WORLD + 92) }) }
         }
     }
     out
@@ -225,7 +225,7 @@ pub const HEAT: u32 = rules.HOT
 pub const SUMMIT: f32 = 45.0
 
 /// How fast the air rises at a place, in metres a second: over lava, less the higher.
-pub fn rising(x: f64, y: f64, z: f64) -> f32 { 3.2 * step01(-3.0, 3.0, lie(x, z, 0.0).lava) * std.f32.exp(-std.f32.max(y.to_f32(), 0.0) / 22.0) }
+pub fn rising(x: f64, y: f64, z: f64) -> f32 { 3.2 * kit.step01(-3.0, 3.0, lie(x, z, 0.0).lava) * std.f32.exp(-std.f32.max(y.to_f32(), 0.0) / 22.0) }
 
 /// What nobody flies through in a rectangle: trunks, towers and stones, as thick as [[thick]] has them.
 pub fn pillars_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<border.Pillar> {

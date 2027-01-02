@@ -23,8 +23,8 @@ priv const SPAN: f64 = 54.0
 priv fn bridge_in(i: i64, j: i64, x0: f64, z0: f64, x1: f64, z1: f64) -> Option<Bridge> {
     let s = WORLD + 100
     for t in 0..16u32 {
-        let x = (i.to_f64() + rnd(i, j, s + 1 + t * 2).to_f64()) * FORD
-        let z = (j.to_f64() + rnd(i, j, s + 2 + t * 2).to_f64()) * FORD
+        let x = (i.to_f64() + kit.rnd(i, j, s + 1 + t * 2).to_f64()) * FORD
+        let z = (j.to_f64() + kit.rnd(i, j, s + 2 + t * 2).to_f64()) * FORD
         let r = river_line(x, z)
         if r.far.abs() > 60.0 { continue }
         // The middle of the river. It lies well inside its field, so that no two bridges run into each other.
@@ -39,7 +39,7 @@ priv fn bridge_in(i: i64, j: i64, x0: f64, z0: f64, x1: f64, z1: f64) -> Option<
         let wz = (z0 + z1) * 0.5 - mz
         let round = (x1 - x0 + z1 - z0) * 0.5 + 9.0
         if (wx * c.gz.to_f64() - wz * c.gx.to_f64()).abs() > round || (wx * c.gx.to_f64() + wz * c.gz.to_f64()).abs() > SPAN + round { return .None }
-        return grown(mx, mz, c, hash(i, j, s + 40))
+        return grown(mx, mz, c, kit.hash(i, j, s + 40))
     }
     .None
 }
@@ -105,7 +105,7 @@ pub fn Bridge.long(b: Bridge) -> f32 {
 /// The height of its upper side, `u` going from 0 to 1 along it.
 pub fn Bridge.deck(b: Bridge, u: f32) -> f32 {
     let w = u * 9.0 + (b.seed % 100).to_f32()
-    mix(b.ya, b.yb, u) + 0.15 + 0.045 * b.long() * 4.0 * u * (1.0 - u) + 0.35 * std.f32.sin(w) * 4.0 * u * (1.0 - u)
+    kit.mix(b.ya, b.yb, u) + 0.15 + 0.045 * b.long() * 4.0 * u * (1.0 - u) + 0.35 * std.f32.sin(w) * 4.0 * u * (1.0 - u)
 }
 /// How thick it is: a slender arch in the middle that spreads into the walls.
 pub fn Bridge.thick(b: Bridge, u: f32) -> f32 {
@@ -156,8 +156,8 @@ priv const WELL: f64 = 56.0
 priv fn spring_at(i: i64, j: i64) -> Option<Spring> {
     let s = WORLD + 140
     for t in 0..16u32 {
-        let x = (i.to_f64() + rnd(i, j, s + 1 + t * 2).to_f64()) * WELL
-        let z = (j.to_f64() + rnd(i, j, s + 2 + t * 2).to_f64()) * WELL
+        let x = (i.to_f64() + kit.rnd(i, j, s + 1 + t * 2).to_f64()) * WELL
+        let z = (j.to_f64() + kit.rnd(i, j, s + 2 + t * 2).to_f64()) * WELL
         if floor_width(x, z) > 10.0 { continue }
         let r = river_line(x, z)
         if r.far.abs() > 24.0 { continue }
@@ -167,7 +167,7 @@ priv fn spring_at(i: i64, j: i64) -> Option<Spring> {
         let side: f32 = if r.far > 0.0 { 1.0 } else { -1.0 }
         let near = buttes_in(mx - 26.0, mz - 26.0, mx + 26.0, mz + 26.0)
         let l = lie_near(mx, mz, near)
-        let y = mix(9.0, l.bench - 1.5, 0.35 + 0.65 * rnd(i, j, s + 30))
+        let y = kit.mix(9.0, l.bench - 1.5, 0.35 + 0.65 * kit.rnd(i, j, s + 30))
         let d: f32 = 2.0
         while d < 24.0 {
             let l2 = lie_near(mx + (r.gx * side * d).to_f64(), mz + (r.gz * side * d).to_f64(), near)
@@ -177,7 +177,7 @@ priv fn spring_at(i: i64, j: i64) -> Option<Spring> {
         }
         // It has to reach the water, even though it only falls and never runs.
         if d > 23.0 { continue }
-        let one = Spring { x: mx + (r.gx * side * d).to_f64(), y, z: mz + (r.gz * side * d).to_f64(), ox: -r.gx * side, oz: -r.gz * side, wide: 2.0 + 1.8 * rnd(i, j, s + 31) }
+        let one = Spring { x: mx + (r.gx * side * d).to_f64(), y, z: mz + (r.gz * side * d).to_f64(), ox: -r.gx * side, oz: -r.gz * side, wide: 2.0 + 1.8 * kit.rnd(i, j, s + 31) }
         let far = d - one.out(y)
         if lie_near(mx + (r.gx * side * far).to_f64(), mz + (r.gz * side * far).to_f64(), near).high() < -0.4 { return .Some(one) }
     }
