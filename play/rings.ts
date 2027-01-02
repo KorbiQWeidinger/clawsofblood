@@ -91,7 +91,7 @@ const Rings = (() => {
    */
   const MOMENT = 1.2;
   const factor = (e: HTMLElement, left: number, hit: Hit | undefined, mine: boolean) => {
-    const miss = !!hit && hit.slipped < Math.min(MOMENT, hit.since), on = miss || !!hit && hit.since < MOMENT && hit.took > 0, text = miss ? 'miss' : on ? `−${hit!.took}` : String(left), good = miss && mine, b = e.lastElementChild!;
+    const miss = !!hit && hit.slipped < Math.min(MOMENT, hit.since), on = miss || !!hit && hit.since < MOMENT && hit.took > 0, text = miss ? 'miss' : on ? `−\u200a${hit!.took}` : String(left), good = miss && mine, b = e.lastElementChild!;
     if (b.textContent !== text) b.textContent = text; e.classList.toggle('good', good); e.classList.toggle('bad', miss && !good); e.classList.toggle('hurt', on && !miss);
   };
   /** The same for the player, called in every picture. */
