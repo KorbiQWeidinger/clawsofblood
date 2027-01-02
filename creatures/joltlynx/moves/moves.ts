@@ -15,7 +15,7 @@
     // Mirrored in show.blood.
     const [POSED, OWN, TREE, COUNTS, LENT, GEMS, SEEN] = [16, 52, 124, 128, 130, 410, 437], at = (x.blood_alloc(SEEN * 4, 16) >>> 0) as At<Float32Array>; if (!at) throw Error('out of memory');
     const form = await Form(gl, 'joltlynx'), spark = Spark(gl, text), bolt = Bolt(gl, programOf(gl, text(10), text(11)).p), seed = Number(/^\d{1,9}$/.exec(new URLSearchParams(location.search).get('seed') ?? '')?.[0] ?? 0), it = form.grow(seed), kin = form.kin(seed);
-    /** What its own attacks sound like, by their number in book.blood, a pounce that lands and the ball when it goes off. The ones it shares with Hoozap are in bolt.ts. */
+    /** What its own attacks sound like, by their number in book.blood, a pounce that lands and the ball when it bursts. The ones it shares with Hoozap are in bolt.ts. */
     const OWN_CRIES: Record<number, string> = { 48: 'lynx.claws', 49: 'lynx.pounce', 50: 'lynx.orb' }, LANDS = 'lynx.landing', BURST = 'lynx.orb-burst';
     let now = LIST[1], id = 0n, begun = 0, bursts = 0, lands = 0, slow = false, last = 0, clock = 0, seen: Float32Array = new Float32Array(SEEN);
     const start = (key: string | null) => {

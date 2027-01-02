@@ -6,18 +6,15 @@ namespace joltlynx_moves
 pub const POUNCE: f32 = 11.0
 pub const POUNCE_OFF_TRUNK: f32 = 16.0
 const POUNCE_SHORT: f32 = 2.5
-/// Metres a second, and how high its arc is for each metre.
+/// Metres a second.
 pub const POUNCE_FAST: f32 = 19.0
-pub const POUNCE_HIGH: f32 = 0.10
-/// How close it has to pass to hit, in metres, how far behind its target it comes down, and how hard it pushes.
-pub const POUNCE_WIDE: f32 = 0.9
+/// How far behind its target it comes down, in metres.
 const POUNCE_PAST: f32 = 1.4
-pub const POUNCE_PUSH: f32 = 7.0
 /// How fast it runs on.
 const POUNCE_ON: f32 = 7.0
-pub const POUNCE_FACTS: rules.Facts = rules.Facts { number: BRANCH_POUNCE, key: "branch-pounce", name: "Branch Pounce", element: rules.STORM, place: rules.DASH, cost: 0.28, hurt: 25, reach: POUNCE_OFF_TRUNK, windup: 0.16, busy: 0.45, lasts: 1.6, fast: POUNCE_FAST, arc: POUNCE_HIGH, wide: POUNCE_WIDE, push: POUNCE_PUSH }
+pub const POUNCE_FACTS: rules.Facts = rules.Facts { number: BRANCH_POUNCE, key: "branch-pounce", name: "Branch Pounce", element: rules.STORM, place: rules.DASH, cost: 0.28, hurt: 25, reach: POUNCE_OFF_TRUNK, windup: 0.16, busy: 0.45, lasts: 1.6, fast: POUNCE_FAST, arc: 0.10, wide: 0.9, push: 7.0 }
 
-fn pounce(base: Attack, l: Lynx, wish: rules.Wish, lives: [hoozap_moves.Life], room: f32) -> Attack {
+fn pounce(base: Attack, l: Lynx, wish: rules.Wish, all: [fight.Dummy], room: f32) -> Attack {
     let a = base
     a.perched = l.on == .Trunk
     let most = if a.perched { POUNCE_OFF_TRUNK } else { POUNCE }
@@ -31,24 +28,13 @@ fn pounce(base: Attack, l: Lynx, wish: rules.Wish, lives: [hoozap_moves.Life], r
     let to = ahead.scale(most * 0.85)
     // Down to the ground from a tree: the way of moving finds it.
     if a.perched { to.y = -0.35 * most }
-    if nearest(lives, a.from, ahead, most - POUNCE_PAST, if a.perched { 0.1 } else { SIGHT }) is .Some(i) {
-        let g = lives[i]
-        to = between(a.from, [g.x, g.y, g.z])
-        // Where it will be when the lynx comes by.
-        to = to.add(g.go.scale(POUNCE_FACTS.windup + to.length() / POUNCE_FAST))
-        let way = to.scale(1.0 / to.length())
-        a.aimed = g.who
-        a.missed = dice(a.mark, g.who, 0) >= chance(BRANCH_POUNCE, g, way, to.length())
-        if a.missed {
-            // Past it, on the side it comes from.
-            let flat = std.f32.max(std.f32.sqrt(way.x * way.x + way.z * way.z), 0.05)
-            let side = v3(-way.z / flat, 0.0, way.x / flat)
-            to = to.add(side.scale((if g.go.dot(side) > 0.0 { -1.0 } else { 1.0 }) * (g.wide + POUNCE_WIDE + 0.6)))
-        }
-        a.finds = if a.missed { 0 } else { 1 }
+    if aim(all, a.from, ahead, most - POUNCE_PAST, if a.perched { 0.1 } else { SIGHT }) is .Some(t) {
+        to = between(a.from, t.middle())
+        a.aimed = t.who
+        a.finds = 1
         let level = std.f32.max(std.f32.sqrt(to.x * to.x + to.z * to.z), 0.01)
         // Down onto its target, not over it: the arc is still high where the target is.
-        let still = 2.5 * (level + POUNCE_PAST) * POUNCE_HIGH * level / (level + POUNCE_PAST) * (1.0 - level / (level + POUNCE_PAST))
+        let still = 2.5 * (level + POUNCE_PAST) * POUNCE_FACTS.arc * level / (level + POUNCE_PAST) * (1.0 - level / (level + POUNCE_PAST))
         to = v3(to.x * (1.0 + POUNCE_PAST / level), to.y - still, to.z * (1.0 + POUNCE_PAST / level))
     }
     let level = std.f32.sqrt(to.x * to.x + to.z * to.z)
@@ -61,7 +47,7 @@ fn pounce(base: Attack, l: Lynx, wish: rules.Wish, lives: [hoozap_moves.Life], r
 
 /// How long it is in the air, and how high the arc is that it flies.
 pub fn Attack.lasts_leap(a: Attack) -> f32 { std.f32.clamp(a.far / POUNCE_FAST, 0.24, 0.80) }
-pub fn Attack.arc(a: Attack) -> f32 { a.far * POUNCE_HIGH }
+pub fn Attack.arc(a: Attack) -> f32 { a.far * POUNCE_FACTS.arc }
 /// Whether it still crouches or flies.
 pub fn Attack.leaps(a: Attack) -> bool { !a.ended && a.time < POUNCE_FACTS.windup + a.lasts_leap() }
 
@@ -70,7 +56,6 @@ fn Attack.spring(mut a: Attack, mut l: Lynx, near: Around, dt: f32) -> f32 {
     let w = POUNCE_FACTS.windup
     let left = dt
     a.before = a.time
-    a.was = a.now
     while left > 1.0e-6 && a.leaps() {
         let end = w + a.lasts_leap()
         let t = std.f32.min(std.f32.min(left, STEP), (if a.time < w { w } else { end }) - a.time)
@@ -79,8 +64,7 @@ fn Attack.spring(mut a: Attack, mut l: Lynx, near: Around, dt: f32) -> f32 {
             // While it crouches it goes on as it was, and slows down.
             l.step(rules.Wish {}, near, t)
             a.time = if w - a.time - t < 1.0e-6 { w } else { a.time + t }
-            a.was = l.middle()
-            a.now = a.was
+            a.now = l.middle()
             if a.time >= w { a.leave(mut l) }
             continue
         }
@@ -122,21 +106,6 @@ priv fn Attack.leave(mut a: Attack, mut l: Lynx) {
     l.head_for(std.f32.atan2(a.way.x, -a.way.z))
     l.off(0.0)
     l.slips = a.lasts_leap() * 0.5
-}
-
-/// Hits `l` when it came through it in the last step, or misses it. Each is told once.
-fn Attack.strike_pounce(a: Attack, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
-    if a.time <= POUNCE_FACTS.windup || a.was == a.now || a.before > POUNCE_FACTS.windup + a.lasts_leap() || l.struck == a.mark || l.health <= 0 { return .Nothing }
-    // The place on its way that is nearest to it.
-    let went = between(a.was, a.now)
-    let to = between(a.was, [l.x, l.y, l.z])
-    let off = to.sub(went.scale(sat(to.dot(went) / std.f32.max(went.length_sq(), 1.0e-6)))).length()
-    let mine = l.who == a.aimed && a.aimed != 0
-    if off > l.wide + POUNCE_WIDE + (if mine { 1.5 } else { 0.0 }) { return .Nothing }
-    l.struck = a.mark
-    let missed = if mine { a.missed } else { dice(a.mark, l.who, 0) >= chance(BRANCH_POUNCE, l, a.way, a.far * 0.5) }
-    if missed || l.evade >= 1.0 { return .Missed }
-    lose(mut l, std.f32.round(POUNCE_FACTS.hurt.to_f32() * a.might).to_i32(), a.way.scale(POUNCE_PUSH), 0.0, a.mark)
 }
 
 /// The body: a deep crouch, then stretched out flat with the claws ahead.

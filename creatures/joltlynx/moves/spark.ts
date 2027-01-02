@@ -1,4 +1,4 @@
-// Draws what spark.blood describes: the piece of forest below the lynx, the lightning of its own attacks and the ball that waits.
+// Draws what spark.blood describes: the piece of forest below the lynx, the lightning of its own attacks and its ball.
 // The attacks it shares with Hoozap are drawn by creatures/hoozap/moves/bolt.ts. Used by the page of its moves.
 
 /** Everything for one picture. Places are in metres, seen from below the lynx. */
@@ -15,7 +15,7 @@ const Spark = (gl: WebGL2RenderingContext, text: (half: number) => string) => {
   // Mirrored in spark.blood: corners of the floor and of the trunk.
   const FLOOR = 96 * 56 * 6, TRUNK = 96 * 48 * 6;
   const wear = ({ p, u }: Program, s: Glade) => { gl.useProgram(p); gl.bindVertexArray(none); gl.uniformMatrix4fv(u('lens'), false, s.lens); gl.uniform3fv(u('eye'), s.eye); gl.uniform1f(u('clock'), s.clock); gl.uniform4fv(u('dye'), s.kin.subarray(20, 28)); };
-  const glows = (s: Glade): [number, number, number, number] => { const o = s.own.subarray(60, 72); return !o[0] || o[1] < o[2] ? [0, 0, 0, 0] : [o[4], o[5], o[6], o[10] >= 0 ? 2.6 * Math.exp(-o[10] * 6) : .55 + .08 * Math.sin(s.clock * 9)]; };
+  const glows = (s: Glade): [number, number, number, number] => { const o = s.own.subarray(60, 72); return !o[0] || o[10] < 0 ? [0, 0, 0, 0] : [o[4], o[5], o[6], 2.6 * Math.exp(-o[10] * 6)]; };
   return {
     /** What is solid. The floor fades out toward its edge, so it comes after the sky, and blending has to be on. */
     solid(s: Glade) {

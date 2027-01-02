@@ -6,11 +6,11 @@ namespace joltlynx_moves
 ///     0 metres to a unit of the mesh   1 turned to its left, seen from the picture   2 how high its soles are   3 eyes shut   4 charge
 ///     5 speed   6 metres above the ground   7 how fast it rises   8 on: 0 ground, 1 leaping, 2 a trunk   9, 10 where it is
 ///     11 which way the picture looks   12 the height of the ground
-///     13 how many attacks have begun   14 how often a ball went off   15 how often a pounce came down
+///     13 how many attacks have begun   14 how often a ball burst   15 how often a pounce came down
 /// From `POSED` on the pose, then its own attacks and the ball, see `Strikes.show`; the trunk, its middle, radius and top; how many
 /// parts the shared attacks have and how many crystals there are; the parts, as `Attack.show` of Hoozap's moves writes them; and the
-/// crystals, as his `Target.show` does. Heights are seen from the middle of the picture's ground, places from below the lynx, turned so
-/// that the picture looks along +z. All of this is mirrored in moves.ts.
+/// crystals, which are its targets, as his `Target.show` does. Heights are seen from the middle of the picture's ground, places from
+/// below the lynx, turned so that the picture looks along +z. All of this is mirrored in moves.ts.
 const POSED: u64 = 16
 const OWN: u64 = 52
 const TREE: u64 = OWN + 3 * SHOWN + ORB_SHOWN
@@ -35,7 +35,9 @@ pub struct Show {
     pub pose: Pose = Pose {}
     pub strikes: Strikes = Strikes {}
     tree: Trunk = Trunk {}
-    gems: [hoozap_moves.Target; 3] = [hoozap_moves.Target {}; 3]
+    /// The targets, and the attack as it goes at them.
+    gems: [fight.Dummy; 3] = [fight.Dummy {}; 3]
+    strike: fight.Strike = fight.Strike {}
     many: u64 = 0
     /// Counts the rounds of an attack.
     rounds: u32 = 0
@@ -60,7 +62,6 @@ priv fn part(which: u32, t: f32) -> rules.Wish {
 priv fn round_of(which: u32) -> f32 {
     if which < ATTACKS { return if which == CLIMBS { 7.6 } else { 1.0e9 } }
     match which - ATTACKS {
-        TAIL_ORB => 6.5,
         BRANCH_POUNCE => 3.0,
         hoozap_moves.STATIC_SHIELD => 6.0,
         _ => 2.9,
@@ -84,6 +85,8 @@ priv fn Show.set(mut s: Show) {
     s.lynx = Lynx {}
     s.pose = Pose { clock: old }
     s.strikes = Strikes { count: s.strikes.count }
+    s.strike = fight.Strike {}
+    s.gems = [fight.Dummy {}; 3]
     s.view = 0.0
     s.many = 0
     if s.which == CLIMBS {
@@ -110,17 +113,14 @@ priv fn Show.set(mut s: Show) {
             s.gem(1.9, -6.2)
             s.gem(-1.0, -8.0)
         }
-        SPARK_CLAWS => s.gem(0.5, -6.6),
+        SPARK_CLAWS | TAIL_ORB => s.gem(0.5, -6.6),
         BRANCH_POUNCE => s.gem(0.0, if perched { -8.5 } else { -6.0 }),
-        TAIL_ORB => s.gem(0.4, -13.0),
         hoozap_moves.STATIC_SHIELD => s.gem(1.0, -5.0),
         _ => s.gem(0.4, -5.6),
     }
 }
 priv fn Show.gem(mut s: Show, x: f64, z: f64) {
-    let t = hoozap_moves.Target.at((s.many + 1).to_u32(), [x, 0.95, z], math.Vec3.X, 0.0, 0.0)
-    t.life.wide = 0.5
-    s.gems[s.many] = t
+    s.gems[s.many] = fight.Dummy { who: (s.many + 1).to_u32(), at: [x, 0.95, z], high: 0.0, wide: 0.5 }
     s.many += 1
 }
 
@@ -152,55 +152,26 @@ pub fn Show.go(mut s: Show, dt: f32) {
 priv fn Show.fight(mut s: Show, near: Around, dt: f32) {
     let kind = s.which - ATTACKS
     let before = s.time
-    let lives = [s.gems[0].life, s.gems[1].life, s.gems[2].life]
-    if before < BEGINS && before + dt >= BEGINS {
-        // The page shows how it looks when it hits.
-        for _ in 0..200 {
-            let l = s.lynx
-            let k = s.strikes
-            if !k.begin(kind, mut l, rules.Wish {}, lives[0..s.many], 100.0) { break }
-            let good = match kind {
-                SPARK_CLAWS => k.now.finds == (1u32 << CLAWS) - 1,
-                BRANCH_POUNCE => !k.now.missed,
-                TAIL_ORB => dice(k.now.mark, 1, 0) < 0.9,
-                hoozap_moves.SHOCK => hoozap_moves.dice(k.shared.now.mark, 1) < 0.7 && hoozap_moves.dice(k.shared.now.mark, 2) < 0.7,
-                hoozap_moves.CHAIN_LIGHTNING => !k.shared.now.missed && k.shared.now.finds == 3,
-                _ => !k.shared.now.missed,
-            }
-            if good {
-                s.strikes = k
-                s.lynx = l
-                s.begun += 1
-                break
-            }
-            s.strikes.count += 1
-        }
+    if before < BEGINS && before + dt >= BEGINS && s.strikes.begin(kind, mut s.lynx, rules.Wish {}, s.gems, 100.0) {
+        s.strike = s.strikes.hits(s.lynx, mut s.gems)
+        s.begun += 1
     }
-    // Somebody walks toward the ball that waits.
-    if kind == TAIL_ORB && before > 2.6 && s.strikes.orb.waits() { s.gems[0].carry(0.0, 0.0, (3.2 * dt).to_f64()) }
     // Somebody attacks the shield.
     if kind == hoozap_moves.STATIC_SHIELD && before < 3.0 && before + dt >= 3.0 {
-        let g = s.gems[0].life
-        let (_, back) = s.strikes.shield.meet(s.strikes.count + 4096, 20, 1, hoozap_moves.Bird { x: g.x, y: g.y, z: g.z })
-        s.gems[0].lose(back)
+        let g = s.gems[0].middle()
+        let (_, back) = s.strikes.shield.meet(s.strikes.count + 4096, 20, 1, hoozap_moves.Bird { x: g[0], y: g[1], z: g[2] })
+        s.gems[0].took += back
+        s.gems[0].since = 0.0
     }
     let up = s.lynx.on == .Leap
+    let flies = s.strikes.orb.burst < 0.0
+    let from = s.lynx.middle()
     let left = s.strikes.step(mut s.lynx, near, dt)
     s.lynx.step(rules.Wish {}, near, left)
     if up && s.lynx.on == .Ground { s.lands += 1 }
-    let quiet = s.strikes.orb.burst < 0.0
-    for i in 0..s.many {
-        s.gems[i].step(dt)
-        match s.strikes.strike(mut s.gems[i].life) {
-            .Hit { hurt, push: _, stun: _ } => {
-                s.gems[i].lost = hurt
-                s.gems[i].hit = 0.0
-            }
-            .Missed => { s.gems[i].missed = 0.0 }
-            .Nothing => {}
-        }
-    }
-    if quiet && s.strikes.orb.burst >= 0.0 { s.bursts += 1 }
+    for i in 0..s.many { s.gems[i].since += dt }
+    s.strike.pass(dt, from, s.lynx.middle(), mut s.gems)
+    if flies && s.strikes.orb.burst >= 0.0 { s.bursts += 1 }
 }
 
 pub fn Show.write(s: Show, mut out: [f32]) {
@@ -236,7 +207,11 @@ pub fn Show.write(s: Show, mut out: [f32]) {
     out[COUNTS + 1] = s.many.to_f32()
     for i in 0..s.many {
         let o = GEMS + i * hoozap_moves.TARGET
-        s.gems[i].show(l.x, h, l.z, mut out, o)
+        let g = s.gems[i]
+        let at = between([l.x, h, l.z], g.middle())
+        // Nobody is missed here, and each grows as its round begins.
+        let nine: [f32; 9] = [at.x, at.y, at.z, g.wide, 1.0 - g.took.to_f32() / 100.0, g.since, 99.0, s.time, g.took.to_f32()]
+        for j in 0..hoozap_moves.TARGET { out[o + j] = nine[j] }
         turn.at(mut out, o, o + 2)
     }
     for at in [OWN + 4, OWN + 7, OWN + 10, OWN + SHOWN + 4, OWN + SHOWN + 7, OWN + SHOWN + 10, OWN + 2 * SHOWN + 4, OWN + 2 * SHOWN + 7, OWN + 2 * SHOWN + 10, OWN + 3 * SHOWN + 4, OWN + 3 * SHOWN + 7] { turn.at(mut out, at, at + 2) }

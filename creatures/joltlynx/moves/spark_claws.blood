@@ -1,37 +1,17 @@
 /// Spark Claws, its shot: it strikes the air with one paw, the other and the first again, and each time a claw of lightning
-/// flies off. Each of the three finds or misses its target by itself.
+/// flies off.
 namespace joltlynx_moves
 
 pub const CLAWS: u32 = 3
-/// What one of them takes.
-const CLAW_HURT: i32 = 6
 /// How fast they fly in metres a second, and how long after each other they leave it.
 pub const CLAW_FLIES: f32 = 34.0
 const CLAW_AFTER: f32 = 0.09
-pub const CLAWS_FACTS: rules.Facts = rules.Facts { number: SPARK_CLAWS, key: "spark-claws", name: "Spark Claws", element: rules.STORM, place: rules.SHOT, cost: 0.15, hurt: CLAWS.to_i32() * CLAW_HURT, reach: 26.0, windup: 0.12, busy: 0.36, lasts: 1.0, parts: CLAWS, fast: CLAW_FLIES, gap: CLAW_AFTER }
+pub const CLAWS_FACTS: rules.Facts = rules.Facts { number: SPARK_CLAWS, key: "spark-claws", name: "Spark Claws", element: rules.STORM, place: rules.SHOT, cost: 0.15, hurt: 18, reach: 26.0, windup: 0.12, busy: 0.36, lasts: 1.0, parts: CLAWS, fast: CLAW_FLIES, gap: CLAW_AFTER }
 
-fn claws(base: Attack, lives: [hoozap_moves.Life], room: f32) -> Attack {
+fn claws(base: Attack, all: [fight.Dummy], room: f32) -> Attack {
     let a = base
-    a.far = CLAWS_FACTS.reach
-    a.now = beyond(a.from, a.way.scale(a.far))
-    if nearest(lives, a.from, a.way, CLAWS_FACTS.reach, SIGHT) is .Some(i) {
-        let l = lives[i]
-        let to = between(a.from, [l.x, l.y, l.z])
-        a.far = to.length()
-        a.way = to.scale(1.0 / a.far)
-        a.now = [l.x, l.y, l.z]
-        a.aimed = l.who
-        let odds = chance(SPARK_CLAWS, l, a.way, a.far)
-        for k in 0..CLAWS { if dice(a.mark, l.who, k) < odds { a.finds |= 1u32 << k } }
-    }
-    // What stands in between stops them all.
-    if room < a.far - 2.5 {
-        a.far = room
-        a.aimed = 0
-        a.finds = 0
-        a.walled = true
-        a.now = beyond(a.from, a.way.scale(room))
-    }
+    a.shoots(all, room)
+    if a.aimed != 0 { a.finds = (1u32 << CLAWS) - 1 }
     a
 }
 
@@ -41,21 +21,6 @@ pub fn Attack.lands(a: Attack, i: u32) -> f32 { CLAWS_FACTS.windup + CLAW_AFTER 
 fn Attack.carry(mut a: Attack, l: Lynx) {
     a.from = l.middle()
     a.go = l.way().scale(l.speed)
-}
-
-fn Attack.strike_claws(mut a: Attack, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
-    let last = a.lands(CLAWS - 1)
-    if l.who != a.aimed || a.aimed == 0 || a.before > last { return .Nothing }
-    a.now = [l.x, l.y, l.z]
-    let hurt: i32 = 0
-    for i in 0..CLAWS {
-        let t = a.lands(i)
-        if a.before >= t || a.time < t { continue }
-        if l.evade >= 1.0 || l.health <= hurt { a.finds &= ~(1u32 << i) }
-        if (a.finds >> i) & 1 == 1 { hurt += std.f32.round((i.to_i32() + 1).to_f32() * CLAW_HURT.to_f32() * a.might).to_i32() - std.f32.round(i.to_f32() * CLAW_HURT.to_f32() * a.might).to_i32() }
-    }
-    if hurt > 0 { return lose(mut l, hurt, STILL, 0.0, a.mark) }
-    if a.finds == 0 && a.before < last && a.time >= last { .Missed } else { .Nothing }
 }
 
 /// The body: it rises a little on its hind legs, and the paws strike in turn.

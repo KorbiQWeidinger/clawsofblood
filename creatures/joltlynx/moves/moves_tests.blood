@@ -9,20 +9,22 @@ priv fn after(l: Lynx, wish: rules.Wish, near: Around, seconds: f32, fps: f32) -
     for _ in 0..std.f32.round(seconds * fps).to_u64() { e.step(wish, near, 1.0 / fps) }
     e
 }
-priv fn life(who: u32, x: f64, z: f64) -> hoozap_moves.Life { hoozap_moves.Life { x, y: 0.45, z, wide: 0.5, who } }
-/// Lets one attack run on `lives` until nothing more can happen, and returns what each of them lost.
-priv fn fight(kind: u32, count: u64, start: Lynx, lives: [hoozap_moves.Life], fps: f32, seconds: f32) -> ([i32; 3], Lynx, Strikes) {
+priv fn dummy(who: u32, x: f64, z: f64) -> fight.Dummy { fight.Dummy { who, at: [x, 0.45, z], high: 0.0, wide: 0.5 } }
+/// Lets one attack run on `all` until nothing more can happen, and returns what each of them lost. It is aimed at the first one.
+priv fn fight_out(kind: u32, start: Lynx, all: [fight.Dummy], fps: f32, seconds: f32) -> ([i32; 3], Lynx, Strikes) {
     let l = start
-    let s = Strikes { count }
-    let all: Vec<hoozap_moves.Life> = lives.to_vec()
-    assert s.begin(kind, mut l, rules.Wish {}, all, 100.0)
-    let lost: [i32; 3] = [0; 3]
+    let s = Strikes {}
+    let those: [fight.Dummy; 3] = [fight.Dummy {}; 3]
+    for i in 0..all.len() { those[i] = all[i] }
+    assert s.begin(kind, mut l, rules.Wish {}, those, 100.0)
+    let k = s.hits(l, mut those)
     for _ in 0..std.f32.round(seconds * fps).to_u64() {
+        let was = l.middle()
         let left = s.step(mut l, FLAT, 1.0 / fps)
         l.step(rules.Wish {}, FLAT, left)
-        for i in 0..all.len() { if s.strike(mut all[i]) is .Hit { hurt, push: _, stun: _ } { lost[i] += hurt } }
+        k.pass(1.0 / fps, was, l.middle(), mut those)
     }
-    (lost, l, s)
+    ([those[0].took, those[1].took, those[2].took], l, s)
 }
 
 test "it goes as far at 20 frames a second as at 144" {
@@ -96,65 +98,44 @@ test "it climbs down to the ground again" {
     assert l.on == .Ground && l.y == 0.0
 }
 
-test "every attack takes the same at any frame rate" {
-    let lives = [life(1, 0.3, -5.0), life(2, 2.0, -6.0), life(3, -1.0, -7.5)]
+test "every attack takes what its facts say from whom it is aimed at, and the same at any frame rate" {
+    let all = [dummy(1, 0.3, -5.0), dummy(2, 2.0, -6.0), dummy(3, -1.0, -7.5)]
     for kind in JOLTLYNX.knows[0..7] {
-        for count in 0..12u64 {
-            let (first, _, _) = fight(kind, count, Lynx {}, lives, 60.0, 4.0)
-            for fps in [20.0f32, 30.0, 144.0] {
-                let (lost, _, _) = fight(kind, count, Lynx {}, lives, fps, 4.0)
-                assert lost == first
-            }
+        let (first, _, _) = fight_out(kind, Lynx {}, all, 60.0, 4.0)
+        assert first[0] == facts(kind).hurt
+        for fps in [20.0f32, 30.0, 144.0] {
+            let (lost, _, _) = fight_out(kind, Lynx {}, all, fps, 4.0)
+            assert lost == first
         }
     }
 }
 
-test "each attack hits most of the time and takes what its facts say" {
-    for kind in JOLTLYNX.knows[0..7] {
-        if kind == hoozap_moves.STATIC_SHIELD { continue }
-        let hits: i32 = 0
-        for count in 0..60u64 {
-            let (lost, _, _) = fight(kind, count, Lynx {}, [life(1, 0.2, -4.0)], 60.0, 3.0)
-            assert lost[0] >= 0 && lost[0] <= facts(kind).hurt
-            if lost[0] > 0 { hits += 1 }
-            if kind != SPARK_CLAWS { assert lost[0] == 0 || lost[0] == facts(kind).hurt }
-        }
-        assert hits > 45
-    }
+test "a shot hurts nobody but whom it is aimed at, a shock all around, and a chain three with less for each" {
+    let all = [dummy(1, 0.2, -5.0), dummy(2, 1.2, -5.0), dummy(3, 0.2, -2.5)]
+    for kind in [SPARK_CLAWS, TAIL_ORB] { assert fight_out(kind, Lynx {}, all, 60.0, 3.0).0 == [facts(kind).hurt, 0, 0] }
+    assert fight_out(hoozap_moves.SHOCK, Lynx {}, all, 60.0, 3.0).0 == [30; 3]
+    assert fight_out(hoozap_moves.CHAIN_LIGHTNING, Lynx {}, all, 60.0, 3.0).0 == [40, 26, 16]
 }
 
-test "somebody it can't hit loses nothing, and does not set off the ball" {
-    for kind in JOLTLYNX.knows[0..7] {
-        let (lost, _, _) = fight(kind, 3, Lynx {}, [hoozap_moves.Life { evade: 1.0, ..life(1, 0.0, -4.0) }], 60.0, 3.0)
-        assert lost[0] == 0
-    }
-    let l = Lynx {}
-    let s = Strikes {}
-    let _ = s.begin(TAIL_ORB, mut l, rules.Wish {}, [], 100.0)
-    for _ in 0..90 { let _ = s.step(mut l, FLAT, 1.0 / 60.0) }
-    let ghost = hoozap_moves.Life { evade: 1.0, ..life(1, 0.0, -6.0) }
-    assert s.strike(mut ghost) is .Nothing && s.orb.waits()
+test "nobody far away is hit, and the numbers of its attacks keep to the limits" {
+    for kind in JOLTLYNX.knows[0..7] { assert fight_out(kind, Lynx {}, [dummy(1, 0.0, -30.0)], 60.0, 3.0).0 == [0; 3] }
+    for kind in [SPARK_CLAWS, BRANCH_POUNCE, TAIL_ORB] { assert rules.unfit(facts(kind)) == "" }
 }
 
 test "a pounce goes further off a trunk, finds who is behind it, and ends on the ground" {
     let perched = Lynx { y: 3.0, z: 0.615, yaw: std.f32.PI, on: .Trunk, tip: 1.0 }
-    let hit: i32 = 0
-    for count in 0..10u64 {
-        let (lost, l, _) = fight(BRANCH_POUNCE, count, perched, [life(1, 0.0, -12.0)], 60.0, 3.0)
-        if lost[0] > 0 { hit += 1 }
-        assert l.on == .Ground && l.y == 0.0 && l.z < -12.5
-        // From the ground that is too far.
-        let (lost, l, _) = fight(BRANCH_POUNCE, count, Lynx {}, [life(1, 0.0, -12.0)], 60.0, 3.0)
-        assert lost[0] == 0 && l.z > -11.5
-    }
-    assert hit >= 6
+    let (lost, l, _) = fight_out(BRANCH_POUNCE, perched, [dummy(1, 0.0, -12.0)], 60.0, 3.0)
+    assert lost[0] == 25 && l.on == .Ground && l.y == 0.0 && l.z < -12.5
+    // From the ground that is too far.
+    let (lost, l, _) = fight_out(BRANCH_POUNCE, Lynx {}, [dummy(1, 0.0, -12.0)], 60.0, 3.0)
+    assert lost[0] == 0 && l.z > -11.5
 }
 
 test "a pounce moves it without a jump, from the ground and from a trunk" {
     for start in [Lynx {}, Lynx { y: 3.0, z: 0.615, yaw: std.f32.PI, on: .Trunk, tip: 1.0 }] {
         let l = start
         let s = Strikes {}
-        assert s.begin(BRANCH_POUNCE, mut l, rules.Wish {}, [life(1, 1.0, -7.0)], 100.0)
+        assert s.begin(BRANCH_POUNCE, mut l, rules.Wish {}, [dummy(1, 1.0, -7.0)], 100.0)
         for _ in 0..240 {
             let before = l
             let left = s.step(mut l, FLAT, 1.0 / 120.0)
@@ -164,38 +145,32 @@ test "a pounce moves it without a jump, from the ground and from a trunk" {
     }
 }
 
-test "the ball waits, goes off when somebody comes close, hits everybody around once and paralyzes them" {
-    let l = Lynx {}
-    let s = Strikes { count: 2 }
-    let far = life(1, 0.0, -14.0)
-    let other = life(2, 1.2, -8.2)
-    let _ = s.begin(TAIL_ORB, mut l, rules.Wish {}, [], 100.0)
-    for _ in 0..300 { let _ = s.step(mut l, FLAT, 1.0 / 60.0) }
-    assert s.orb.waits() && s.strike(mut far) is .Nothing
-    far.z = -7.5
-    let first = s.strike(mut far)
-    let second = s.strike(mut other)
-    if first is .Hit { hurt, push: _, stun } { assert hurt == 14 && stun == 0.8 } else { assert first is .Missed }
-    assert !(second is .Nothing)
-    for _ in 0..20 {
-        let _ = s.step(mut l, FLAT, 1.0 / 60.0)
-        assert s.strike(mut far) is .Nothing && s.strike(mut other) is .Nothing
+test "the ball leaves the tail, bursts at its target in the moment that is hit, and is gone soon after" {
+    for fps in [20.0f32, 60.0, 144.0] {
+        let l = Lynx {}
+        let s = Strikes {}
+        let all = [dummy(1, 0.5, -6.6)]
+        assert s.begin(TAIL_ORB, mut l, rules.Wish {}, all, 100.0)
+        let k = s.hits(l, mut all)
+        let hits: u32 = 0
+        for _ in 0..(2.0 * fps).to_u64() {
+            let flew = s.orb.burst < 0.0
+            let _ = s.step(mut l, FLAT, 1.0 / fps)
+            let took = k.pass(1.0 / fps, l.middle(), l.middle(), mut all)
+            if took == 0 { continue }
+            hits += 1
+            assert flew && s.orb.burst >= 0.0 && between(s.orb.at, all[0].middle()).length() < 0.01
+        }
+        assert hits == 1 && !s.orb.seen()
     }
-    for _ in 0..60 { let _ = s.step(mut l, FLAT, 1.0 / 60.0) }
-    assert !s.orb.seen()
 }
 
-test "a ball nobody touches goes out, and a new one takes the place of the old one" {
+test "a ball aimed at nobody bursts where its reach ends" {
     let l = Lynx {}
     let s = Strikes {}
-    let _ = s.begin(TAIL_ORB, mut l, rules.Wish {}, [], 100.0)
-    for _ in 0..90 { let _ = s.step(mut l, FLAT, 1.0 / 60.0) }
-    let old = s.orb.mark
     assert s.begin(TAIL_ORB, mut l, rules.Wish {}, [], 100.0)
-    for _ in 0..90 { let _ = s.step(mut l, FLAT, 1.0 / 60.0) }
-    assert s.orb.mark != old && s.orb.waits()
-    for _ in 0..780 { let _ = s.step(mut l, FLAT, 1.0 / 60.0) }
-    assert !s.orb.seen()
+    for _ in 0..60 { let _ = s.step(mut l, FLAT, 1.0 / 60.0) }
+    assert s.orb.burst > 0.0 && s.orb.seen() && (s.orb.at[2].to_f32() + ORB_FACTS.reach).abs() < 0.01
 }
 
 test "an attack costs stamina, and without it or while busy there is none" {
@@ -263,13 +238,10 @@ test "from a trunk every attack goes out into the world, and nothing is hit thro
     let perched = Lynx { y: 1.0, z: 0.615, yaw: std.f32.PI, on: .Trunk, tip: 1.0 }
     for kind in JOLTLYNX.knows[0..7] {
         if kind == hoozap_moves.STATIC_SHIELD || kind == hoozap_moves.SHOCK { continue }
-        let hits: i32 = 0
-        for count in 0..20u64 {
-            let (lost, _, _) = fight(kind, count, perched, [life(1, 0.0, -5.0), life(2, 0.0, 6.0)], 60.0, 3.0)
-            if lost[0] > 0 { hits += 1 }
-            assert lost[1] == 0 || kind == hoozap_moves.CHAIN_LIGHTNING
-        }
-        assert hits > 10
+        let (lost, _, _) = fight_out(kind, perched, [dummy(1, 0.0, -5.0), dummy(2, 0.0, 6.0)], 60.0, 3.0)
+        assert lost[0] == facts(kind).hurt && (lost[1] == 0 || kind == hoozap_moves.CHAIN_LIGHTNING)
+        // Whom only the trunk is between is not aimed at.
+        assert fight_out(kind, perched, [dummy(1, 0.0, 6.0)], 60.0, 3.0).0[0] == 0
     }
 }
 
@@ -280,48 +252,50 @@ test "nothing is hit before a pounce leaves, and one that begins in a run, in a 
     for start in [run, leap, half] {
         let l = start
         let s = Strikes {}
-        let g = life(1, l.x, l.z - 3.0)
-        let beside = life(2, l.x + 1.0, l.z + 0.3)
-        assert s.begin(BRANCH_POUNCE, mut l, rules.Wish {}, [g], 100.0)
+        let all = [dummy(1, l.x, l.z - 3.0), dummy(2, l.x + 1.0, l.z + 0.3)]
+        assert s.begin(BRANCH_POUNCE, mut l, rules.Wish {}, all, 100.0)
+        let k = s.hits(l, mut all)
         for i in 0..200 {
             let before = l
             let left = s.step(mut l, FLAT, 1.0 / 240.0)
             l.step(rules.Wish {}, FLAT, left)
             assert between(before.middle(), l.middle()).length() < 0.16
-            if i < 36 { assert s.strike(mut g) is .Nothing && s.strike(mut beside) is .Nothing }
+            let took = k.pass(1.0 / 240.0, before.middle(), l.middle(), mut all)
+            assert i >= 36 || took == 0
             if start.speed > 6.0 && i < 30 { assert l.z < before.z - 0.004 }
         }
     }
 }
 
-test "attacks in quick succession take as much as the same ones one by one" {
+test "claws thrown in quick succession all arrive, near and far" {
     for far in [10.0f64, 24.0] {
-        let sums: [i32; 2] = [0; 2]
-        for slow in 0..2 {
-            let l = Lynx {}
-            let s = Strikes {}
-            let g = hoozap_moves.Life { health: 10000, ..life(1, 0.0, -far) }
-            for i in 0..1800 {
-                l.stamina = 1.0
-                if i < 138 * (1 + 9 * slow) && i % (23 * (1 + 9 * slow)) == 0 { assert s.begin(SPARK_CLAWS, mut l, rules.Wish {}, [g], 100.0) }
-                let _ = s.step(mut l, FLAT, 1.0 / 60.0)
-                let _ = s.strike(mut g)
+        let l = Lynx {}
+        let s = Strikes {}
+        let all = [dummy(1, 0.0, -far)]
+        let under_way: Vec<fight.Strike> = []
+        for i in 0..240 {
+            l.stamina = 1.0
+            if i < 138 && i % 23 == 0 {
+                assert s.begin(SPARK_CLAWS, mut l, rules.Wish {}, all, 100.0)
+                under_way.push(s.hits(l, mut all))
             }
-            sums[slow] = 10000 - g.health
+            let _ = s.step(mut l, FLAT, 1.0 / 60.0)
+            for k in 0..under_way.len() { under_way[k].pass(1.0 / 60.0, l.middle(), l.middle(), mut all) }
         }
-        assert sums[0] == sums[1] && sums[0] > 0
+        assert all[0].took == 6 * CLAWS_FACTS.hurt
     }
 }
 
 test "what stands in the way stops the claws, and they leave from a lynx that runs" {
     let l = Lynx { speed: 7.0 }
     let s = Strikes {}
-    let g = life(1, 0.0, -12.0)
-    assert s.begin(SPARK_CLAWS, mut l, rules.Wish {}, [g], 5.0)
+    let all = [dummy(1, 0.0, -12.0)]
+    assert s.begin(SPARK_CLAWS, mut l, rules.Wish {}, all, 5.0)
+    let k = s.hits(l, mut all)
     for _ in 0..90 {
         let left = s.step(mut l, FLAT, 1.0 / 60.0)
         l.step(rules.Wish { go: 1.0 }, FLAT, left)
-        assert s.strike(mut g) is .Nothing
+        assert k.pass(1.0 / 60.0, l.middle(), l.middle(), mut all) == 0
     }
     assert s.now.from[2] < -0.5 && s.now.go.z < -5.0
 }
@@ -350,11 +324,23 @@ test "it leaves saplings and stumps alone" {
 }
 
 test "the shield it shares stands" {
-    let (_, _, s) = fight(hoozap_moves.STATIC_SHIELD, 0, Lynx {}, [], 60.0, 1.0)
+    let (_, _, s) = fight_out(hoozap_moves.STATIC_SHIELD, Lynx {}, [], 60.0, 1.0)
     assert s.shield.stands()
 }
 
-test "a ball thrown from high up a trunk comes to lie on the ground" {
-    let (_, _, s) = fight(TAIL_ORB, 0, Lynx { y: 8.0, z: 0.615, yaw: std.f32.PI, on: .Trunk, tip: 1.0 }, [], 60.0, 2.0)
-    assert s.orb.waits() && s.orb.at[1] < 0.6 && s.orb.at[2] < -4.0
+test "on the page every attack hits, and the ball bursts once in each round" {
+    for kind in JOLTLYNX.knows[0..7] {
+        let s = Show.new(ATTACKS + kind)
+        let took: i32 = 0
+        for _ in 0..168 {
+            s.go(1.0 / 60.0)
+            took = std.num.max(took, s.gems[0].took)
+        }
+        assert (took == facts(kind).hurt || kind == hoozap_moves.STATIC_SHIELD) && s.bursts == (if kind == TAIL_ORB { 1 } else { 0 })
+        if kind == BRANCH_POUNCE {
+            // The second one comes from a tree.
+            for _ in 0..180 { s.go(1.0 / 60.0) }
+            assert s.rounds == 1 && s.gems[0].took == facts(kind).hurt
+        }
+    }
 }
