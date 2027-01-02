@@ -9,8 +9,9 @@ pub const APART: f64 = 500.0
 const SPARE_WAY: f64 = 8.0
 /// And, while there is room, not further from the nearest one than this.
 pub const NEAR: f64 = 800.0
-/// How far from a friend whose invite was opened.
+/// How far from a friend whose invite was opened, and in a friendly game, where nobody has to get away from anybody.
 pub const FRIEND: [f64; 2] = [42.0, 62.0]
+pub const NEXT_TO: [f64; 2] = [8.0, 12.0]
 
 @derive(Copy)
 pub struct Spot { pub x: f64, pub y: f64, pub z: f64, pub yaw: f32 }
@@ -170,15 +171,56 @@ pub fn spawn(mut out: [f64], players: [f64], back: u32, seed: u32) -> u32 {
     put_spot(mut out, place(all, biome, seed))
 }
 
-/// Writes a place about 50 metres from a friend.
-@export("play_beside")
-pub fn beside(mut out: [f64], x: f64, y: f64, z: f64, seed: u32) -> u32 {
-    let c = voltwood.Cloud.new(seed * 2 + 1)
-    let _ = y
-    put_spot(mut out, ring(x, z, FRIEND[0], FRIEND[1], [], 0.0, 8.0, 0, mut c) ?? HOME)
+/// A free place in the air close to a friend and as high as he is, so that he is in the picture.
+priv fn hover(x: f64, y: f64, z: f64, mut c: voltwood.Cloud) -> Option<Spot> {
+    for t in 0..80u64 {
+        let far = c.range(NEXT_TO[0].to_f32(), NEXT_TO[1].to_f32()).to_f64()
+        let (s, k) = std.f32.sin_cos(c.unit() * std.f32.TAU)
+        let (px, pz) = (x + s.to_f64() * far, z + k.to_f64() * far)
+        // Higher the longer no place is free, as above the trees there is room.
+        let low = (std.f32.max(height(px, pz, SEA), SEA) + LOW).to_f64()
+        let py = std.f64.clamp(y + (t / 20).to_f64() * 3.0, low, std.f64.max(low, (ROOF[0] - 25.0).to_f64()))
+        // Past him, not through him.
+        let yaw = std.f32.atan2(-s, k) + (if c.unit() < 0.5 { -0.5 } else { 0.5 })
+        if open_air(px, py.to_f32(), pz, yaw) { return .Some(Spot { x: px, y: py, z: pz, yaw }) }
+    }
+    .None
+}
+/// Whether there is room around him and ahead of him there.
+priv fn open_air(x: f64, y: f32, z: f64, yaw: f32) -> bool {
+    let w = Wood {}
+    w.beyond(x, z)
+    for p in voltwood.props_in(x - 45.0, z - 45.0, x + 45.0, z + 45.0) { w.plant(p) }
+    for i in 0..12 {
+        let (a, b) = std.f32.sin_cos(yaw + i.to_f32() * 0.5236)
+        for far in [0.0f32, 3.0, 6.0] { if w.taken(x + (a * far).to_f64(), y, z - (b * far).to_f64(), 0.0, GIRTH) { return false } }
+    }
+    let (s, c) = std.f32.sin_cos(yaw)
+    for i in 3..15 {
+        let d = i.to_f32() * 2.0
+        if w.taken(x + (s * d).to_f64(), y + d * RISE, z - (c * d).to_f64(), 0.0, GIRTH) { return false }
+    }
+    true
 }
 
-/// Moves a place of the two above to dry ground nearby and just above it, for form `which` if it has no wings. It stays in the
+/// Writes a place near a friend for form `which`: about 50 metres from him, or about 10 if it is to be `close`.
+@export("play_beside")
+pub fn beside(mut out: [f64], which: u32, x: f64, y: f64, z: f64, close: u32, seed: u32) -> u32 {
+    let c = voltwood.Cloud.new(seed * 2 + 1)
+    if close != 0 {
+        if soars(family_of(which)) { if hover(x, y, z, mut c) is .Some(s) { return put_spot(mut out, s) } } else {
+            let far = c.range(NEXT_TO[0].to_f32(), NEXT_TO[1].to_f32()).to_f64()
+            let (s, k) = std.f32.sin_cos(c.unit() * std.f32.TAU)
+            let _ = put_spot(mut out, Spot { x: x + s.to_f64() * far, y, z: z + k.to_f64() * far, yaw: std.f32.atan2(-s, k) })
+            if grounded(which, mut out, seed) { return 1 }
+        }
+    }
+    let done = put_spot(mut out, ring(x, z, FRIEND[0], FRIEND[1], [], 0.0, 8.0, 0, mut c) ?? HOME)
+    let _ = grounded(which, mut out, seed)
+    done
+}
+
+/// Moves a place of [[spawn]] to dry ground nearby and just above it, for form `which` if it has no wings. It stays in the
 /// same biome, off the lava, and clear of trunks and rocks. Returns 1 if it did.
 @export("play_land")
 pub fn land(which: u32, mut out: [f64], seed: u32) -> u32 { if grounded(which, mut out, seed) { 1 } else { 0 } }

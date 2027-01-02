@@ -251,6 +251,8 @@ pub struct Others {
     pub all: Vec<Other> = []
     /// Those who have left in the middle of a fight, until somebody asks.
     pub lost: Vec<Other> = []
+    /// In a friendly game nobody can hurt anybody. This device sees to it for its own player, whatever the others tell.
+    pub friendly: bool = false
 }
 
 /// Numbers for each player in `news`, as `net_seen` in net/root.blood writes them.
@@ -283,6 +285,12 @@ pub fn Others.step(mut q: Others, news: [f64], dt: f32) {
             o.wears(b.form)
             o.pose.follow(b, hoozap_moves.Wish {}, 0.1)
             q.all.push(o)
+        }
+    }
+    if q.friendly {
+        for i in 0..q.all.len() {
+            q.all[i].calm = true
+            q.all[i].angry = 1000.0
         }
     }
     // Whoever vanishes in the middle of a fight has left it. Once he has flown away from me he may go.

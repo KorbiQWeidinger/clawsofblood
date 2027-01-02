@@ -9,6 +9,8 @@
 type Friends = {
   /** The player said yes to being connected, now or on an earlier visit. */
   agreed: boolean; invited: boolean; words: string; total: number;
+  /** The private game he is in, '' for the public one; whether it is a friendly one; the one whose link has just been opened; the one in which a fight waits for him, or null; his own one. */
+  game: string; friendly: boolean; offered: string; declines(): void; owed: string | null; guest: boolean; own: { link: string; friendly: boolean }; begins: number; nearest: { x: number; z: number } | null; meet(link: string): void; mates(quick?: boolean): Promise<{ x: number; y: number; z: number }[]>;
   join(): unknown; leave(): void; enter(): void; head(at: { x: number; y: number; z: number }): void; contested(): boolean; changed(tell: () => void): void;
   /** Where others are, and a place next to the friend whose invite was opened. */
   places(quick?: boolean): Promise<{ x: number; z: number }[]>; landing(): Promise<{ x: number; y: number; z: number } | null>;
@@ -38,6 +40,8 @@ type Stage = {
   home(): void;
   /** A place to be born at, moved to the ground nearby for somebody without wings. */
   land(at: number[]): number[];
+  /** A place near a friend, about ten metres away if it is to be `close`, else about fifty. */
+  beside(at: { x: number; y: number; z: number }, close: boolean): number[];
 };
 
 const Title = (() => {
@@ -48,8 +52,8 @@ const Title = (() => {
   const RESTED = calm ? .6 : 2.7, PATIENCE = 15;
   /** How many beads fly when the drop bursts; a number for each burst, and the colour of its blood: that of the drop, or of whoever comes when there is no drop. */
   const BEADS = 18; let burst = 0, dye: number[] = [0, 0, 0];
-  /** Seconds: the world shrinks into the drop before its blood covers it, and how long the lost one takes to appear. How much of the name is seen, and where one was beaten. */
-  const SHRINKS = .75, APPEARS = .6; let named = 1, grave: { x: number; z: number } | undefined;
+  /** Seconds: the world shrinks into the drop before its blood covers it, and how long the lost one takes to appear. How much of the name is seen, and where and in which game one was beaten. */
+  const SHRINKS = .75, APPEARS = .6; let named = 1, grave: { x: number; z: number } | undefined, fell = '';
   /** HOME of spawn.blood, should the search fail. */
   const HOME = [-52.08, 13.39, -256.22, 2.45];
   /** `farewell` is after a defeat: on a black page hangs the drop with the lost one in it, until the player lets it fall. */
@@ -163,7 +167,7 @@ const Title = (() => {
   };
   /** Beaten at `old`: the world shrinks into the drop of the one who is lost, or the blood that covers it already draws back
    *  into it, and from there it goes on at the home screen. */
-  const mourn = (old: typeof away, covered: boolean) => { kind = 'farewell'; again = false; grave = old; trip++; t = covered ? SHRINKS + 9 : 0; leaves = 0; placed = opened = -1; spot = null; burst = Math.random(); ride = new Float32Array(4); page.classList.remove('ready'); page.classList.add('cover'); Left.home(); };
+  const mourn = (old: typeof away, covered: boolean) => { kind = 'farewell'; again = false; grave = old; fell = `${Collection.side} ${friends()?.game ?? ''}`; trip++; t = covered ? SHRINKS + 9 : 0; leaves = 0; placed = opened = -1; spot = null; burst = Math.random(); ride = new Float32Array(4); page.classList.remove('ready'); page.classList.add('cover'); Left.home(); };
 
   // ---- where he appears
 
@@ -174,12 +178,15 @@ const Title = (() => {
   const choose = async (quick = false) => {
     const f = friends(), within = <A>(p: Promise<A>, none: A) => Promise.race([p.catch(() => none), new Promise<A>(r => setTimeout(() => r(none), 11500))]);
     let friend: { x: number; y: number; z: number } | null = null, places: { x: number; z: number }[] = [];
-    if (f?.agreed) { if (f.invited && !beaten) friend = await within(f.landing(), null); if (!friend) places = await within(f.places(quick), []); }
-    places = places.slice(0, 199); visits = !!friend; if (away) places.push(away); const n = places.length, at = x.blood_alloc(n * 16 + 32, 16) >>> 0;
+    if (f?.agreed) { if (f.invited && !beaten) friend = await within(f.landing(), null); 
+      // In a private game one begins next to the others. Whoever was beaten comes back there only if it is a friendly one.
+      if (!friend && f.game && (f.friendly || !beaten)) { const all = await within(f.mates(quick), []), from = away; friend = all.sort((a, b) => from ? Math.hypot(a.x - from.x, a.z - from.z) - Math.hypot(b.x - from.x, b.z - from.z) : 0)[0] ?? null; }
+      if (!friend) places = await within(f.places(quick), []); }
+    visits = !!friend; if (friend) return stage.beside(friend, !!f?.friendly); places = places.slice(0, 199); if (away) places.push(away); const n = places.length, at = x.blood_alloc(n * 16 + 32, 16) >>> 0;
     if (!at) throw Error('out of memory');
     const out = at as At<Float64Array>, all = (at + 32) as At<Float64Array>;
     new Float64Array(x.memory.buffer, all, n * 2).set(places.flatMap(p => [p.x, p.z]));
-    if (friend) x.play_beside(out, 4, friend.x, friend.y, friend.z, seed()); else x.play_spawn(out, 4, all, n * 2, away ? 1 : 0, seed());
+    x.play_spawn(out, 4, all, n * 2, away ? 1 : 0, f?.agreed && f.game && !n ? f.begins : seed());
     const found = stage.land([...new Float64Array(x.memory.buffer, out, 4)]); x.blood_free(at as At<unknown>, n * 16 + 32); return found;
   };
 
@@ -195,8 +202,11 @@ const Title = (() => {
   };
   /** Two who set out at the same moment do not know of each other yet when they choose. So everyone tells where he goes, waits
    *  for a second whether somebody else is going there, and then one of the two chooses again. */
-  const free = () => {
-    const f = friends(); if (!f?.agreed || visits || returns) return true; if (seeking || t - said < 1) return false; if (tries >= 3 || !f.contested()) return true;
+  const AWAY = 25, free = () => {
+    const f = friends(); if (!f?.agreed || returns) return true; if (seeking) return false;
+    // A friend in a friendly game has flown on while the world grew here, so the place is moved after him.
+    if (visits) { const n = f.nearest; if (!f.friendly || tries >= 3 || !n || Math.hypot(n.x - spot![0], n.z - spot![2]) < AWAY) return true; }
+    else { if (t - said < 1) return false; if (tries >= 3 || !f.contested()) return true; }
     tries++; seeking = true; choose(true).catch(e => { console.error(e); return spot!; }).then(s => { if (!seeking) return; seeking = false; head(s); place(s); }); return false;
   };
 
@@ -204,20 +214,30 @@ const Title = (() => {
 
   // Two buttons, and with a press on one of them it begins. "Multiplayer" is the player's yes to being connected, "Campaign" takes
   // an earlier yes back. Whoever was online last time is connected while the forest loads, so the number is known here.
-  const box = $('choose'), logo = box.querySelector('.logo') as HTMLElement, heart = box.querySelector('.heart') as HTMLElement, told = $('told'), many = $('many'), online = $('go-online') as HTMLButtonElement, offline = $('go-offline') as HTMLButtonElement, glide = Look.glide(box, true);
+  const box = $('choose'), logo = box.querySelector('.logo') as HTMLElement, heart = box.querySelector('.heart') as HTMLElement, told = $('told'), many = $('many'), [offline, online, open_, shut, joins, back] = ['offline', 'online', 'public', 'private', 'join', 'back'].map(k => $(`go-${k}`) as HTMLButtonElement), glide = Look.glide(box, true);
   const ready = () => kind === 'title' && since >= RESTED;
-  const tell = () => { const f = friends(); told.textContent = Collection.sealed ? 'This page is older than your progress. Nothing is lost, but nothing new is kept.' : f && !f.agreed ? `Multiplayer: ${f.words}` : ''; many.textContent = f?.agreed && f.total ? `${f.total.toLocaleString('en')} online` : ''; };
-  const offer = () => { const f = friends(), e = f?.agreed || f?.invited ? online : offline; page.classList.add('ready'); tell(); e.focus({ preventScroll: true }); glide.to(e, true); };
-  const go = (together: boolean) => {
-    if (!ready()) return;
+  /** A fight with others waits for him. */
+  const owes = () => { const f = friends(); return !!f?.agreed && f.owed !== null; };
+  const tell = () => { const f = friends(); told.textContent = Collection.sealed ? 'This page is older than your progress. Nothing is lost, but nothing new is kept.' : [owes() ? 'Your fight goes on.' : f?.offered && !joins.hidden ? f.offered.startsWith('friendly') ? 'You are invited to a friendly game.' : 'You are invited to a private game.' : '', f && !f.agreed ? `${joins.hidden ? 'Multiplayer: ' : ''}${f.words}` : ''].filter(Boolean).join(' '); many.textContent = f?.agreed && f.total ? `${f.total.toLocaleString('en')} online` : ''; };
+  /** The choices that are there: campaign or multiplayer, then which game with others; or the private one whose link was opened or in which he was beaten. */
+  const choices = (...all: HTMLButtonElement[]) => { for (const b of [offline, online, open_, shut, joins, back]) b.hidden = !all.includes(b); };
+  const at = (e: HTMLButtonElement) => { tell(); e.focus({ preventScroll: true }); glide.to(e, true); };
+  const first = (e: HTMLButtonElement) => { choices(offline, online); at(e); };
+  const offer = () => { const f = friends(); page.classList.add('ready'); if (owes() || f?.offered || grave && f?.game) { choices(joins, back); at(joins); } else if (grave && f?.agreed) { choices(open_, shut, back); at(open_); } else first(f?.agreed || f?.invited ? online : offline); };
+  const go = (together: boolean, game = '') => {
+    if (!ready()) return; const f = friends(), owed = together ? f?.owed ?? null : null; if (owed !== null) game = owed; else { f?.declines(); if (together && (Left.fight(1)?.game ?? '') !== game) Left.over(1); }
     kind = 'ride'; t = 0; placed = opened = -1; spot = null; if (!grave) next = null; Left.here(); burst = Math.random(); dye = Drop.blood.clears.map(v => v ** 2.2);
-    const f = friends(); if (together) void f?.join(); else if (f?.agreed) f.leave();
+    // Where he was beaten means something only in the same game.
+    if (fell !== `${+together} ${game}`) grave = undefined;
+    if (together) { f?.meet(game); void f?.join(); } else if (f?.agreed) f.leave();
     page.classList.remove('ready'); (document.activeElement as HTMLElement | null)?.blur();
     // The drop bursts: beads of it fly to all sides.
     if (!calm) { const [a, b, c, d] = Drop.box; for (let i = 0; i < BEADS; i++) { const turn = (i + Math.random()) / BEADS * 2 * Math.PI, fast = c * (2 + 3 * Math.random()); Drop.spatter(a + c / 2 + Math.cos(turn) * c * .3, b + d * .6 + Math.sin(turn) * c * .3, Math.cos(turn) * fast, Math.sin(turn) * fast - c); } }
     arrive(grave, !!grave); grave = undefined;
   };
-  online.addEventListener('click', () => { if (ready()) Account.first(() => go(true)); }); offline.addEventListener('click', () => go(false)); heart.addEventListener('click', e => { if (!e.detail) Drop.sever(); });
+  online.addEventListener('click', () => { if (!ready()) return; if (friends()?.guest) Account.first(() => go(true)); else { choices(open_, shut, back); at(open_); } });
+  open_.addEventListener('click', () => { if (ready()) Account.first(() => go(true)); }); shut.addEventListener('click', () => { if (ready()) Account.first(() => Account.room(() => go(true, friends()!.own.link))); });
+  joins.addEventListener('click', () => { const f = friends()!; if (ready()) Account.first(() => go(true, grave && f.game || f.offered || f.own.link)); }); back.addEventListener('click', () => { if (ready()) first(online); }); offline.addEventListener('click', () => go(false)); heart.addEventListener('click', e => { if (!e.detail) Drop.sever(); });
   // Only one window or device plays an account online. The older one comes back to the title and says so.
   if (Left.replaced) { const d = $('else') as HTMLDialogElement; d.querySelector('button')!.addEventListener('click', () => { d.close(); if (ready()) offer(); }); d.showModal(); }
   // Before anything else on the page hears of a key.
@@ -226,13 +246,13 @@ const Title = (() => {
     if (document.querySelector('dialog[open]') || e.code === 'KeyM' || e.key === 'Tab' || e.key === 'Shift') return;
     // Once the player steers, the keys are theirs.
     if (kind === 'birth' && born && born.phase > 1 && e.key !== 'Escape') return;
-    e.stopImmediatePropagation(); if (e.key === 'Escape') return; e.preventDefault(); if (kind === 'farewell') { if (!e.repeat && (e.key === 'Enter' || e.key === ' ')) Drop.sever(); return; } if (!ready() || e.repeat) return;
+    e.stopImmediatePropagation(); if (e.key === 'Escape') { if (ready() && !back.hidden) first(online); return; } e.preventDefault(); if (kind === 'farewell') { if (!e.repeat && (e.key === 'Enter' || e.key === ' ')) Drop.sever(); return; } if (!ready() || e.repeat) return;
     const way = Look.WAYS[e.key]; if (way) glide.step(...way); else if (e.key === 'Enter' || e.key === ' ') glide.press();
   }, true);
   const pad = () => {
     const pressed = Look.pad(ready()), over = document.querySelector('dialog[open]'); if (Account.pad(pressed)) return; if (over) { if (pressed.has('do') && over.contains(document.activeElement)) (document.activeElement as HTMLElement).click(); return; }
     if (kind === 'farewell') { if (pressed.has('do') || pressed.has('swish')) Drop.sever(); return; }
-    for (const k of pressed) if (!ready()) return; else if (Look.WAYS[k]) glide.step(...Look.WAYS[k]); else if (k === 'do') glide.press(); else if (k === 'swish') swish();
+    for (const k of pressed) if (!ready()) return; else if (Look.WAYS[k]) glide.step(...Look.WAYS[k]); else if (k === 'do') glide.press(); else if (k === 'back' && !back.hidden) first(online); else if (k === 'swish') swish();
   };
 
   /** Moves the title on. Returns false once the game has taken over. */

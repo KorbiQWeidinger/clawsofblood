@@ -7,7 +7,7 @@
 /** Somebody who has left a fight with the player and for whom the computer goes on here, see duels.ts. */
 type Ghost = { look: number; level: number; pledge: string };
 /** When it was, and on which side: 0 offline, 1 online. Without numbers he was on his way to a new place. */
-type Moment = { at: number; side: number; me: number[]; ghosts: Ghost[]; note: ReturnType<typeof Collection.carry>; /** Where he was beaten, if he was on his way from there. */ grave?: { x: number; z: number } };
+type Moment = { at: number; side: number; me: number[]; ghosts: Ghost[]; note: ReturnType<typeof Collection.carry>; /** Where he was beaten, if he was on his way from there. */ grave?: { x: number; z: number }; /** Which game with others it was, see `Together.game`. */ game?: string };
 
 const Left = (() => {
   const GAME = 'wildbeat.game' + Saved.own, FIGHT = 'wildbeat.fights', real = WILD && location.hash !== '#hold' && !Collection.trial;
@@ -28,7 +28,7 @@ const Left = (() => {
     /** Writes down where he is, and whether that is in a fight. */
     keep(side: number, me: number[], ghosts: Ghost[], fighting: boolean, grave?: Moment['grave']) {
       if (leaving) return;
-      const m: Moment = { at: Date.now(), side, me, ghosts, note: side ? Collection.carry() : null, grave };
+      const m: Moment = { at: Date.now(), side, me, ghosts, note: side ? Collection.carry() : null, grave, game: side ? Together.game : '' };
       if (real) try { sessionStorage.setItem(GAME, JSON.stringify(m)); } catch { /* Then it begins with the title. */ }
       fight(side, fighting ? { ...m, note: null } : null);
     },

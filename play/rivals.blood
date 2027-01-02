@@ -197,7 +197,7 @@ pub fn Others.deed(mut q: Others, id: [f64; 2], w: [u32; 7], me: u32, b: hoozap_
             q.all[i].me.lasting.end()
             q.all[i].me.by = w[1]
             // He says that it was me, and I have struck at him.
-            return w[1] == me && q.all[i].angry < WALKS_OUT * 2.0
+            return !q.friendly && w[1] == me && q.all[i].angry < WALKS_OUT * 2.0
         }
         return false
     }
@@ -226,7 +226,7 @@ pub fn Others.strike(mut q: Others, mut me: Fighter, mut b: hoozap_moves.Bird, m
                 if j != i && done is .Hit { hurt: _, push: _, stun: _ } { q.all[j].meets = hoozap_moves.meets(a.facts().element, all[j].element) }
                 if shell && done is .Hit { hurt, push: _, stun: _ } { let _ = q.all[j].me.shield.meet(a.mark, hurt, q.all[i].me.who, q.all[i].bird) }
             }
-            if ready && me.alive() {
+            if ready && me.alive() && !q.friendly {
                 let l = hoozap_moves.Life { who, ..me.life(b, mine) }
                 match strike(mut a, mut l) {
                     .Nothing => {}
@@ -243,7 +243,7 @@ pub fn Others.strike(mut q: Others, mut me: Fighter, mut b: hoozap_moves.Bird, m
                     }
                 }
             }
-            if misses(mut a) {
+            if misses(mut a) && !q.friendly {
                 let lives = q.lives()
                 let mine = me.life(b, mine)
                 mine.who = who

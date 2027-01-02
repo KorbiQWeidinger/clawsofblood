@@ -104,6 +104,28 @@ test "what one sees hit is hit on the other's screen too, however late the news 
     }
 }
 
+test "in a friendly game nobody hurts anybody, even if one of them does not keep to it" {
+    for both in [true, false] {
+        for kind in [hoozap_moves.THUNDER, hoozap_moves.VOLLEY, hoozap_moves.SHOCK, hoozap_moves.STRIKE] {
+            let two = sides(5.5)
+            // Whoever does not keep to it sees somebody he can aim at.
+            two[0].others.friendly = both
+            two[1].others.friendly = true
+            run(mut two, 0, 40, 4)
+            assert two[1].others.lives().len() == 0 && (two[0].others.lives().len() == 0) == both
+            let _ = two[0].asks(kind, 40, 4, hoozap_moves.Wish {})
+            run(mut two, 40, 130, 4)
+            assert two[1].me.health == 100 && two[1].me.stunned <= 0.0 && two[1].others.all[0].angry > WALKS_OUT && !two[0].won
+            // Nor does he count as somebody who has left a fight.
+            two[1].others.step([], 0.016)
+            assert two[1].others.lost.len() == 0
+            // And whoever says that I have beaten him gives me nothing.
+            run(mut two, 170, 12, 4)
+            assert !two[1].others.deed([two[0].half.to_f64(), 5.0], told_fall(number(two[1].half)), number(two[1].half), two[1].bird)
+        }
+    }
+}
+
 test "what a dragon hits is hit on the other's screen too, above it and below it" {
     for kind in puddrake_moves.FIRST..puddrake_moves.TSUNAMI {
         for down in [0.0f64, 3.0, -3.0] {
