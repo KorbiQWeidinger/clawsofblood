@@ -424,7 +424,7 @@ interface Window {
         void ready(one).then(() => { if (goal !== one || !Title.home) return; Collection.wear(one); Title.become(comer(one), ready(one)); }, e => { console.error(e); if (goal === one) goal = -1; });
       },
     }, $('cover'));
-    Births.open(gl, x, paint, space); for (const name of [...Object.values(CRIES), 'hit.strong', 'hit.weak']) window.Sound?.prepare(name);
+    Births.open(gl, x, paint, space); for (const name of [...Object.values(Plugs.cries), 'hit.strong', 'hit.weak']) window.Sound?.prepare(name);
     await Title.open(gl, x, paint, space, {
       start, land(at) { const place = room<Float64Array>(x, 32); new Float64Array(x.memory.buffer, place, 4).set(at); x.play_land(Forms.wants(Collection.worn()), place, 4, Math.floor(Math.random() * 1e6)); const found = [...new Float64Array(x.memory.buffer, place, 4)]; x.blood_free(place, 32); return found; },
       title(t, dt, calm) { x.play_title(id, t, dt, aspect(), calm); see(canvas.height); },
