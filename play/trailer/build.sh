@@ -9,6 +9,7 @@ plugs="hoozap puddrake slizzle joltlynx flurrup pebbleat scorpyst"
 biomes=$(sed -n 's/^pub const ALL: .* = \[\(.*\)\].*/\1/p' ../../biomes/border/border.blood | tr -d , | tr A-Z a-z)
 ../../modules.sh build/world/play/trailer $(printf 'build/world/biomes/%s ' border $biomes) $(printf 'creatures/%s ' $plugs) sounds
 cp ../../build/world/trailer.wasm ../../sounds/spitblood/voice.wasm "$out/"
+cat ../../sounds/spitblood/LICENSE ../../sounds/spitblood/NOTICE.md > "$out/voice-license.txt"
 for name in border $biomes; do cp "../../build/world/$name.wasm" "$out/"; done
 for name in $plugs; do cp "../../build/$name.wasm" "$out/"; done
 js=../../build/js

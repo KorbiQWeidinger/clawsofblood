@@ -51,7 +51,7 @@ declare namespace Lands {
   }
   /** Where the files of all biomes are, in one folder. */
   interface Files { base: string; mark: string; /** A file is not there any more. */ gone(): void;
-    /** Whether a biome that has come stays, however far away it is. */
+    /** Whether a biome is needed, however far away or near it is. Without this, those nearby are. */
     stay?(biome: number): boolean }
   /** A biome that can be a guest. */
   interface Land {
@@ -122,8 +122,9 @@ const Lands = async (gl: WebGL2RenderingContext, files: Lands.Files): Promise<La
       look.set(way.map(v => v / long), 108); look[111] = Math.max(...inside.slice(1)) > -SEEN && inside[0] < 1000 ? 1 : 0;
       for (const p of places) {
         const far = -inside[p.biome - 1];
-        if (!p.guest && !p.coming && far < SOON && performance.now() > (p.again ?? 0)) { p.coming = true; p.bring(gl.canvas as HTMLCanvasElement, files.base, files.mark, host).then(w => { p.guest = w.guest!; p.coming = false; }, e => { console.error(e); p.coming = false; p.again = performance.now() + 5000; }); }
-        if (p.guest && far > GONE && !files.stay?.(p.biome)) { p.guest.stop(); p.guest = undefined; }
+        const needed = files.stay?.(p.biome);
+        if (!p.guest && !p.coming && far < SOON && needed !== false && performance.now() > (p.again ?? 0)) { p.coming = true; p.bring(gl.canvas as HTMLCanvasElement, files.base, files.mark, host).then(w => { p.guest = w.guest!; p.coming = false; }, e => { console.error(e); p.coming = false; p.again = performance.now() + 5000; }); }
+        if (p.guest && !(needed ?? far <= GONE)) { p.guest.stop(); p.guest = undefined; }
         if (p.guest) { Object.assign(p.guest.cam, { x: cam.x, y: cam.y, z: cam.z, yaw: cam.yaw, pitch: cam.pitch }); p.guest.clock = clock; p.guest.instant = instant; p.guest.Q.detail = detail; }
       }
     },

@@ -35,16 +35,15 @@
   const seen = new Float32Array(4), dry = new Float32Array(2);
   let x: TrailerModule, id = 0n, v = new Float32Array(VIEW), many = 0, viewAt: At<Float32Array>, camAt: At<Float64Array>, birds: Flock;
   let time = 0, runs = false, shot = 0, shots = 1, clock = 0;
-  let heard = false;
   let light: () => void, glow: () => void, over: () => void, turns: readonly [string, string];
 
-  const again = () => { if (id) x.trailer_end(id); id = x.trailer_open(); time = 0; sets(); };
+  const again = () => { if (id) x.trailer_end(id); id = x.trailer_open(); time = 0; place = AT_HOME; grown = 0; sets(); };
   /** The forest slows down and hurries with the story. */
   const sets = () => { clock = CLOCK + x.trailer_story(time); if (window.voltwood) window.voltwood.clock = clock; };
   function step(dt: number, now: number) {
     clock = now; if (!runs) { shot++; return; }
     // While it is heard the picture follows the sound, or a slow device would fall behind it.
-    const second = window.Sound?.film('trailer', time < ENDS ? time : null, NARRATOR) ?? null; if (second !== null) { heard = true; dt = Math.max(0, second - time); }
+    const second = window.Sound?.film('trailer', time < ENDS ? time : null, NARRATOR) ?? null; if (second !== null) dt = Math.max(0, second - time);
     words(); if (time >= ENDS) return;
     time = x.trailer_go(id, dt); sets();
     // Whoever comes later is made ready one after the other.
@@ -118,7 +117,7 @@
   // ---- what is read: the lines of the narrator, and the name of the game
   const page = document.getElementById('words') as HTMLCanvasElement, ink = page.getContext('2d')!, claws = new Path2D(LETTERS.claws.path), blood = new Path2D(LETTERS.blood.path);
   const rises = (a: number, b: number) => { const k = Math.min(1, Math.max(0, (time - a) / (b - a))); return k * k * (3 - 2 * k); };
-  let blank = true;
+  let blank = true, ended = false;
   /** Draws them over a picture of `w` by `h` points, `k` pixels to a point. */
   const write = (g: CanvasRenderingContext2D, w: number, h: number, k: number) => {
     g.setTransform(k, 0, 0, k, 0, 0); g.textAlign = 'center'; g.textBaseline = 'alphabetic';
@@ -142,8 +141,8 @@
   };
   const words = () => {
     const k = Math.min(2, devicePixelRatio), w = innerWidth, h = innerHeight, quiet = time < TITLE && !SAID.some(([at, until]) => time >= at - .1 && time < until + .5);
-    if (page.width !== Math.round(w * k) || page.height !== Math.round(h * k)) { page.width = Math.round(w * k); page.height = Math.round(h * k); blank = true; }
-    if (quiet && blank) return; ink.setTransform(1, 0, 0, 1, 0, 0); ink.clearRect(0, 0, page.width, page.height); blank = quiet; if (!quiet) write(ink, w, h, k);
+    if (page.width !== Math.round(w * k) || page.height !== Math.round(h * k)) { page.width = Math.round(w * k); page.height = Math.round(h * k); blank = true; ended = false; }
+    if (quiet && blank || ended && time >= ENDS) return; ended = time >= ENDS; ink.setTransform(1, 0, 0, 1, 0, 0); ink.clearRect(0, 0, page.width, page.height); blank = quiet; if (!quiet) write(ink, w, h, k);
   };
 
   window.Flyer = {
@@ -153,8 +152,9 @@
       // The forest's own music would play over it.
       window.Sound?.scene('film'); again(); runs = true;
       // Browsers allow sound only after a press. So the first one begins it again, to be heard, and after its end every one does.
-      const press = () => { if (!heard && !window.Sound?.muted || time >= ENDS) again(); };
-      document.getElementById('view')!.addEventListener('pointerdown', press); addEventListener('keydown', e => { if (e.code === 'Space' || e.code === 'Enter') press(); });
+      let pressed = false;
+      const press = () => { if (!pressed && !window.Sound?.muted || time >= ENDS) again(); pressed = true; };
+      document.getElementById('view')!.addEventListener('pointerdown', press); addEventListener('keydown', e => { if (!e.repeat && !(e.target as Element).closest?.('button') && (e.code === 'Space' || e.code === 'Enter')) press(); });
     },
   };
   window.trailer = { at(to) { again(); if (to) time = x.trailer_go(id, to); sets(); words(); }, get time() { return time; }, ready: async () => { await Promise.all(TRAVELLERS.map(([seed, form]) => birds.ready(seed, form))); await birds.settled(); }, needs: biome => time < LEAVES[biome], write };

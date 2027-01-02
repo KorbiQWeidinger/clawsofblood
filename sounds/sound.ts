@@ -21,7 +21,7 @@
 //   Sound.mute(true)                      silence, as the button and the M key do it
 //
 // Which sound belongs to what is decided in one place, `Sound.events`, `Sound.lasting`, `Sound.scenes` and `Sound.films` below.
-// Browsers allow sound only after a tap, a click or a key. Until then nothing is calculated. All calculating happens in
+// Browsers allow sound only after a tap, a click or a key. Until then only a film's sound is calculated. All calculating happens in
 // workers, so a page only pays for starting a sound. The mute button and the M key belong to this script.
 /** What a narrator says over a sound: the address of Spitblood's module (sounds/spitblood), how he sounds as `spit_style` takes it, and the lines with the second each begins at. */
 type SoundSaid = { voice: string; style: readonly number[]; lines: readonly (readonly [at: number, text: string])[] };
@@ -159,7 +159,7 @@ var Sound = (() => {
     let at = 0 as At<Float32Array>, held = 0;
     /** Each line, spoken by Spitblood, without the silence around it. */
     const spoken = async ({ voice, style, lines }: SoundSaid) => {
-      const answer = await fetch(voice); if (!answer.ok) throw Error(`the narrator is gone: ${answer.status}`);
+      const answer = await fetch(voice, { signal: AbortSignal.timeout(15000) }); if (!answer.ok) throw Error(`the narrator is gone: ${answer.status}`);
       const s = (await WebAssembly.instantiate(await answer.arrayBuffer(), {})).instance.exports as unknown as SpitbloodModule; s.__wasm_call_ctors?.();
       const put = (b: Uint8Array) => { const p = s.blood_alloc(b.length, 16) >>> 0; new Uint8Array(s.memory.buffer, p, b.length).set(b); return p; };
       return lines.map(([second, text]) => {
@@ -175,7 +175,9 @@ var Sound = (() => {
       const n = x.sounds_render(o.id, o.strength, o.metres, o.seed, o.rate, at, size);
       if (!n) throw Error(`sound ${o.id} was refused`);
       // Without the narrator the film still has its music.
-      if (o.said) for (const [second, v] of await spoken(o.said).catch(e => { console.error('narrator', e); return []; })) { const p = (x.blood_alloc(v.length * 4, 16) >>> 0) as At<Float32Array>; if (!p) throw Error('out of memory'); new Float32Array(x.memory.buffer, p, v.length).set(v); x.sounds_speak(p, v.length, second, n, o.rate, at, size); }
+      if (o.said) try {
+        for (const [second, v] of await spoken(o.said)) { const p = (x.blood_alloc(v.length * 4, 16) >>> 0) as At<Float32Array>; if (!p) throw Error('out of memory'); new Float32Array(x.memory.buffer, p, v.length).set(v); x.sounds_speak(p, v.length, second, n, o.rate, at, size); }
+      } catch (e) { console.error('narrator', e); }
       const side = (k: number) => new Float32Array(x.memory.buffer as ArrayBuffer, at + k * n * 4, n).slice();
       return { left: side(0), right: side(1), ms: performance.now() - start };
     };
@@ -308,17 +310,25 @@ var Sound = (() => {
     return { source, gain, dull, side, set: 0 };
   };
 
-  // The sound of a film is calculated as soon as it is asked for, because nobody waits for it: it joins in where the film is.
-  const FILM_RATE = 48000, rolls: Record<string, { made: Promise<SoundMade>; whole?: AudioBuffer; loading?: boolean; source?: AudioBufferSourceNode; gain?: GainNode; from: number }> = {};
-  /** Lets it fade, so that an echo is not cut off. */
-  const fade = (r: (typeof rolls)[string]) => { const now = audio!.currentTime; r.gain?.gain.setTargetAtTime(0, now, .35); r.source?.stop(now + 2); r.source = r.gain = undefined; };
+  // The sound of a film is calculated as soon as it is asked for, unless it is muted. Nobody waits for it: it joins in where the film is.
+  const FILM_RATE = 48000, rolls: Record<string, { whole?: AudioBuffer; source?: AudioBufferSourceNode; gain?: GainNode; from: number }> = {};
+  /** Lets it fade, so that an echo is not cut off. While nothing is heard it ends at once, or it would be heard later. */
+  const fade = (r: (typeof rolls)[string]) => {
+    const now = audio!.currentTime; if (allowed()) { r.gain?.gain.setTargetAtTime(0, now, .35); r.source?.stop(now + 2); } else { r.source?.stop(); r.gain?.disconnect(); }
+    r.source = r.gain = undefined;
+  };
   const film = (name: string, at: number | null, said?: SoundSaid): number | null => {
     begin();
     const it = films[name]; if (!it) { complain(`there is no film "${name}"`); return null; }
     let roll = rolls[name];
-    if (!roll) { const own = workshop(); roll = rolls[name] = { from: 0, made: own.make({ id: it.id, strength: 1, metres: 0, seed: 1, rate: FILM_RATE, said }).finally(own.close) }; roll.made.catch(complain); }
+    if (!roll) {
+      if (muted) return null;
+      const own = workshop(); roll = rolls[name] = { from: 0 };
+      // Nothing keeps the numbers themselves once the browser has them: they are large.
+      own.make({ id: it.id, strength: 1, metres: 0, seed: 1, rate: FILM_RATE, said }).finally(own.close).then(m => buffer(m, FILM_RATE)).then(b => { roll.whole = b; }, complain);
+    }
     if (!allowed() || at === null) { if (roll.source) fade(roll); return null; }
-    if (!roll.whole) { if (!roll.loading) { roll.loading = true; roll.made.then(m => buffer(m, FILM_RATE)).then(b => { roll.whole = b; }, complain); } return null; }
+    if (!roll.whole) return null;
     const { audio, out } = speakers(), heard = audio.currentTime - roll.from;
     // The picture follows it, so only somebody who goes back, or far ahead, hears it from another place.
     if (roll.source && heard > at - .3 && heard < at + 3) return heard;
