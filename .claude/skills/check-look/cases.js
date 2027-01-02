@@ -267,6 +267,15 @@ const touch = species => async t => {
   await thumb(left, low, 0, -60, 'him to run with the left thumb', a => Math.hypot(seen.now.x - a.x, seen.now.z - a.z) > 4, a);
   await stand(t); a = await now(t); await thumb(right, low, 0, 0, 'him to leave the ground with the right thumb', a => seen.now.y > a.y + .5, a); await t.picture('up');
   const kinds = await t.page.evaluate(() => [0, 1, 2, 3].map(i => Attacks.now(i).kind)), tap = async () => { await send('touchStart', [right, low]); await send('touchEnd'); };
+  // With the cards a finger presses them; without them the thumb taps and flicks.
+  const middle = async place => { const b = await t.page.locator('.card').nth(place).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+  for (const place of [0, 1, 2, 3]) {
+    let cast = false; for (let i = 0; i < 3 && !cast; i++) { t.at(`card ${place + 1}, try ${i + 1}`); await stand(t); await t.page.evaluate(() => seen.reset()); await send('touchStart', await middle(place)); await send('touchEnd'); cast = await t.seen(kind => seen.casts.includes(kind), kinds[place], 2.5); }
+    if (!cast) fail(`card ${place + 1} does not attack`);
+  }
+  const [x, y] = await middle(0), swipe = async () => { await send('touchStart', [x, y]); await send('touchMove', [x, y - 20]); await send('touchMove', [x, y - 40]); await send('touchEnd'); };
+  await swipe(); await t.until('the next attack on the card', kind => Attacks.now(0).kind !== kind, kinds[0], 4); await swipe(); await t.until('the first attack again', kind => Attacks.now(0).kind === kind, kinds[0], 4);
+  await t.page.evaluate(() => Cards.want(false));
   const flick = async () => { await send('touchStart', [right, low]); await send('touchMove', [right, low - 25]); await send('touchMove', [right, low - 60]); await send('touchEnd'); };
   for (const [place, name, all] of [[0, 'a tap', [tap]], [1, 'a flick up', [flick]], [2, 'two taps', [tap, tap]], [3, 'two taps and a flick up', [tap, tap, flick]]]) {
     let cast = false; for (let i = 0; i < 3 && !cast; i++) { t.at(`${name}, try ${i + 1}`); await stand(t); await t.page.evaluate(() => seen.reset()); for (const one of all) await one(); cast = await t.seen(kind => seen.casts.includes(kind), kinds[place], 2.5); }

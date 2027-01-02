@@ -56,7 +56,7 @@ priv fn Side.frame(mut s: Side, from: [Side], at: u64, late: u64) {
         s.me.astray = 0.0
         s.others.slips(w)
     }
-    let f = pack(s.bird, Stand { part: if s.me.alive() { s.me.health.to_f32() / 100.0 } else { 0.0 }, level: s.level }, Coming {})
+    let f = pack(s.bird, Stand { part: if s.me.alive() { s.me.health.to_f32() / s.me.most.to_f32() } else { 0.0 }, level: s.level, most: s.me.most }, Coming {})
     if at % 6 == 0 { s.told.push((at + late, [s.half.to_f64(), 5.0, 24.0, s.bird.x, s.bird.y, s.bird.z, f[0].to_f64(), f[1].to_f64(), f[2].to_f64(), f[3].to_f64(), at.to_f64()])) }
     let news: Vec<f64> = []
     for o in from {
@@ -151,8 +151,8 @@ test "what a dragon hits is hit on the other's screen too, above it and below it
                 if two[1].me.health < 100 { hits += 1 }
                 if (guess < 100) == (two[1].me.health < 100) { same += 1 }
             }
-            // The pool lies on the ground, far below these two, and a ring passes over or under whoever is not as high as it.
-            assert same >= 10 && (hits >= 8 || kind == puddrake_moves.WHIRLPOOL || kind == puddrake_moves.RING_WAVE && down != 0.0)
+            // Whoever is above or below is hit as well, high up in the air.
+            assert same >= 10 && hits >= 8
         }
     }
 }
@@ -235,10 +235,10 @@ test "whoever says that his tsunami failed pays a quarter only if it did" {
     assert (had - o.purse - facts(puddrake_moves.TSUNAMI).cost * (1.0 - BACK)).abs() < 0.001
 }
 
-test "a whirlpool lies no further to the side than it reaches, however far away somebody says it is" {
+test "a whirlpool lies no further away than it reaches, however far away somebody says it is" {
     let two = sides(7.0)
     dress(mut two[0].bird, 5)
-    for (far, up, ok) in [(15.0f32, 0.0f32, true), (44.0, 0.0, false), (44.0, 1.2, false), (30.0, -1.2, true), (44.0, -0.5, false)] {
+    for (far, up, ok) in [(15.0f32, 0.0f32, true), (44.0, 0.0, false), (44.0, 1.2, false), (15.0, -1.2, true), (30.0, -1.2, false)] {
         let a = hoozap_moves.Attack { kind: puddrake_moves.WHIRLPOOL, of: facts(puddrake_moves.WHIRLPOOL), way: math.Vec3.new(0.0, std.f32.sin(up), -std.f32.cos(up)), far, mark: 5 }
         assert (heard_attack(1, 5, 40, told_attack(a)) is .Some(_)) == ok
     }
@@ -348,7 +348,7 @@ test "whoever is just jumping is not hit, and who strikes learns it" {
         assert two[1].asks(hoozap_moves.THUNDER, 40, 6, hoozap_moves.Wish { climb: 1.0, turn: 1.0 })
         run(mut two, 40, 120, 6)
         hurt += 100 - two[1].me.health
-        assert (two[0].others.all[0].me.health - two[1].me.health).abs() <= 1
+        assert (two[0].others.all[0].me.health - two[1].me.health).abs() <= 1 && two[0].others.all[0].me.took() == 0
         // Both see the miss, on both screens: one shakes his head, at the other it says so.
         for t in [two[0].me.astray, two[1].me.slipped, two[1].others.all[0].me.astray, two[0].others.all[0].me.slipped] { assert t < 3.0 }
     }
@@ -631,4 +631,19 @@ test "nobody can say of a level dive that he fell on somebody" {
     a.finds = 63
     let _ = two[1].others.deed([two[0].half.to_f64(), 5.0], told_attack(a), number(two[1].half), two[1].bird)
     assert two[1].others.all[0].attack.finds <= FALLS_MORE + 2
+}
+
+test "somebody who is first seen wounded, or takes another form, was not hit just now" {
+    let two = sides(5.0)
+    two[1].me.heal = 0.0
+    two[1].me.health = 60
+    run(mut two, 0, 40, 6)
+    assert two[0].others.all[0].me.health == 60 && two[0].others.all[0].me.took() == 0 && two[0].others.all[0].me.since > 100.0
+    two[1].me.most = 90
+    two[1].me.health = 54
+    run(mut two, 40, 40, 6)
+    assert two[0].others.all[0].me.health == 54 && two[0].others.all[0].me.took() == 0
+    let _ = two[1].me.suffer(5, 77, 20)
+    run(mut two, 80, 20, 6)
+    assert two[0].others.all[0].me.points() == two[1].me.points() && two[0].others.all[0].me.took() == two[1].me.took()
 }

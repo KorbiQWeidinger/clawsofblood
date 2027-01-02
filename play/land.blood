@@ -16,6 +16,25 @@ pub fn under(x: f64, y: f64, z: f64) -> f32 {
     if biome == border.VOLTWOOD { std.f32.max(voltwood.floor_under(x, y, z), voltwood.depths(x, z)) } else { spot(biome, x, z).top() }
 }
 
+/// How high what an attack leaves on the ground lies, such as ice or a pool, when its middle is `at`. Where the ground or the top of
+/// the water is further below than `OFF_GROUND`, or above him who dives, it hangs just below that middle, because that is where it
+/// hits, but never below the bed.
+pub fn lies_under(at: [f64; 3]) -> f64 {
+    let low = under(at[0], at[1] + 1.0, at[2]).to_f64()
+    if at[1] - low > OFF_GROUND { return at[1] - HANGS_BELOW }
+    if low - at[1] > 0.5 && bed_below(at) is .Some(bed) { std.num.max(at[1] - HANGS_BELOW, bed) } else { low }
+}
+pub const OFF_GROUND: f64 = 2.5
+const HANGS_BELOW: f64 = 1.0
+
+/// How high the bed is, if the place `at` is below the top of water or lava, and not merely beside ground that rises above it.
+pub fn bed_below(at: [f64; 3]) -> Option<f64> {
+    let biome = border.here(at[0], at[2])
+    if biome == border.VOLTWOOD { return .None }
+    let s = spot(biome, at[0], at[2])
+    if s.depth > 0.0 && at[1] < s.top().to_f64() { .Some(s.height.to_f64()) } else { .None }
+}
+
 /// How far the ground of an island rises above the height it is built around, at most.
 const HILLS: f32 = 4.2
 

@@ -11,7 +11,7 @@ const Cards = (() => {
     /** What one finger or the mouse does on it: a press attacks, at the latest after a moment of holding still, and a swipe changes the attack. */
     let from: { x: number; y: number; id: number; since: number; frames: number } | null = null;
     const done = () => { from = null; e.classList.remove('down'); }, strike = () => { done(); controls?.strike(place); };
-    e.addEventListener('mousedown', v => v.preventDefault());
+    for (const no of ['mousedown', 'contextmenu']) e.addEventListener(no, v => v.preventDefault());
     e.addEventListener('pointerdown', v => { if (from || v.button || !controls || controls.held) return; if (v.pointerType === 'mouse') controls.used('keys'); e.setPointerCapture(v.pointerId); e.classList.add('down'); from = { x: v.clientX, y: v.clientY, id: v.pointerId, since: performance.now(), frames: 0 }; });
     e.addEventListener('pointermove', v => { if (from?.id !== v.pointerId) return; const x = v.clientX - from.x, y = v.clientY - from.y; if (Math.hypot(x, y) < SWIPE) return; done(); turn(place, (Math.abs(x) > Math.abs(y) ? x : y) < 0 ? 1 : -1); });
     e.addEventListener('pointerup', v => { if (from?.id === v.pointerId) strike(); });

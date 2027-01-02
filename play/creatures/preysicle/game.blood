@@ -313,7 +313,7 @@ pub fn rime(a: hoozap_moves.Attack, home: [f64; 3]) -> preysicle_moves.Attack {
             r.goal = [at[0], std.f64.max(ground.to_f64(), if at[1] - ground.to_f64() > preysicle_moves.GRIP_HIGH.to_f64() { at[1] - MANTIS_GRIPS_BELOW.to_f64() } else { -1.0e4 }) + preysicle_moves.STAND.to_f64(), at[2]]
             r.from[1] = under(a.from[0], a.from[1], a.from[2]).to_f64() + preysicle_moves.STAND.to_f64()
         },
-        preysicle_moves.FROST_FAN => { r.from[1] = under(a.from[0], a.from[1], a.from[2]).to_f64() + preysicle_moves.STAND.to_f64() },
+        preysicle_moves.FROST_FAN => { r.from[1] = lies_under(a.from) + preysicle_moves.STAND.to_f64() },
         _ => {},
     }
     r
@@ -347,7 +347,8 @@ priv fn riming(a: hoozap_moves.Attack, b: hoozap_moves.Bird, c: hoozap_moves.Cam
         r.ambush = a.might > b.might * 1.2
         if r.over() { return }
         r.show(c.x, c.y, c.z, mut one, 0)
-        if a.kind == preysicle_moves.FROST_FAN {
+        // The ice follows the slope, unless it hangs in the air.
+        if a.kind == preysicle_moves.FROST_FAN && a.from[1] - under(a.from[0], a.from[1] + 0.5, a.from[2]).to_f64() <= OFF_GROUND {
             one[32] = mantis_slope(a.from[0], a.from[1], a.from[2], MANTIS_FEELS, 0.0)
             one[33] = mantis_slope(a.from[0], a.from[1], a.from[2], 0.0, MANTIS_FEELS)
         }
