@@ -276,7 +276,10 @@ interface Window {
     const held = aim = Menu.isOpen ? 0 : x.play_target(id) >>> 0; const mine = held ? rival(held) : undefined;
     // Whoever is on his way to the player shows from afar on which side he comes.
     const comer = held || Menu.isOpen || state[2] >= 0 ? undefined : wild.filter(b => b.aims && b.gone < 0 && far(b) < COMES).sort((a, b) => far(a) - far(b))[0];
-    if (mine) { foe.seed = held; foe.left = SHOWS; met.set(held, mine.health); tell(mine.points, mine.health, mine, held); }
+    // Whoever just fell keeps it while he falls apart, so that one sees what the last hit took.
+    const fallen = foe.left > 0 ? wild.find(b => b.seed === foe.seed && b.gone >= 0) : undefined;
+    if (fallen) foe.left = Math.max(foe.left, FADES);
+    else if (mine) { foe.seed = held; foe.left = SHOWS; met.set(held, mine.health); tell(mine.points, mine.health, mine, held); }
     else if (comer) { foe.seed = comer.seed; foe.left = SHOWS; met.set(comer.seed, comer.health); tell(comer.points, comer.health, comer, comer.seed); }
     else if (!Menu.isOpen && state[2] < 0) {
       let next: typeof wild[number] | null = null, first = Infinity;
@@ -293,7 +296,7 @@ interface Window {
     warned.left -= dt; if (!Menu.isOpen && state[2] < 0 && warned.left <= 0) { const o = wild.find(b => b.aims && b.charge > 0 && b.gone < 0 && b.seed !== foe.seed && far(b) < MEET); if (o) warned = { seed: o.seed, left: 1.2 }; }
     const other = warned.left > 0 && warned.seed !== foe.seed && state[2] < 0 && !Menu.isOpen ? wild.find(b => b.seed === warned.seed && b.gone < 0) : undefined;
     second.e.classList.toggle('on', !!other); if (other) { second.set(other.points, other.health, undefined, other.seed); second.e.classList.toggle('strikes', other.charge > 0); second.e.style.transform = place(other.numbers, other.at, other.seed); }
-    const b = foe.left > -FADES && state[2] < 0 ? rival(foe.seed) : undefined, on = !!b && (b.seed === held || b.seed === comer?.seed || inside(b));
+    const b = foe.left > -FADES && state[2] < 0 ? rival(foe.seed) : undefined, on = !!b && (b === fallen || b.seed === held || b.seed === comer?.seed || inside(b));
     if (!on) foe.left = Math.min(foe.left, -FADES); else { tell(b.points, b.health, b, b.seed); if ('form' in b) Collection.meet(Forms.species(b.form)); }
     ring.classList.toggle('on', on && foe.left > 0); if (!on) return; ring.classList.toggle('human', 'person' in b); ring.classList.toggle('strikes', !('person' in b) && b.aims && b.charge > 0);
     ring.style.transform = place(b.numbers, b.at, b.seed);
