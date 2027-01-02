@@ -58,7 +58,7 @@ priv fn wall(mut floor: Floor, wood: Wood, of: rules.Form, at: [f64; 3], yaw: f3
         gone += 0.25
         let (x, z) = (at[0] + (s * gone).to_f64(), at[2] - (c * gone).to_f64())
         let low = floor.lies(wood.above, x, y, z, of)
-        if low.ground <= last + step && !rock(x, (y + step).to_f64(), z) {
+        if low.ground <= last + step && !bed(x, (y + step).to_f64(), z) {
             last = y
             y = low.ground
             continue
@@ -67,7 +67,7 @@ priv fn wall(mut floor: Floor, wood: Wood, of: rules.Form, at: [f64; 3], yaw: f3
         let (x1, z1) = (x + (s * 0.5).to_f64(), z - (c * 0.5).to_f64())
         let soles = at[1].to_f32()
         let top = floor.lies(wood.above, x1, soles + reach, z1, of)
-        let free = top.ground > y + 0.3 && top.ground <= soles + reach && !rock(x1, (top.ground + 0.9).to_f64(), z1)
+        let free = top.ground > y + 0.3 && top.ground <= soles + reach && !bed(x1, (top.ground + 0.9).to_f64(), z1)
         return .Some((gone, if free { top.ground } else { NO_TOP }))
     }
     .None
@@ -125,13 +125,13 @@ fn Limbs.grips(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack, w
         let (x1, z1) = (x + (s * (g.far + 0.3)).to_f64(), z - (c * (g.far + 0.3)).to_f64())
         let now = soles.to_f32()
         let top = floor.lies(wood.above, x1, now + 0.2, z1, of)
-        let over = top.ground <= now + 0.1 && !rock(x1, soles + 0.5, z1)
+        let over = top.ground <= now + 0.1 && !bed(x1, soles + 0.5, z1)
         if over {
             // Up he comes: a small hop takes him over the edge.
             b.posture = 0
             b.speed = of.run * 0.6 * (b.swift / SWIFT)
             g.drops = 2.4
-        } else if b.worn || g.high && g.since > of.runs_up || rock(x, soles + 1.6, z) || g.since > 5.0 {
+        } else if b.worn || g.high && g.since > of.runs_up || bed(x, soles + 1.6, z) || g.since > 5.0 {
             b.posture = TOPPLES
             g.since = 0.0
             g.drops = 1.2

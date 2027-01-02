@@ -116,7 +116,9 @@ pub fn bearing(yaw: f32) -> f32 { slizzle_moves.round_turn(std.f32.PI - yaw) }
 /// In water he lies as deep as he floats, see [[Lie.bears]].
 priv fn holds_up(mut floor: Floor, wood: Wood, of: rules.Form, x: f64, y: f32, z: f64) -> Step {
     let s = floor.bears(wood.above, x, y, z)
-    if s.wet >= of.wade { s.high = floor.lies(wood.above, x, y, z, of).ground }
+    let l = floor.lies(wood.above, x, y, z, of)
+    // Water holds him up also when he has gone down in it a little deeper than that.
+    if l.kind == rules.WATERY && l.water < l.ground && !bed(x, (y + 0.8).to_f64(), z) { s = Step { high: l.ground, wet: l.deep, some: true } }
     if wood.seat(x, y, z) is .Some(high) { if !s.some || high > s.high { return Step { high, some: true } } }
     if wood.root(x, y, z) is .Some(high) {
         if high <= y + EDGE && (!s.some || high > s.high) { return Step { high, some: true } }
@@ -495,7 +497,7 @@ priv fn Limbs.snake_falls(mut m: Limbs, mut b: hoozap_moves.Bird, wish: hoozap_m
     }
     m.own.slizzle.fresh = true
     // Against a wall he only rises or falls.
-    if wood.taken(m.own.slizzle.body.x + (way.x * (d + 0.3)).to_f64(), y + 0.3, m.own.slizzle.body.z + (way.z * (d + 0.3)).to_f64(), 0.4, 0.3) {
+    if wood.shuts(m.own.slizzle.body.x + (way.x * (d + 0.3)).to_f64(), y + 0.3, m.own.slizzle.body.z + (way.z * (d + 0.3)).to_f64(), 0.4, 0.3) {
         m.own.slizzle.body.speed *= 1.0 - slizzle_moves.ease(12.0, dt)
         d = 0.0
     }
@@ -507,7 +509,7 @@ priv fn Limbs.snake_falls(mut m: Limbs, mut b: hoozap_moves.Bird, wish: hoozap_m
     let now = m.own.slizzle.body.y.to_f32()
     if m.own.slizzle.up <= 0.0 {
         let below = holds_up(mut floor, wood, form_of(m.form), m.own.slizzle.body.x, y, m.own.slizzle.body.z)
-        if below.some && now <= below.high && y + 0.05 >= below.high - 0.8 {
+        if below.some && now <= below.high && (y + 0.05 >= below.high - 0.8 || below.wet > 0.0) {
             m.own.slizzle.body.y = below.high.to_f64()
             m.own.slizzle.near.ground = below.high
             m.own.slizzle.face = .No
@@ -529,7 +531,7 @@ priv fn Limbs.snake_pushed(mut m: Limbs, mut b: hoozap_moves.Bird, mut floor: Fl
         return
     }
     let to = [m.own.slizzle.body.x + (v.x * dt).to_f64(), m.own.slizzle.body.z + (v.z * dt).to_f64()]
-    if !wood.taken(to[0], m.own.slizzle.body.y.to_f32() + 0.35, to[1], 0.75, 0.3) { m.own.slizzle.body.shift([to[0] - m.own.slizzle.body.x, 0.0, to[1] - m.own.slizzle.body.z]) }
+    if !wood.shuts(to[0], m.own.slizzle.body.y.to_f32() + 0.35, to[1], 0.75, 0.3) { m.own.slizzle.body.shift([to[0] - m.own.slizzle.body.x, 0.0, to[1] - m.own.slizzle.body.z]) }
     b.thrown = v.scale(1.0 - hoozap_moves.ease(4.5, dt))
     m.felt = 0.0
 }
