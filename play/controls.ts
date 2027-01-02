@@ -1,19 +1,20 @@
 // What the player asks for, from a controller, a touch screen, or keyboard and mouse. It draws nothing: on a touch screen
-// the thumbs work wherever they land. What each move is called and how to do it stands in `MOVES`, which the menu shows.
+// the thumbs work wherever they land, and sticks.ts shows two sticks and two buttons for them. What each move is called and how to do it stands in `MOVES`, which the menu shows.
 
 /**
  * Every move and how to do it. What stands in {braces} is drawn as a key, or as a gesture: tap, hold, down, up, side, slide.
  * Attacks and their combos are in `COMBOS`. The menu lists both, the attacks after the first three, and leaves out a move that a device has no control for.
+ * `sticks` is how it is done on a touch screen with the sticks, if that differs from `touch`.
  * `walks` says that only those without wings have it, or only those with them. `swims`: also those without wings that can swim.
  */
-type Move = { name: string; pad: string; touch: string; keys: string; walks?: boolean; swims?: boolean };
+type Move = { name: string; pad: string; touch: string; sticks?: string; keys: string; walks?: boolean; swims?: boolean };
 const MOVES: Move[] = [
-  { name: 'Steer, run', pad: 'Left stick', touch: '{slide} Left thumb', keys: '{W} {A} {S} {D}' },
-  { name: 'Beat wings, leap', walks: false, pad: '{A}', touch: '{hold} Hold right thumb', keys: '{Space}' },
-  { name: 'Leap', walks: true, pad: '{A}', touch: '{hold} Hold right thumb', keys: '{Space}' },
-  { name: 'Dive', walks: false, swims: true, pad: '{B}', touch: '{down} Right thumb down', keys: '{Shift}' },
+  { name: 'Steer, run', pad: 'Left stick', touch: '{slide} Left thumb', sticks: 'Left stick', keys: '{W} {A} {S} {D}' },
+  { name: 'Beat wings, leap', walks: false, pad: '{A}', touch: '{hold} Hold right thumb', sticks: '{A}', keys: '{Space}' },
+  { name: 'Leap', walks: true, pad: '{A}', touch: '{hold} Hold right thumb', sticks: '{A}', keys: '{Space}' },
+  { name: 'Dive', walks: false, swims: true, pad: '{B}', touch: '{down} Right thumb down', sticks: '{B}', keys: '{Shift}' },
   { name: 'Land', walks: false, pad: 'Glide low', touch: 'Glide low', keys: 'Glide low' },
-  { name: 'Look around', pad: 'Right stick', touch: '{side} Right thumb', keys: 'Mouse' },
+  { name: 'Look around', pad: 'Right stick', touch: '{side} Right thumb', sticks: 'Right stick', keys: 'Mouse' },
   { name: 'Zoom', pad: 'Press right stick', touch: 'Pinch on the right', keys: 'Mouse wheel' },
   { name: 'Menu', pad: 'Options', touch: 'Top right', keys: '{Esc}' },
 ];
@@ -36,8 +37,10 @@ const Controls = (canvas: HTMLCanvasElement) => {
   // The device last used, also after the page was closed: the menu shows how to play with that one.
   const KEY = 'wildbeat.device', last = (() => { try { return localStorage.getItem(KEY); } catch { return null; } })();
   let device: Device = last === 'pad' || last === 'touch' || last === 'keys' ? last : matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys';
-  const used = (d: Device) => { if (device === d) return; device = d; try { localStorage.setItem(KEY, d); } catch {} };
-  const me = { held: false, afoot: false, inverted: false }, TURNED = 'wildbeat.invert'; try { me.inverted = localStorage.getItem(TURNED) === '1'; } catch {}
+  Sticks.used(device === 'touch');
+  const used = (d: Device) => { if (device === d) return; device = d; Sticks.used(d === 'touch'); try { localStorage.setItem(KEY, d); } catch {} };
+  /** `taps`: whether a tap and a flick up on a touch screen attack. */
+  const me = { held: false, afoot: false, inverted: false, taps: true }, TURNED = 'wildbeat.invert'; try { me.inverted = localStorage.getItem(TURNED) === '1'; } catch {}
 
   // A finger anywhere counts, also on the title or the menu.
   addEventListener('pointerdown', e => { if (e.pointerType === 'touch') used('touch'); }, true);
@@ -64,46 +67,73 @@ const Controls = (canvas: HTMLCanvasElement) => {
   addEventListener('mousemove', e => { if (document.pointerLockElement === canvas) { look.x += e.movementX * .0026; look.y -= e.movementY * .0026; } });
   canvas.addEventListener('wheel', e => { e.preventDefault(); if (me.held) return; used('keys'); look.zoom *= Math.exp(clamp(e.deltaY * (e.deltaMode ? 24 : 1) * (e.ctrlKey ? 6 : 1), -240, 240) * .0011); }, { passive: false });
 
-  // Touch: the left thumb steers from wherever it lands. The right one beats the wings while it is held, dives when it is
-  // pulled down, and attacks with a tap and with a quick flick up. One that starts to the side turns the view until it is lifted.
-  // Two on the right half zoom when they are pinched. Times are those of the
+  // Touch: the left thumb steers from wherever it lands. With the sticks the right one is a stick too, which turns the view, and A
+  // and B beat the wings and dive. Without them the right thumb beats the wings while it is held, dives when it is
+  // pulled down, and one that starts to the side turns the view until it is lifted. Either way it attacks with a tap and with a
+  // quick flick up, and two on the right half zoom when they are pinched. Times are those of the
   // touches themselves: after a slow frame they arrive late, and a flick would seem slow.
-  type Thumb = { left: boolean; x0: number; y0: number; x: number; y: number; since: number; flicked: boolean; looks: boolean; rests: number };
-  const thumbs = new Map<number, Thumb>(), stick = { x: 0, y: 0 }, REACH = 52, PULL = 38, SIDE = 18, WAIT = 70, CALM = .2, FLICK = 260, TAP = 190;
-  const pinched = () => { const [a, b] = [...thumbs.values()].filter(o => !o.left); return a && b ? Math.hypot(a.x0 + a.x - b.x0 - b.x, a.y0 - a.y - b.y0 + b.y) : 0; };
+  /** What a finger is for. One that pinches with the sticks does nothing else until it is lifted, and `none` is one too many. */
+  type Role = 'steer' | 'right' | 'view' | 'a' | 'b' | 'pinch' | 'none';
+  type Thumb = { role: Role; x0: number; y0: number; x: number; y: number; since: number; flicked: boolean; looks: boolean; rests: number };
+  const thumbs = new Map<number, Thumb>(), stick = { x: 0, y: 0 }, view = { x: 0, y: 0 }, REACH = 52, PULL = 38, SIDE = 18, WAIT = 70, CALM = .2, FLICK = 260, TAP = 190;
+  const taken = (role: Role) => [...thumbs.values()].some(o => o.role === role);
+  /** Those that can pinch: on the right half and not on a button. */
+  const righties = () => [...thumbs.values()].filter(o => o.role === 'right' || o.role === 'view' || o.role === 'pinch');
+  const pinched = () => { const [a, b] = righties(); return a && b ? Math.hypot(a.x0 + a.x - b.x0 - b.x, a.y0 - a.y - b.y0 + b.y) : 0; };
+  const role = (x: number, y: number): Role => {
+    const button = Sticks.on ? Sticks.button(x, y) : null; if (button) return button;
+    if (x < innerWidth * .5 && !taken('steer')) return 'steer'; if (!Sticks.on) return 'right';
+    // Whoever misses a button while he turns the view does not mean to pinch.
+    return x < innerWidth * .5 || Math.hypot(view.x, view.y) > .12 || taken('pinch') && righties().length > 1 ? 'none' : 'view';
+  };
+  /** Moves the stick under a thumb. Its middle follows a thumb that wanders off, so that turning back is always quick. */
+  const tilt = (o: Thumb, to: typeof stick) => {
+    const d = Math.hypot(o.x, o.y) || 1, k = Math.min(1, d / REACH) / d; to.x = o.x * k; to.y = o.y * k;
+    if (d > REACH * 1.3) { const far = (d - REACH * 1.3) / d; o.x0 += o.x * far; o.y0 -= o.y * far; o.x -= o.x * far; o.y -= o.y * far; }
+    Sticks.hold(to === stick ? 'left' : 'right', { x: o.x0, y: o.y0, dx: to.x, dy: to.y });
+  };
+  /** A finger does nothing more: its stick goes back, its button comes up. */
+  const ends = (o: Thumb) => {
+    if (o.role === 'steer') { stick.x = stick.y = 0; Sticks.hold('left', null); } else if (o.role === 'view') { view.x = view.y = 0; Sticks.hold('right', null); } else if (o.role === 'a' || o.role === 'b') Sticks.press(o.role, false);
+  };
   canvas.addEventListener('touchstart', e => {
     e.preventDefault(); if (me.held) return; used('touch');
-    for (const t of e.changedTouches) thumbs.set(t.identifier, { left: t.clientX < innerWidth * .5 && ![...thumbs.values()].some(o => o.left), x0: t.clientX, y0: t.clientY, x: 0, y: 0, since: e.timeStamp, flicked: false, looks: false, rests: 0 });
+    for (const t of e.changedTouches) {
+      const o: Thumb = { role: role(t.clientX, t.clientY), x0: t.clientX, y0: t.clientY, x: 0, y: 0, since: e.timeStamp, flicked: false, looks: false, rests: 0 }; thumbs.set(t.identifier, o);
+      if (o.role === 'steer') tilt(o, stick); else if (o.role === 'view') tilt(o, view); else if (o.role === 'a' || o.role === 'b') Sticks.press(o.role, true);
+    }
     // Neither of two that pinch does anything else, also not when the other one is lifted first.
-    if (pinched()) for (const o of thumbs.values()) if (!o.left) o.flicked = o.looks = true;
+    if (pinched()) for (const o of righties()) { o.flicked = o.looks = true; if (o.role === 'view') { ends(o); o.role = 'pinch'; } }
   }, { passive: false });
   canvas.addEventListener('touchmove', e => {
-    e.preventDefault(); const wide = pinched();
+    e.preventDefault(); const wide = pinched(); if (thumbs.size) used('touch');
     for (const t of e.changedTouches) {
-      const o = thumbs.get(t.identifier); if (!o) continue; const x = o.x, y = o.y;
-      const dx = t.clientX - o.x0, dy = o.y0 - t.clientY, d = Math.hypot(dx, dy) || 1; o.x = dx; o.y = dy;
-      if (!o.left && !o.flicked && o.y > PULL && o.y > Math.abs(o.x) && e.timeStamp - o.since < FLICK) { o.flicked = true; attack(2); }
-      if (!o.left && !o.flicked && Math.abs(o.x) > SIDE && Math.abs(o.x) > Math.abs(o.y)) o.flicked = o.looks = true;
-      else if (!o.left && o.looks && !wide) { look.x += (o.x - x) * .0075; look.y += (o.y - y) * .0075; }
-      if (!o.left) continue;
-      const k = Math.min(1, d / REACH) / d; stick.x = dx * k; stick.y = dy * k;
-      // The middle follows a thumb that wanders off, so that turning back is always quick.
-      if (d > REACH * 1.3) { const far = d - REACH * 1.3; o.x0 += dx / d * far; o.y0 -= dy / d * far; }
+      const o = thumbs.get(t.identifier); if (!o) continue; const x = o.x, y = o.y; o.x = t.clientX - o.x0; o.y = o.y0 - t.clientY;
+      if (o.role === 'steer') tilt(o, stick);
+      // A quick push up may become a flick, so for a moment the view waits for it.
+      else if (o.role === 'view') { if (!me.taps || o.looks || e.timeStamp - o.since >= FLICK || Math.abs(o.x) > SIDE && Math.abs(o.x) > o.y || o.y < -SIDE) { o.looks = true; tilt(o, view); } }
+      else if (o.role === 'right') {
+        if (me.taps && !o.flicked && o.y > PULL && o.y > Math.abs(o.x) && e.timeStamp - o.since < FLICK) { o.flicked = true; attack(2); }
+        if (!o.flicked && Math.abs(o.x) > SIDE && Math.abs(o.x) > Math.abs(o.y)) o.flicked = o.looks = true;
+        else if (o.looks && !wide) { look.x += (o.x - x) * .0075; look.y += (o.y - y) * .0075; }
+      }
     }
     if (wide > 20) look.zoom *= clamp(wide / Math.max(20, pinched()), .7, 1.4);
   }, { passive: false });
   const lift = (e: TouchEvent) => {
     for (const t of e.changedTouches) {
-      const o = thumbs.get(t.identifier); if (!o) continue; thumbs.delete(t.identifier);
-      if (o.left) stick.x = stick.y = 0;
-      else if (e.type === 'touchend' && !o.flicked && Math.hypot(o.x, o.y) < 16 && e.timeStamp - o.since < TAP) attack(1);
+      const o = thumbs.get(t.identifier); if (!o) continue; thumbs.delete(t.identifier); ends(o);
+      if (e.type !== 'touchend' || !me.taps || o.flicked || o.looks || o.role !== 'right' && o.role !== 'view') continue; const long = e.timeStamp - o.since;
+      if (Math.hypot(o.x, o.y) < 16 && long < TAP) attack(1); else if (o.role === 'view' && o.y > PULL && o.y > Math.abs(o.x) && long < FLICK) attack(2);
     }
   };
   canvas.addEventListener('touchend', lift); canvas.addEventListener('touchcancel', lift);
-  const release = () => { keys.clear(); thumbs.clear(); stick.x = stick.y = look.x = look.y = pressed.length = 0; look.zoom = 1; };
+  const release = () => { keys.clear(); for (const o of thumbs.values()) ends(o); thumbs.clear(); stick.x = stick.y = look.x = look.y = pressed.length = 0; look.zoom = 1; };
   addEventListener('blur', release);
 
   const on = (...codes: string[]) => codes.some(c => keys.has(c)) ? 1 : 0;
+  /** How fast a right stick turns the view, to the side and up, as angles in a second. */
+  const TURNS = [2.6, 1.9];
   // A small push steers finely, a full one all the way.
   const bent = (v: number) => { const a = Math.abs(v); return a < .12 ? 0 : Math.sign(v) * ((a - .12) / .88) ** 1.35; };
   const pad = () => { try { return [...navigator.getGamepads()].find(g => g?.connected && g.mapping === 'standard') ?? null; } catch { return null; } };
@@ -115,8 +145,10 @@ const Controls = (canvas: HTMLCanvasElement) => {
     asked(dt: number): Asked {
       const w = { turn: on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), climb: on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'), flap: on('Space'), dive: on('ShiftLeft', 'ShiftRight'), lookX: look.x, lookY: look.y, zoom: look.zoom, attack: 0 };
       look.x = look.y = 0; look.zoom = 1;
-      w.turn += bent(stick.x); w.climb += bent(stick.y);
-      for (const t of thumbs.values()) if (!t.left) {
+      w.turn += bent(stick.x); w.climb += bent(stick.y); w.lookX += bent(view.x) * TURNS[0] * dt; w.lookY += bent(view.y) * TURNS[1] * dt;
+      for (const t of thumbs.values()) if (t.role === 'a') w.flap = 1; else if (t.role === 'b') w.dive = 1;
+        // Pushed up and then held still, it was no flick.
+        else if (t.role === 'view') { if (!t.looks && performance.now() - t.since > FLICK + 90) { t.looks = true; tilt(t, view); } } else if (t.role === 'right') {
         if (t.looks) continue; t.rests += Math.min(dt, .05);
         if (t.y < -PULL) w.dive = 1;
         // On the ground it waits longer, counted in frames that were drawn, so that looking around does not make him leap.
@@ -128,7 +160,7 @@ const Controls = (canvas: HTMLCanvasElement) => {
         const b = (i: number) => g.buttons[i]?.value || 0, a = [0, 1, 2, 3].map(i => bent(g.axes[i] || 0)), flap = b(0), dive = b(1);
         const one = b(2) > .5, two = b(3) > .5; if (one && !padHeld[0]) attack(1); if (two && !padHeld[1]) attack(2); padHeld[0] = one; padHeld[1] = two;
         if (a.some(Boolean) || flap || dive || one || two) used('pad');
-        w.turn += a[0]; w.climb -= a[1]; w.flap = Math.max(w.flap, flap); w.dive = Math.max(w.dive, dive); w.lookX += a[2] * 2.6 * dt; w.lookY -= a[3] * 1.9 * dt;
+        w.turn += a[0]; w.climb -= a[1]; w.flap = Math.max(w.flap, flap); w.dive = Math.max(w.dive, dive); w.lookX += a[2] * TURNS[0] * dt; w.lookY -= a[3] * TURNS[1] * dt;
         // A press on the right stick goes on to the next of three distances.
         const press = b(11) > .5; if (press && !zooms) { used('pad'); w.zoom *= STEPS[step = (step + 1) % 3] / STEPS[(step + 2) % 3]; } zooms = press;
       }
