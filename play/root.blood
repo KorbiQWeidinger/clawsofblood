@@ -102,10 +102,12 @@ pub fn Flight.fight(mut f: Flight, wish: hoozap_moves.Wish) {
 priv fn Flight.begin(mut f: Flight, kind: u32, wish: hoozap_moves.Wish) {
     let b = f.bird
     let ask = wish
+    let asked_way = false
     if !walks(b) && facts(kind).place == hoozap_moves.DASH && b.on != .Air {
         // From the ground he jumps up and to where the stick points. A dive has nothing to fall there, so it is a weak dash.
         b.airborne(std.f32.max(b.speed, AWAY), 0.0)
-        if wish.go > 0.1 { b.yaw = wish.aim } else {
+        asked_way = wish.go > 0.1
+        if asked_way { b.yaw = wish.aim } else {
             for o in f.others { if o.who == f.hold.who { b.yaw += to_foe(b, o.bird) } }
         }
         ask = hoozap_moves.Wish { climb: 0.45 }
@@ -115,12 +117,16 @@ priv fn Flight.begin(mut f: Flight, kind: u32, wish: hoozap_moves.Wish) {
     for t in f.crystals { lives.push(t.life) }
     for i in 0..lives.len() { lives[i].seen = f.camera.sees(lives[i].x, lives[i].y, lives[i].z, f.aspect) }
     let from = b
-    if f.hold.locked {
+    let chosen = lives.clone()
+    if f.hold.locked && f.alone <= 0.0 && f.target() is .Some(o) {
         // Whom he has locked on to goes before all others, wherever he is, and a dash goes to him or, with the stick, round him.
-        for i in 0..lives.len() { lives[i].seen = lives[i].who == f.hold.who }
-        if facts(kind).place == hoozap_moves.DASH { for o in f.others { if o.who == f.hold.who { from.yaw += to_foe(b, o.bird) } } }
+        for i in 0..chosen.len() { chosen[i].seen = chosen[i].who == o.who }
+        if facts(kind).place == hoozap_moves.DASH {
+            chosen = [l for l in lives if l.who == o.who]
+            if !asked_way { from.yaw += to_foe(b, o.bird) }
+        }
     }
-    let p = plan(f.strikes.now, kind, from, ask, lives, f.hold.who)
+    let p = plan(f.strikes.now, kind, from, ask, chosen, f.hold.who)
     let .Some((k, room)) = f.limbs.way_of(mut p, b, mut f.floor, f.wood, lives) else { return }
     if f.bird.too_tired(p.facts().cost) {
         // A further leap costs more than the first.
@@ -319,7 +325,7 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
             }
             if f.alone <= 0.0 && f.me.stunned <= 0.0 {
                 let foe: Option<hoozap_moves.Bird> = .None
-                for o in f.others { if o.who == f.hold.who { foe = .Some(o.bird) } }
+                if f.target() is .Some(o) { foe = .Some(o.bird) }
                 if foe is .Some(o) && f.bird.on == .Ground && go < 0.1 && !f.limbs.dived { f.bird.yaw += face(f.bird, o, d) }
                 let room = f.bird.y.to_f32() - near.ground
                 wants = if f.hold.locked && foe is .Some(o) { f.hold.round(wants, f.bird, o, f.turns(), room, d) } else { f.hold.help(wants, f.bird, foe, room, f.camera.wide * aspect, d) }
@@ -333,7 +339,7 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
                 close = std.f32.min(close, o.far)
                 if o.who == f.hold.who {
                     f.camera.apart = o.far
-                    if f.camera.fights && f.hold.locked {
+                    if f.camera.fights && f.hold.locked && !o.hid {
                         let (x, z) = ((o.bird.x - f.bird.x).to_f32(), (o.bird.z - f.bird.z).to_f32())
                         f.camera.toward = std.f32.atan2(x, -z)
                         // Right above or below him there is no way to look.
@@ -391,8 +397,14 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
     if ok is .Some(_) { 1 } else { 0 }
 }
 
+/// His target, as long as it can be seen: whoever hides is kept, but nothing leads to him meanwhile.
+priv fn Flight.target(f: Flight) -> Option<Seen> {
+    for o in f.others { if o.who == f.hold.who && !(f.hold.locked && o.hid) { return .Some(o) } }
+    .None
+}
+
 /// Whether the stick turns him now, as in the air and under water. On his feet it says where he goes in the picture.
-priv fn Flight.turns(f: Flight) -> bool { f.limbs.dived || !walks(f.bird) && f.bird.on == .Air }
+priv fn Flight.turns(f: Flight) -> bool { f.limbs.dived || f.bird.on == .Air }
 
 /// How he holds himself after he has moved.
 priv fn Flight.posed(mut f: Flight, d: f32) {
@@ -516,7 +528,7 @@ pub fn alone(id: u64, flock: u64, people: u64, k: f32) -> u32 {
 
 /// The number of the enemy the player keeps as his target, 0 for nobody.
 @export("play_target")
-pub fn target(id: u64) -> u32 { std.hot.try_with_box<Flight, u32>(id) { f => if f.me.alive() { f.hold.who } else { 0 } } ?? 0 }
+pub fn target(id: u64) -> u32 { std.hot.try_with_box<Flight, u32>(id) { f => if f.me.alive() && f.target() is .Some(o) { o.who } else { 0 } } ?? 0 }
 
 /// Locks on to an enemy, or lets go of him, see `Hold.lock`.
 @export("play_lock")

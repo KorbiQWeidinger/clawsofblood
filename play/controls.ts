@@ -52,7 +52,7 @@ const Controls = (canvas: HTMLCanvasElement) => {
   const pressed: number[] = [], padHeld = [false, false], STEPS = [1, 1.8, .6], attack = (button: number) => { if (pressed.length < 3) pressed.push(button); };
   addEventListener('keydown', e => { if (me.held || e.repeat || e.metaKey || e.ctrlKey || e.altKey || (e.code !== 'KeyQ' && e.code !== 'KeyE')) return; attack(e.code === 'KeyQ' ? 1 : 2); used('keys'); e.preventDefault(); });
 
-  addEventListener('keydown', e => { if (me.held || e.code !== 'Tab' || e.metaKey || e.ctrlKey || e.altKey) return; e.preventDefault(); if (!e.repeat) { locks = true; used('keys'); } });
+  addEventListener('keydown', e => { if (me.held || e.code !== 'Tab' || !Title.over || document.querySelector('dialog[open]') || e.metaKey || e.ctrlKey || e.altKey) return; e.preventDefault(); if (!e.repeat) { locks = true; used('keys'); } });
 
   // Mouse: a click takes the pointer. From then on it turns the view, its wheel zooms, and both buttons attack, also in a
   // browser that does not give the pointer away.
@@ -103,7 +103,7 @@ const Controls = (canvas: HTMLCanvasElement) => {
     }
   };
   canvas.addEventListener('touchend', lift); canvas.addEventListener('touchcancel', lift);
-  const release = () => { keys.clear(); thumbs.clear(); stick.x = stick.y = look.x = look.y = pressed.length = 0; look.zoom = 1; locks = false; };
+  const release = () => { keys.clear(); thumbs.clear(); stick.x = stick.y = look.x = look.y = pressed.length = 0; look.zoom = 1; locks = false; lockHeld = true; };
   addEventListener('blur', release);
 
   const on = (...codes: string[]) => codes.some(c => keys.has(c)) ? 1 : 0;
