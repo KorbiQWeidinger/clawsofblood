@@ -1,6 +1,9 @@
 /// In a fight the player keeps one enemy as his target, because on a phone it is hard to follow somebody by hand. He
 /// turns toward him by himself, the camera looks that way, and attacks find him further to the side, see `Attack.plan_at`.
 /// The hand always wins: as soon as the player steers, nothing helps him until he lets go.
+///
+/// He can also lock on to somebody, as in Zelda, see [[Hold.lock]]. Then the view stays on that one and the stick moves him
+/// round him, toward him and away from him, until the player lets go or that one is gone.
 namespace play
 
 /// So close an enemy has to be to become the target, and so far away he is let go, in metres.
@@ -22,6 +25,14 @@ const FACES: f32 = 2.5
 /// from the middle of the picture he may be, in parts of the way to its edge.
 const GLANCE: [f32; 2] = [1.80, 1.20]
 const INSIDE: f32 = 0.45
+/// Whoever is in the picture and so close can be locked on to, and so far away he is lost, in metres.
+const LOCKS: f32 = 60.0
+const LOSES_HIM: f32 = 80.0
+/// Locked on in the air a stick all the way to the side leads so far past him, as an angle: a little more than a circle
+/// round him needs, so he gets out of his way too.
+const CIRCLES: f32 = 1.75
+/// And so far down the view goes for somebody below him on the ground.
+const DOWNWARD: f32 = -0.35
 /// How much of the height between them the camera makes up for, by rising above him or sinking below him, so that he never
 /// hides his target.
 const EVENS: [f32; 2] = [1.45, 1.05]
@@ -36,6 +47,8 @@ const MEANS_IT: [f32; 2] = [0.6, 4.0]
 pub struct Hold {
     /// The number of the target, 0 for nobody.
     pub who: u32 = 0
+    /// Whether the player has locked on to him. Whoever hides stays the one.
+    pub locked: bool = false
     /// Seconds since the player steered.
     free: f32 = 10.0
     /// How far the camera looks to the side and up now.
@@ -55,6 +68,17 @@ pub fn Hold.choose(mut h: Hold, b: hoozap_moves.Bird, all: [Seen], strikes_at: u
     let best = TAKES
     let next: u32 = 0
     let has = false
+    if h.locked {
+        for o in all { if o.who == h.who && o.ready && o.far < LOSES_HIM { return } }
+        // He is gone. Whoever else goes for the player then is the next one, and with nobody there it is over.
+        h.free_him()
+        for o in all { if o.ready && !o.hid && o.foe == PLAYER && o.far < best {
+            best = o.far
+            h.who = o.who
+            h.locked = true
+        } }
+        return
+    }
     for o in all {
         if !o.ready || o.hid { continue }
         if o.who == strikes_at && o.far < LEAVES {
@@ -76,6 +100,59 @@ pub fn Hold.choose(mut h: Hold, b: hoozap_moves.Bird, all: [Seen], strikes_at: u
         h.turned = 0.0
         h.sure = 0.0
     }
+}
+
+/// Locks on to the one closest to the middle of the picture, or, with nobody in it, to the closest one nearby, first
+/// of those who go for the player. Locked on already, it lets go.
+pub fn Hold.lock(mut h: Hold, c: hoozap_moves.Camera, aspect: f32, all: [Seen]) {
+    if h.locked {
+        h.free_him()
+        return
+    }
+    let best = 1.0e9f32
+    for o in all {
+        if !o.ready || o.hid || o.friend { continue }
+        // Whoever is close counts more than somebody far behind him.
+        let seen = o.far < LOCKS && c.sees(o.bird.x, o.bird.y, o.bird.z, aspect)
+        let off = if seen { c.beside(o.bird.x, o.bird.y, o.bird.z) + o.far / LOCKS } else if o.far < TAKES { (if o.foe == PLAYER { 100.0f32 } else { 200.0 }) + o.far } else { continue }
+        if off >= best { continue }
+        best = off
+        h.free_him()
+        h.who = o.who
+        h.locked = true
+    }
+}
+
+/// Has no target any more. Whoever goes for the player can become it again at once.
+priv fn Hold.free_him(mut h: Hold) {
+    h.who = 0
+    h.locked = false
+    h.flees = false
+    h.turned = 0.0
+    h.faced = 0.0
+    h.sure = 0.0
+}
+
+/// The same as [[Hold.help]] for somebody who has locked on. `turns` says that the stick turns him, as in the air and under
+/// water: then to the side leads round his target, and without it he goes for him. On his feet the stick already goes by the
+/// picture, which stays on his target.
+pub fn Hold.round(mut h: Hold, w: hoozap_moves.Wish, b: hoozap_moves.Bird, o: hoozap_moves.Bird, turns: bool, room: f32, d: f32) -> hoozap_moves.Wish {
+    let to = math.Vec3.new((o.x - b.x).to_f32(), (o.y - b.y).to_f32(), (o.z - b.z).to_f32())
+    let high = std.f32.atan2(to.y, std.f32.sqrt(to.x * to.x + to.z * to.z))
+    if !turns {
+        h.look([0.0, std.f32.clamp(high, DOWNWARD, SKYWARD)], d)
+        return w
+    }
+    h.look([0.0, std.f32.clamp(high * (if high < 0.0 { EVENS[0] } else { EVENS[1] }) - b.climb, -GLANCE[1], GLANCE[1])], d)
+    let soon = to.add(o.way().scale(o.speed * 0.3)).sub(b.way().scale(b.speed * 0.3))
+    let side = around(b.yaw, std.f32.atan2(soon.x, -soon.z) + std.f32.clamp(w.turn, -1.0, 1.0) * CIRCLES)
+    let up = std.f32.clamp(soon.y * 0.06, LIFTS[0], if b.on == .Air && (b.own() < SLOW || b.stamina < 0.15) { 0.0 } else { LIFTS[1] })
+    if b.on == .Air {
+        // Slow is tight, see [[Hold.help]].
+        if side.abs() > 0.9 && b.own() > 10.5 { up = std.f32.max(up, 0.3) }
+        if room < 6.0 { up = std.f32.max(up, 0.0) }
+    }
+    hoozap_moves.Wish { turn: std.f32.clamp(side * 1.5, -1.0, 1.0), climb: if w.dive > 0.1 { w.climb } else { hoozap_moves.mix(up, std.f32.copysign(1.0, w.climb), std.f32.min(1.0, w.climb.abs())) }, ..w }
 }
 
 /// Helps the wish `w` of the player toward his target `o`. `room` is how high he is above the ground, `wide` half the width

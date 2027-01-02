@@ -72,7 +72,7 @@ Metres, seconds and radians. `y` is up. At yaw 0 one looks along -z, a positive 
 ## Controls
 
 - Touch, controller, keyboard and mouse all do everything. Korbi uses a Mac: no function keys.
-- **The game's screen stays as free as possible, and nothing on it explains the controls.** No hint and no "press A". On a touch screen there are two sticks and the round buttons A and B (Korbi, 2 January 2027), fainter until a thumb holds them; `Touch controls` in the settings takes them away, and the thumbs then work without anything on the screen.
+- **The game's screen stays as free as possible, and nothing on it explains the controls.** No hint and no "press A". On a touch screen there are two sticks, the round buttons A and B and an eye for locking on (Korbi, 2 January 2027), fainter until a thumb holds them; `Touch controls` in the settings takes them away, and the thumbs then work without anything on the screen.
 - Controls are looked up in the menu. It shows those of the device last used, and changes when another one is used.
 - **As few keys as possible, and the common ones.** Before a new move gets a key of its own, look for one it can share. Attacks are short combinations of two buttons, like Q, QQ, QQE and E in Korbi's example. The exact keys are in `play/controls.ts`.
 - All menus and buttons share one look, chosen by Korbi: `docs/menus.md`.

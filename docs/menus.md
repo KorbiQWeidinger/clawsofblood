@@ -75,7 +75,7 @@ The drops of blood are `play/rings.ts`, how one fills, sways and drips is `engin
 
 ## The touch controls
 
-`play/sticks.ts` shows them, `play/controls.ts` says what they do (Korbi, 2 January 2027). They work like a controller: the left stick steers, the right one turns the camera, A flies or leaps, B dives.
+`play/sticks.ts` shows them, `play/controls.ts` says what they do (Korbi, 2 January 2027). They work like a controller: the left stick steers, the right one turns the camera, A flies or leaps, B dives, and the eye below A locks on to an enemy and lets go of it (Korbi, 2 January 2027); it shines meanwhile.
 
 - **Round, never drops.** A and B curve around the top left of the right stick. The sticks rest faintly at the bottom corners and come under the thumb wherever it lands on its half. The bottom centre stays free; on an upright phone they stand above the lowest 100 points.
 - **`Controls.taps`** says whether a tap and a flick up attack, beside the sticks and without them.

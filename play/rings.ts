@@ -105,7 +105,7 @@ const Rings = (() => {
   /** What stands above another person: the name, if there is one, and the same drop with a yellow number. */
   const person = () => {
     const e = document.createElement('div'), b = document.createElement('b'), ring = small('human'); e.className = 'person'; e.append(b, ring.e);
-    return { e, set(health: number, name: string, part: number, hit?: Hit) { if (b.textContent !== name) b.textContent = name; ring.set(health, part, hit); } };
+    return { e, set(health: number, name: string, part: number, hit?: Hit) { if (b.textContent !== name) b.textContent = name; ring.set(health, part, hit); }, /** Whether the player has locked on to him. */ lock(on: boolean) { ring.e.classList.toggle('locked', on); } };
   };
   /** The drop he looks out of himself, with only a little of his own blood at its very bottom (Korbi, 31 December 2026). */
   const me = (e: HTMLElement) => fill(e, own, .1);

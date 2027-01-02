@@ -167,6 +167,7 @@ const Menu = (() => {
     tap: '<circle cx="14" cy="14" r="3.5" fill="currentColor"/><circle cx="14" cy="14" r="9"/>', hold: '<circle cx="14" cy="14" r="6.5" fill="currentColor"/><circle cx="14" cy="14" r="11"/>',
     down: '<circle cx="14" cy="6.5" r="3" fill="currentColor"/><path d="M14 10v14M8.5 18.5 14 24l5.5-5.5"/>', up: '<circle cx="14" cy="21.5" r="3" fill="currentColor"/><path d="M14 18V4M8.5 9.5 14 4l5.5 5.5"/>', side: '<circle cx="14" cy="14" r="3" fill="currentColor"/><path d="M8 9.5 3.5 14 8 18.5M20 9.5l4.5 4.5-4.5 4.5"/>',
     slide: '<circle cx="14" cy="14" r="3" fill="currentColor"/><path d="M14 3v5M14 20v5M3 14h5M20 14h5"/>',
+    eye: '<path d="M2.5 14S6.5 6.5 14 6.5 25.5 14 25.5 14 21.5 21.5 14 21.5 2.5 14 2.5 14z"/><circle cx="14" cy="14" r="3.4" fill="currentColor" stroke="none"/>',
   };
   const how = (text: string, d: Device) => text.split(/(\{\w+\})/).filter(s => s.trim()).map(s => {
     const k = s.match(/^\{(\w+)\}$/)?.[1], e = document.createElement('span'); if (!k) { e.textContent = s.trim(); return e; }
@@ -181,7 +182,7 @@ const Menu = (() => {
     build(page) {
       const d = shown = controls.now(), list = document.createElement('div'); list.className = 'glass pane moves';
       const { walks = false, swims = false } = Forms.of(Collection.form), moves = MOVES.filter(m => m.walks === undefined || m.walks === walks || m.swims && swims), first = walks ? 2 : 3;
-      for (const m of [...moves.slice(0, first), ...COMBOS.map((c): Move => ({ ...c, name: Attacks.now(c.place).name })), ...moves.slice(first)]) { if (!m[d]) continue; const l = document.createElement('div'), b = document.createElement('b'), s = document.createElement('span'); l.className = 'line'; b.textContent = m.name; s.append(...how(d === 'touch' && Sticks.on && m.sticks || m[d], d)); l.append(b, s); list.append(l); }
+      for (const m of [...moves.slice(0, first), ...COMBOS.map((c): Move => ({ ...c, name: Attacks.now(c.place).name })), ...moves.slice(first)]) { const does = d === 'touch' && Sticks.on && m.sticks || m[d]; if (!does) continue; const l = document.createElement('div'), b = document.createElement('b'), s = document.createElement('span'); l.className = 'line'; b.textContent = m.name; s.append(...how(does, d)); l.append(b, s); list.append(l); }
       page.append(list);
     },
   };
