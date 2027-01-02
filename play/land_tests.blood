@@ -240,3 +240,14 @@ test "crystals are solid: running at one he ends beside it" {
     assert std.f64.sqrt(b.x * b.x + b.z * b.z) > 0.8
     assert !w.taken(0.0, 31.5, 0.4, 0.0, 0.3)
 }
+
+test "the one world: what an attack leaves lies on the ground, hangs in the air and never sinks into the bed" {
+    if !border.OPEN { return }
+    let .Some((x, z)) = deep_in(border.CORALMERE, rules.WATERY, 5.0, 30.0) else { assert false; return }
+    let s = spot(border.here(x, z), x, z)
+    let (top, bed) = (s.top().to_f64(), s.height.to_f64())
+    assert (lies_under([x, top + 1.0, z]) - top).abs() < 0.001
+    assert (lies_under([x, top + 9.0, z]) - top - 8.0).abs() < 0.001
+    assert (lies_under([x, top - 2.0, z]) - top + 3.0).abs() < 0.001
+    assert (lies_under([x, bed + 0.2, z]) - bed).abs() < 0.001
+}
