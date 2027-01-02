@@ -394,6 +394,18 @@ fn Limbs.lunge(m: Limbs, mut p: hoozap_moves.Plan, b: hoozap_moves.Bird, flat: O
             let more = open(at, wood, p.ways[i], p.far, m.sunk)
             if more > room { k = i; room = more }
         }
+        // Close to a cliff that comes forward towards its foot every one of them ends at once: then almost straight up along it.
+        if room < LEAST {
+            let (s, c) = std.f32.sin_cos(std.f32.atan2(p.ways[0].x, -p.ways[0].z))
+            for lean in [0.1f32, -0.15, -0.4] {
+                let way = math.Vec3.new(s * lean, 1.0, -c * lean).scale(1.0 / std.f32.sqrt(1.0 + lean * lean))
+                let more = open(at, wood, way, p.far, m.sunk)
+                if more < LEAST { continue }
+                p.ways = [way; 4]
+                room = more
+                break
+            }
+        }
     }
     // Whoever can't fly rises only so far with one dash, and with all of a chain only so far above what it set off from, see [[Limbs.set_off]]. What
     // he still rises after it has let go of him counts too.

@@ -122,3 +122,37 @@ test "a place takes health after a while but never the last of it, and where it 
     for _ in 0..100 { f.rest(0.1) }
     assert f.health > 45 && f.health < 52
 }
+
+test "whoever walks gets out of the mist again, straight up a cliff with dashes and leaps" {
+    let far: f64 = 0.0
+    while under(0.0, 60.0, far) > SEA { far += 1.0 }
+    far += 7.0
+    let below = ""
+    for form in all_first() {
+        if !walks(hoozap_moves.Bird { form }) { continue }
+        let id = start(0.0, 0.0, far, 0.0, 1.5)
+        let _ = become(id, form)
+        let _ = strength(id, 40, 200, 2.0)
+        let _ = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
+            f.bird.y = (voltwood.depths(0.0, far) + f.bird.body().stand() + 0.2).to_f64()
+            f.bird.on = .Ground
+            f.limbs = Limbs {}
+            f.limbs.fit(f.bird)
+            true
+        }
+        // He rests for 6 seconds, then he dashes and leaps for 6.
+        let t: f64 = 0.0
+        let out = false
+        while t < 48.0 && !out {
+            let (ahead, b) = std.hot.try_with_box<Flight, (f32, hoozap_moves.Bird)>(id) { f => (f.camera.ahead(), f.bird) } ?? (0.0, hoozap_moves.Bird {})
+            out = b.y > -3.0 && b.climb.abs() < 0.1
+            let goes = t % 12.0 > 6.0
+            if goes && t % 1.0 < 0.017 { let _ = attack(id, 0) }
+            let _ = fly(id, std.f32.sin(-ahead), if goes { std.f32.cos(ahead) } else { 0.0 }, if goes && t % 1.0 < 0.5 { 1.0 } else { 0.0 }, 0.0, 0.0, 0.0, 1.0 / 60.0, t, 1.5)
+            t += 1.0 / 60.0
+        }
+        if !out { below = "${below}${form_of(form).key} " }
+        end(id)
+    }
+    assert below == ""
+}
