@@ -1,0 +1,286 @@
+/// How the ice wolves (Flurrup, Fenrime and Howlstice) move in the game, and what their attacks do. Their own rules are in
+/// creatures/flurrup/moves; feet.blood tells them what the world is like and makes them leap, dash and come back, as all who
+/// stay on the ground. Deep water carries them: they paddle on it, but can't dive.
+///
+/// Their attacks are the four types by numbers, see [[wolf_facts]]: nothing here hurts anybody. Their ring of shards guards
+/// them, the snow hides them and the howl slows, see `After` in their facts and lasting.blood.
+namespace play
+
+/// So far the jaws of a bite rise where nobody is, in metres.
+const BITES_AHEAD: f32 = 5.0
+/// How long the jaws take to close and how long the slide of a lunge takes, in seconds. Mirrored in glacier_bite.blood and
+/// frost_lunge.blood of creatures/flurrup/moves, where the drawing goes by them.
+const CLOSES: f32 = 0.13
+const SLIDE: f32 = 0.42
+
+/// Its own state in the limbs of the game: its body, how it holds itself, and the seconds since its ring and its snow began,
+/// which go on while it does other things.
+@derive(Copy)
+pub struct Flurrup { body: flurrup_moves.Wolf = flurrup_moves.Wolf {}, pose: flurrup_moves.Pose = flurrup_moves.Pose {}, ring: f32 = 1000.0, snow: f32 = 1000.0 }
+
+/// Its row in the one list, see kin.blood.
+pub fn flurrup() -> Kin {
+    Kin {
+        facts: wolf_facts, frame: on_legs, plan: plan_frost, shader: wolf_shader, way_of: Limbs.way_of_wolf, reaches: reaches_wolf
+        gait: .Some(Gait { mirror: Limbs.mirror_wolf, hover: Limbs.hover_wolf, step: Limbs.step_wolf, follow: Limbs.follow_wolf, joints: wolf_joints })
+        ..plain(WOLVES)
+    }
+}
+
+/// Its shaders: the three pairs its ice is drawn with, which are halves 2 to 7 of frost.blood.
+fn wolf_shader(n: u32) -> str { if n < 6 { flurrup_moves.frost_shader(n + 2) } else { "" } }
+
+/// The facts of its attacks: its book, and the numbers of the type of each one, by which the game says whom it hits.
+pub fn wolf_facts(kind: u32) -> rules.Facts {
+    let f = flurrup_moves.facts(kind)
+    match kind {
+        flurrup_moves.SHARD_VOLLEY => rules.Facts { fast: 25.0, gap: 0.05, push: 1.0, ..f },
+        flurrup_moves.FROST_LUNGE => rules.Facts { fast: 21.4, wide: 0.9, push: 8.0, stun: 0.3, ..f },
+        // The cold is drawn quick at first and slower at the end. At this pace the edge that hits is never far from the drawn one.
+        flurrup_moves.FROST_HOWL => rules.Facts { fast: 14.0, wide: f.reach, tall: 2.2, push: 3.0, ..f },
+        // It strikes when the jaws have closed.
+        flurrup_moves.GLACIER_BITE => rules.Facts { windup: f.windup + CLOSES, wide: 0.9, stun: 0.5, ..f },
+        flurrup_moves.SHARD_RING => rules.Facts { wide: f.reach, gap: 0.8, push: 4.0, ..f },
+        _ => f,
+    }
+}
+
+/// What stays on the ground reaches nobody above it, see [[Kin.reaches]].
+fn reaches_wolf(kind: u32, _b: hoozap_moves.Bird, low: bool) -> bool { kind != flurrup_moves.FROST_HOWL || low }
+
+/// Takes over from its feet where it is.
+priv fn Limbs.wolf_on(mut m: Limbs) {
+    let f = m.feet
+    let w = m.own.flurrup.body
+    w.x = f.x
+    w.y = f.y
+    w.z = f.z
+    if (w.yaw - f.yaw).abs() > 1.0e-6 { w.head_for(f.yaw) }
+    w.speed = f.speed
+    if f.leaps {
+        w.on = .Leap
+        w.rise = f.rise
+    }
+    m.own.flurrup.body = w
+}
+priv fn Limbs.wolf_feet(mut m: Limbs) {
+    let w = m.own.flurrup.body
+    m.feet = Feet { x: w.x, y: w.y, z: w.z, yaw: w.yaw, speed: w.speed, leaps: w.on == .Leap, rise: w.rise, floats: w.on == .Water }
+}
+
+/// The body of form `which`, as it is before it has moved.
+priv fn Limbs.wolf_is(mut m: Limbs, which: u32) {
+    if m.form == which { return }
+    m = Limbs { form: which, climbs: m.climbs }
+    m.own.flurrup.body.form = stage_of(which)
+}
+
+/// Lets its body follow what it does. The ring stays open and the snow goes on while it does other things.
+priv fn Limbs.wolf_holds(mut m: Limbs, a: hoozap_moves.Attack, dt: f32) {
+    m.own.flurrup.ring = std.f32.min(m.own.flurrup.ring + dt, 1000.0)
+    m.own.flurrup.snow = std.f32.min(m.own.flurrup.snow + dt, 1000.0)
+    let now = flurrup_moves.Attack {}
+    if rules.family_of_attack(a.kind) == WOLVES {
+        now = flurrup_moves.Attack { kind: a.kind, time: frost_time(a) }
+        if a.kind == flurrup_moves.SHARD_RING { m.own.flurrup.ring = a.time }
+        // Whoever strikes out of the snow is seen again.
+        m.own.flurrup.snow = if a.kind == flurrup_moves.WHITEOUT { a.time } else { 1000.0 }
+    }
+    let ring = flurrup_moves.Attack { kind: flurrup_moves.SHARD_RING, time: m.own.flurrup.ring }
+    let snow = flurrup_moves.Attack { kind: flurrup_moves.WHITEOUT, time: m.own.flurrup.snow }
+    m.own.flurrup.pose.follow(m.own.flurrup.body, flurrup_moves.Strikes { now, ring, snow }, dt)
+}
+
+/// Moves it by `dt` seconds, see [[Limbs.step]].
+fn Limbs.step_wolf(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack, wish: hoozap_moves.Wish, mut floor: Floor, wood: Wood, dt: f32) {
+    m.wolf_is(b.form)
+    let (here, w) = m.sets_out(mut b, wish, false, mut floor, wood, dt)
+    if a.mark != m.mark && dash_of(a.kind) is .Some(_) && a.time < a.of.busy {
+        m.mark = a.mark
+        m.leapt(a)
+    }
+    if m.rides(a) {
+        m.own.flurrup.body.on = if m.feet.leaps { .Leap } else { .Ground }
+        m.wolf_on()
+        m.own.flurrup.body.calm(dt)
+    } else {
+        m.wolf_on()
+        let was = m.own.flurrup.body.on
+        let wet = here.water > here.ground
+        let spot = rules.Spot { height: here.ground, tilt: m.tilt, kind: if wet { rules.WATERY } else { rules.FIRM }, depth: if wet { here.water - here.ground } else { 0.0 } }
+        m.own.flurrup.body.step(w, flurrup_moves.Around { spot, free: m.ahead }, dt * m.quick(b))
+        if was == .Leap && m.own.flurrup.body.on != .Leap { b.fell = m.own.flurrup.body.fell }
+    }
+    m.wolf_feet()
+    // The ground and the water make its leaps cheap again.
+    if !m.feet.leaps && !m.rides(a) { m.leaps = 0 }
+    m.arrives(mut b, here, mut floor, wood, dt)
+    // It may have been thrown out of something, or pushed.
+    m.wolf_on()
+    let body = m.own.flurrup.body
+    b.bank = body.bank
+    b.lean = body.lean
+    b.spin = body.spin
+    b.slope = body.slope
+    b.pace = body.pace
+    m.wolf_holds(a, dt)
+}
+
+/// Lets its body go on moving while something else says where it is, see [[Limbs.mirror]]. Whether it swims follows from where it is.
+fn Limbs.mirror_wolf(mut m: Limbs, b: hoozap_moves.Bird, a: hoozap_moves.Attack, dt: f32) {
+    m.wolf_is(b.form)
+    let w = m.own.flurrup.body
+    let was = w.on
+    w.x = b.x
+    w.y = b.y - b.body().stand().to_f64()
+    w.z = b.z
+    if (w.yaw - b.yaw).abs() > 1.0e-6 { w.head_for(b.yaw) }
+    w.speed = b.speed / (b.swift / SWIFT)
+    let biome = border.here(w.x, w.z)
+    let s = if biome == border.VOLTWOOD { rules.Spot {} } else { spot(biome, w.x, w.z) }
+    let draft = flurrup_moves.draft(flurrup_moves.form(w.form))
+    w.on = if s.kind == rules.WATERY && s.depth > draft && w.y.to_f32() < s.top() - draft * 0.5 { .Water } else if b.climb.abs() > 0.05 { .Leap } else { .Ground }
+    w.rise = if w.on == .Leap { std.f32.tan(b.climb) * std.f32.max(b.speed, 3.0) } else { 0.0 }
+    if was == .Leap && w.on == .Ground { w.landed = 0.0 }
+    w.bank = b.bank
+    w.lean = b.lean
+    w.slope = b.slope
+    w.pace += w.gait().0 * (if w.on == .Water { 1.0 } else { hoozap_moves.smooth(0.0, 0.25, w.speed) }) * dt
+    w.pace -= std.f32.floor(w.pace)
+    w.calm(dt)
+    m.own.flurrup.body = w
+    m.feet.floats = w.on == .Water
+    m.wolf_holds(a, dt)
+}
+
+/// Somebody else's, see [[Limbs.follow]].
+fn Limbs.follow_wolf(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack, dt: f32) -> bool {
+    m.feet = Feet { x: b.x, y: b.y - b.body().stand().to_f64(), z: b.z, yaw: b.yaw }
+    if m.form != b.form || !m.rides(a) {
+        m.mirror_wolf(b, a, dt)
+        return false
+    }
+    m.stands(mut b)
+    m.own.flurrup.body.on = if m.feet.leaps { .Leap } else { .Ground }
+    m.wolf_on()
+    m.own.flurrup.body.calm(dt)
+    m.wolf_holds(a, dt)
+    true
+}
+
+/// It runs on the spot, see [[Limbs.hover]].
+fn Limbs.hover_wolf(mut m: Limbs, b: hoozap_moves.Bird, go: f32, dt: f32) {
+    m.mirror_wolf(hoozap_moves.Bird { on: .Ground, climb: 0.0, swift: SWIFT, speed: form_of(b.form).run * go, ..b }, hoozap_moves.Attack {}, dt)
+}
+
+fn wolf_joints(m: Limbs) -> [f32; 36] { m.own.flurrup.pose.joints }
+
+// ---- Its attacks ----
+
+/// Which way a dash of its takes and how far, or which part of a shot's way is free, see [[Limbs.way_of]].
+fn Limbs.way_of_wolf(m: Limbs, mut p: hoozap_moves.Plan, b: hoozap_moves.Bird, mut floor: Floor, wood: Wood, lives: [hoozap_moves.Life]) -> Option<(u64, f32)> {
+    if p.of.place == hoozap_moves.SHOT { return .Some(low_way(p, b, wood, lives)) }
+    // Whiteout is listed as a dash but goes nowhere.
+    if !lunges(p.kind) { return .Some((0, p.far)) }
+    let f = Feet { x: b.x, y: b.y - b.body().stand().to_f64(), z: b.z, floats: m.own.flurrup.body.on == .Water }
+    m.lunge(mut p, b, if m.own.flurrup.body.on == .Leap { .None } else { .Some(m.open_way(f, mut floor, wood, std.f32.atan2(p.ways[0].x, -p.ways[0].z), p.far, form_of(b.form), false)) }, wood)
+}
+
+/// Plans one of its own attacks, see [[plan]].
+fn plan_frost(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hoozap_moves.Wish, lives: [hoozap_moves.Life], kept: u32) -> hoozap_moves.Plan {
+    let of = facts(kind)
+    if of.place == hoozap_moves.DASH { return dash_over(a, kind, b, wish, lives, kept) }
+    let p = a.find(kind, of, b, lives, kept)
+    if kind == flurrup_moves.SHARD_VOLLEY {
+        // Six shards need six lots. `find` throws five and uses the sixth bit for the side of a miss.
+        p.missed = false
+        p.finds = 0
+        for i in 0..flurrup_moves.SHARDS { if p.aimed != 0 && flurrup_moves.dice(a.mark + 1, p.aimed, i) < p.chance { p.finds |= 1u32 << i } }
+    }
+    if kind == flurrup_moves.GLACIER_BITE && p.aimed == 0 {
+        // The jaws rise from the ground a little ahead, where nobody is.
+        let way = p.ways[0]
+        p.far = BITES_AHEAD
+        p.goal = [b.x + (way.x * p.far).to_f64(), b.y + (way.y * p.far).to_f64(), b.z + (way.z * p.far).to_f64()]
+        p.goal[1] = std.f64.max(p.goal[1], under(p.goal[0], p.goal[1] + 1.0, p.goal[2]).to_f64() + 0.8)
+    }
+    p
+}
+
+/// Seconds since an attack began, as its own book counts them. A lunge takes longer the further it leads, there it always takes the same.
+priv fn frost_time(a: hoozap_moves.Attack) -> f32 {
+    if a.kind != flurrup_moves.FROST_LUNGE { return a.time }
+    let .Some(d) = dash_of(a.kind) else { return a.time }
+    if a.time <= d.starts { return a.time }
+    let part = (a.time - d.starts) / d.takes(a)
+    // Its book has it quick at first: this is when it is as far there.
+    d.starts + SLIDE * (if part < 1.0 { 1.5 - std.f32.sqrt(2.25 - 2.0 * part) } else { 1.0 }) + std.f32.max(0.0, a.time - d.ends(a))
+}
+
+/// The attack as its own book knows it, for how it looks. It follows from `a` alone.
+pub fn frost(a: hoozap_moves.Attack) -> flurrup_moves.Attack {
+    let f = flurrup_moves.Attack { kind: a.kind, mark: a.mark, time: frost_time(a), from: a.from, way: a.way, far: a.far, aimed: a.aimed, finds: a.finds, form: stage_of(a.form) }
+    let stand = form_of(a.form).unit * form_of(a.form).soles
+    f.ground = a.from[1] - stand.to_f64()
+    if a.kind == flurrup_moves.FROST_LUNGE { return f }
+    if a.kind == flurrup_moves.SHARD_VOLLEY || a.kind == flurrup_moves.GLACIER_BITE {
+        let at = if a.kind == flurrup_moves.GLACIER_BITE { struck_at(a) } else { a.now }
+        let to = math.Vec3.new((at[0] - a.from[0]).to_f32(), (at[1] - a.from[1]).to_f32(), (at[2] - a.from[2]).to_f32())
+        f.far = std.f32.max(to.length(), 0.1)
+        f.way = to.scale(1.0 / f.far)
+        // What nobody is in the way of flies straight.
+        if a.aimed == 0 { f.finds = 63 }
+        f.ground = under(at[0], at[1] + 0.5, at[2]).to_f64()
+        return f
+    }
+    f.ground = under(a.from[0], a.from[1], a.from[2]).to_f64()
+    f
+}
+
+// ---- What the page draws ----
+
+/// Numbers of one attack in [[ice_of_wolves]]: the 16 of `Attack.show` in creatures/flurrup/moves, seen from the camera, then the
+/// middle of the ring round its owner's chest.
+pub const ICES: u64 = 19
+
+priv fn freezing(a: hoozap_moves.Attack, b: hoozap_moves.Bird, hides: bool, c: hoozap_moves.Camera, who: u32, mut all: Vec<f32>, mut whose: Vec<u32>) {
+    if rules.family_of_attack(a.kind) != WOLVES || a.time > a.of.lasts { return }
+    let one: [f32; 19] = [0.0; 19]
+    let f = frost(a)
+    // The snow falls as soon as he is seen again.
+    if a.kind == flurrup_moves.WHITEOUT && !hides && a.time > a.of.windup + 0.1 {
+        f.time = std.f32.max(a.time, a.of.windup + flurrup_moves.SNOW_STANDS)
+    }
+    f.show(c.x, c.y, c.z, mut one, 0)
+    if one[0] == 0.0 { return }
+    let (s, k) = std.f32.sin_cos(b.yaw)
+    // The ring lies a little behind the chest; its shader takes that along z.
+    let behind = 0.42 * form_of(a.form).unit
+    one[16] = (b.x - c.x).to_f32() - s * behind
+    one[17] = (b.y - c.y).to_f32()
+    one[18] = (b.z - c.z).to_f32() + k * behind + behind
+    if a.kind == flurrup_moves.WHITEOUT { one[10] = (under(b.x, b.y, b.z).to_f64() - c.y).to_f32() }
+    for v in one { all.push(v) }
+    whose.push(who)
+}
+
+/// Writes the ice of every wolf's own attacks, as [[waters]] does with the dragons' water.
+@export("play_frosts")
+pub fn ice_of_wolves(id: u64, flock: u64, people: u64, mine: u32, mut out: [f32], mut whose: [u32]) -> u32 {
+    let .Some((c, b, s, hides)) = std.hot.try_with_box<Flight, (hoozap_moves.Camera, hoozap_moves.Bird, hoozap_moves.Strikes, bool)>(id) { f => (f.camera, f.bird, f.strikes, f.me.lasting.hides()) } else { return 0 }
+    let all: Vec<f32> = []
+    let looks: Vec<u32> = []
+    for a in [s.now, s.past[0], s.past[1]] { freezing(a, b, hides, c, mine, mut all, mut looks) }
+    let _ = std.hot.try_with_box<Others, bool>(people) { q =>
+        for o in q.all { for a in [o.attack, o.past[0], o.past[1]] { freezing(a, o.bird, o.me.lasting.hides(), c, o.look, mut all, mut looks) } }
+        true
+    }
+    let _ = std.hot.try_with_box<Flock, bool>(flock) { f =>
+        for w in f.all { freezing(w.attack, w.bird, w.me.lasting.hides(), c, w.seed, mut all, mut looks) }
+        true
+    }
+    let n = std.num.min(looks.len(), std.num.min(out.len() / ICES, whose.len()))
+    for i in 0..n * ICES { out[i] = all[i] }
+    for i in 0..n { whose[i] = looks[i] }
+    n.to_u32()
+}
