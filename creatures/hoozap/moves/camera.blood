@@ -99,7 +99,7 @@ pub fn Camera.follow(mut c: Camera, b: Bird, look: [f32; 2], aspect: f32, dt: f3
     c.tilt = std.f32.clamp(c.tilt, STEEP[0], STEEP[1])
     c.roll += (b.bank * 0.20 * back - c.roll) * ease(2.5, dt)
     let fast = smooth(10.0, 32.0, b.own())
-    c.large += (b.body().large - c.large) * ease(2.5, dt)
+    c.suits(b, dt)
     c.far += (mix(mix(4.3, 5.6, fast), 3.4, c.foot) * further(b.body().large) * std.f32.max(1.0, 1.12 / std.f32.max(aspect, 0.3)) - c.far) * ease(2.5, dt)
     c.zoom = std.f32.clamp(c.zoom, ZOOM[0], ZOOM[1])
     c.zoomed += (c.zoom - c.zoomed) * ease(9.0, dt)
@@ -112,6 +112,9 @@ pub fn Camera.follow(mut c: Camera, b: Bird, look: [f32; 2], aspect: f32, dt: f3
     c.wide = c.open / lens
     c.place(b, c.yaw, c.tilt, c.roll, c.far * c.zoomed * c.long, [0.0, c.above()])
 }
+
+/// Gets used to how large he is, also when nothing else moves.
+pub fn Camera.suits(mut c: Camera, b: Bird, dt: f32) { c.large += (b.body().large - c.large) * ease(2.5, dt) }
 
 /// He sits a little below the middle, so that the way ahead is free.
 priv fn Camera.above(c: Camera) -> f32 { mix(0.80, 0.62, c.foot) * std.f32.min(c.zoomed, 1.4) * further(c.large) }
