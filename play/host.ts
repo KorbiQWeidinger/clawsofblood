@@ -68,7 +68,7 @@ interface Window {
   const seen = new Float32Array(4);
   let v = new Float32Array(VIEW), beating = false, jump = 0, fails = 0, spent = -9, sputter = 0, wood = [1e9, 1e9];
   // The wild ones, and what is left of the last one caught: where, when and in which colour.
-  let flock = 0n, wild: { seed: number; numbers: Float32Array; at: Float32Array; way: Float32Array; level: number; health: number; charge: number; aims: boolean; stun: number; form: number; burst: readonly [number, number, number, number]; since: number; met: number; slipped: number; shown: Float32Array; gone: number }[] = [], eggs: Egg[] = [], caught: { at: number[]; since: number; tint: number[] } | null = null;
+  let flock = 0n, wild: { seed: number; numbers: Float32Array; at: Float32Array; way: Float32Array; level: number; health: number; points: number; took: number; charge: number; aims: boolean; stun: number; form: number; burst: readonly [number, number, number, number]; since: number; met: number; slipped: number; shown: Float32Array; gone: number }[] = [], eggs: Egg[] = [], caught: { at: number[]; since: number; tint: number[] } | null = null;
   // How far the clock of the nests is set ahead: only for pictures, and to try out hatching with ?hatch in the address.
   let ahead = 0, turns = 0, leap = 0, nested = [1e9, 1e9]; const HATCH = new URLSearchParams(location.search).has('hatch');
   let showAt: At<Float32Array>, seedAt: At<Uint32Array>, eggAt: At<Float32Array>, /** The creature the player is, see `Beast`. */ me = 0, birds: Flock;
