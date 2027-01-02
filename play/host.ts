@@ -570,7 +570,7 @@ interface Window {
       // What the plugged creatures draw of their attacks, in the order of their `layer`.
       const frame: PlugFrame = { id, flock, others, me: seedOf(me), lens: v.subarray(0, 16), cam, clock, high: canvas.height, strikes, targets, falls: falls.map(f => ({ seed: f.seed, form: f.form, since: f.since, at: [f.at[0] - cam.x, f.at[1] - cam.y, f.at[2] - cam.z] })) };
       for (const draw of plugged) draw(frame);
-      // The ball in which every area attack strikes, see rounds.blood.
+      // The ball in which the large area attacks strike, see rounds.blood.
       const balls = x.play_rounds(id, flock, others, rounds, ROUNDS * 8);
       if (balls) {
         const all = new Float32Array(x.memory.buffer, rounds, balls * 8); gl.useProgram(ball.p); gl.bindVertexArray(none); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR); gl.uniformMatrix4fv(ball.u('lens'), false, v.subarray(0, 16)); gl.uniform1f(ball.u('time'), clock % 1000);
