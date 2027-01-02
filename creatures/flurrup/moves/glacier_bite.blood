@@ -1,18 +1,12 @@
 /// Glacier Bite: jaws of ice, larger than its own, rise round the target and snap shut as the wolf bites.
 namespace flurrup_moves
 
-/// How long the jaws take to close.
+/// How long the jaws take to close. They are shut at the end of the windup. Mirrored in frost.blood.
 const CLOSES: f32 = 0.13
-const BITE_FACTS: rules.Facts = rules.Facts { number: GLACIER_BITE, key: "glacier-bite", name: "Glacier Bite", place: rules.BLOW, element: rules.FROST, cost: 0.36, hurt: 48, reach: 14.0, windup: 0.46, busy: 0.8, lasts: 1.9 }
-
-fn Attack.bites(a: Attack, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
-    if l.who != a.aimed || a.aimed == 0 || !a.now(BITE_FACTS.windup + CLOSES) { return .Nothing }
-    if a.finds == 0 || l.evade >= 1.0 { return .Missed }
-    a.take(mut l, a.takes(l, 1), v3(0.0, -2.0, 0.0), 0.5)
-}
+const BITE_FACTS: rules.Facts = rules.Facts { number: GLACIER_BITE, key: "glacier-bite", name: "Glacier Bite", place: rules.BLOW, element: rules.FROST, cost: 0.36, hurt: 48, reach: 14.0, windup: 0.59, busy: 0.8, lasts: 1.9, wide: 0.8, stun: 0.5 }
 
 fn bite_pose(mut j: [f32; 36], t: f32, foot: f32) {
-    let w = BITE_FACTS.windup
+    let w = BITE_FACTS.windup - CLOSES
     let back = swell(0.0, w * 0.85, w + 0.06, t)
     let snap = swell(w - 0.02, w + CLOSES * 0.8, w + 0.62, t)
     j[0] += (-0.12 * back - 0.16 * snap) * foot

@@ -15,7 +15,7 @@
       { key: 'rest', name: 'Rest pose' }, { key: 'stand', name: 'Stand', id: 0 }, { key: 'walk', name: 'Walk', id: 1 }, { key: 'run', name: 'Run', id: 2 }, { key: 'leap', name: 'Leap', id: 3 }, { key: 'swim', name: 'Swim', id: 4 },
       ...[96, 97, 98, 99, 100, 101].map(id => { const name = read((at, n) => x.flurrup_moves_title(id, at, n)); return { key: name.toLowerCase().replaceAll(' ', '-'), name, id }; }),
     ].filter(m => !('id' in m) || m.id === undefined || x.flurrup_moves_can(which, m.id) === 1);
-    const SEEN = 144, at = (x.blood_alloc(SEEN * 4, 16) >>> 0) as At<Float32Array>; if (!at) throw Error('out of memory');
+    const SEEN = 141, at = (x.blood_alloc(SEEN * 4, 16) >>> 0) as At<Float32Array>; if (!at) throw Error('out of memory');
     const form = await Form(gl, name), frost = WolfIce(gl, text), seed = Number(/^\d{1,9}$/.exec(new URLSearchParams(location.search).get('seed') ?? '')?.[0] ?? 0), it = form.grow(seed), kin = form.kin(seed);
     /** What each attack sounds like. */
     const CRIES: Record<number, string> = { 96: 'wolf.shard-volley', 97: 'wolf.frost-lunge', 98: 'wolf.frost-howl', 99: 'wolf.glacier-bite', 100: 'wolf.shard-ring', 101: 'wolf.whiteout' };
@@ -54,7 +54,7 @@
       const l = lensAt(view.yaw, Math.max(.02, view.pitch), view.far * ((now.id === 98 ? HOWL : fits) / home.far || 1 + (wide - 1) * 1.7 / TALL) / Math.max(.75, free), [view.focus[0], view.focus[1] + TALL * .5 + Math.max(0, seen[2]) * .85, view.focus[2] + ahead], w, h, 1 - free);
       const s = standing(unit); s[Stance.lift] = seen[2]; s[Stance.yaw] = seen[1]; s[Stance.blink] = seen[3]; s[Stance.charge] = view.charge || seen[4]; s.set(seen.subarray(16, 52), Stance.rig);
       const attacks = [52, 68, 84, 100, 116].map(i => seen.slice(i, i + 16)).filter(a => a[0]);
-      const scene: Winter = { lens: l.lens, eye: l.eye, kin, clock, ground: seen[11], sea: seen[12], at: [seen[8], seen[9], seen[10]], swims: seen[7] === 2 ? seen[5] : 0, unit, chest: seen[13], hidden: seen[16 + 22], attacks, gem: seen.subarray(132, 144) };
+      const scene: Winter = { lens: l.lens, eye: l.eye, kin, clock, ground: seen[11], sea: seen[12], at: [seen[8], seen[9], seen[10]], swims: seen[7] === 2 ? seen[5] : 0, unit, chest: seen[13], hidden: seen[16 + 22], attacks, gem: seen.subarray(132, 141) };
       gl.viewport(0, 0, w, h); gl.disable(gl.BLEND); gl.depthMask(true); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT);
       gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); form.draw(l, s, seed, clock, false, { part: view.part }); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       frost.solid(scene); form.sky(l); gl.enable(gl.BLEND); frost.clear(scene);

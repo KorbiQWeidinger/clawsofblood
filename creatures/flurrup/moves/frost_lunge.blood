@@ -2,12 +2,12 @@
 /// Whoever is in the way is rammed; whoever steps on the ice slips.
 namespace flurrup_moves
 
-/// How long the slide takes, how close it has to pass to hit, how wide the ice is and how long it stays, in metres and seconds.
-const SLIDE: f32 = 0.42
-const SLIDE_WIDE: f32 = 0.9
+/// How wide the ice is and how long it stays, in metres and seconds.
 pub const ICE_WIDE: f32 = 0.75
 pub const ICE_STAYS: f32 = 3.6
-const LUNGE_FACTS: rules.Facts = rules.Facts { number: FROST_LUNGE, key: "frost-lunge", name: "Frost Lunge", place: rules.DASH, element: rules.FROST, cost: 0.28, hurt: 25, reach: 9.0, windup: 0.16, busy: 0.78, lasts: 4.6 }
+const LUNGE_FACTS: rules.Facts = rules.Facts { number: FROST_LUNGE, key: "frost-lunge", name: "Frost Lunge", place: rules.DASH, element: rules.FROST, cost: 0.28, hurt: 25, reach: 9.0, windup: 0.16, busy: 0.78, lasts: 4.6, fast: 21.43, wide: 0.9, push: 8.0, stun: 0.3 }
+/// How long the slide takes, in seconds.
+const SLIDE: f32 = LUNGE_FACTS.reach / LUNGE_FACTS.fast
 
 /// How much of its way it has come after `t` seconds: quick at once, softer at the end. Mirrored in frost.blood.
 pub fn slid(t: f32) -> f32 { let u = sat((t - LUNGE_FACTS.windup) / SLIDE); u * (1.5 - 0.5 * u) }
@@ -45,20 +45,6 @@ fn Attack.slide(mut a: Attack, mut w: Wolf, near: Around, dt: f32) -> f32 {
     if a.time < done { return 0.0 }
     w.speed = runs
     a.time - done
-}
-
-/// It hits whoever its chest passes, `w` being where it is by now, and everybody once.
-fn Attack.rams(mut a: Attack, w: Wolf, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
-    let from = a.came(a.before)
-    let to = a.came(a.time)
-    if a.met(l) || to <= from { return .Nothing }
-    let q = between(a.from, place(l))
-    let along = q.dot(a.way)
-    let side = v3(q.x, 0.0, q.z).sub(a.way.scale(std.f32.clamp(along, from, to))).length()
-    if side > SLIDE_WIDE + l.wide || (l.y - w.chest()[1]).to_f32().abs() > 1.5 + l.wide { return .Nothing }
-    a.meets(mut l)
-    if l.evade >= 1.0 || dice(a.mark, l.who, 0) >= chance(FROST_LUNGE, l, a.way, std.f32.clamp(along, 0.0, a.far)) { return .Missed }
-    a.take(mut l, a.takes(l, 1), v3(a.way.x, 0.2, a.way.z).scale(8.0), 0.3)
 }
 
 /// How smooth the ground is at (x, y, z) from this attack, from 0 to 1.

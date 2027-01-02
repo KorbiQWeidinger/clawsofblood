@@ -22,7 +22,7 @@ const WolfIce = (gl: WebGL2RenderingContext, text: (half: number) => string) => 
     /** What is solid comes before the sky. */
     solid(s: Winter) {
       gl.bindVertexArray(none);
-      if (s.gem[3] > 0) { wear(crystal, s); gl.uniform4fv(crystal.u('gem'), s.gem.subarray(0, 4)); gl.uniform4fv(crystal.u('state'), s.gem.subarray(4, 8)); gl.uniform4fv(crystal.u('more'), s.gem.subarray(8, 12)); gl.drawArrays(gl.TRIANGLES, 0, 36); }
+      if (s.gem[3] > 0) { wear(crystal, s); gl.uniform4fv(crystal.u('gem'), s.gem.subarray(0, 4)); gl.uniform4fv(crystal.u('state'), s.gem.subarray(4, 8)); gl.uniform1f(crystal.u('turned'), s.gem[8]); gl.drawArrays(gl.TRIANGLES, 0, 36); }
       for (const a of s.attacks) if (CRYSTALS[a[0]]) { wear(ice, s, a); gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, CRYSTALS[a[0]]); }
     },
     /** Blending has to be on already. */
