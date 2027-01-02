@@ -2,12 +2,7 @@
 /// they take half as much again.
 namespace preysicle_moves
 
-/// When the scythes cut, how far they reach from the middle of its body, and how wide in front of it, as the cosine of the angle.
-const CUTS: [f32; 2] = [0.34, 0.50]
-const ARMS: f32 = 2.1
-const FRONT: f32 = 0.35
-/// What each takes, and how many times that out of hiding.
-const SCYTHE_HURT: f32 = 24.0
+/// How many times as much they take out of hiding.
 pub const AMBUSH: f32 = 1.5
 /// How far it darts at most, how close it comes to its target, and how far when nobody is there. From when until when.
 const DART_FAR: f32 = 3.8
@@ -16,16 +11,19 @@ const DART_NOBODY: f32 = 1.5
 const DART_FROM: f32 = 0.16
 const DART_TO: f32 = 0.32
 
-pub fn scythes_facts() -> rules.Facts { rules.Facts { number: TWIN_SCYTHES, key: "twin-scythes", name: "Twin Scythes", place: rules.BLOW, cost: 0.36, hurt: 48, parts: 2, reach: DART_FAR + DART_CLOSE, windup: 0.30, busy: 0.85, lasts: 1.3, element: rules.FROST } }
+pub fn scythes_facts() -> rules.Facts { rules.Facts { number: TWIN_SCYTHES, key: "twin-scythes", name: "Twin Scythes", place: rules.BLOW, cost: 0.36, hurt: 48, parts: 2, reach: DART_FAR + DART_CLOSE, windup: 0.34, busy: 0.85, lasts: 1.3, element: rules.FROST, wide: 1.15, gap: 0.16, push: 2.75, stun: 0.25 } }
 
-fn scythes(base: Attack, lives: [hoozap_moves.Life], aim: Option<u64>, room: f32) -> Attack {
+/// When scythe `i` cuts.
+fn cuts(i: u64) -> f32 { scythes_facts().windup + scythes_facts().gap * i.to_f32() }
+
+fn scythes(base: Attack, aim: Option<[f64; 3]>, room: f32) -> Attack {
     let a = base
     a.far = DART_NOBODY
-    if aim is .Some(i) {
-        let to = between(a.from, place(lives[i])).add(lives[i].go.scale(CUTS[0]))
+    if aim is .Some(at) {
+        let to = between(a.from, at)
         a.way = level(to, a.way)
         a.far = std.f32.clamp(to.dot(a.way) - DART_CLOSE, 0.0, DART_FAR)
-        a.aimed = lives[i].who
+        a.found = true
     }
     a.far = std.f32.min(a.far, std.f32.max(room - 0.5, 0.0))
     a.goal = beyond(a.from, a.way.scale(a.far))
@@ -49,24 +47,6 @@ fn Attack.lunge(a: Attack, mut l: Mantis, near: Around, dt: f32) -> f32 {
     std.f32.max(a.before + dt - next, 0.0)
 }
 
-fn Attack.strike_scythes(mut a: Attack, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
-    let result: hoozap_moves.Struck = .Nothing
-    for i in 0..2 {
-        if a.before >= CUTS[i] || a.time < CUTS[i] { continue }
-        let to = between([a.goal[0], a.home[1], a.goal[2]], was(l, a.time - CUTS[i]))
-        let far = to.length()
-        if far > ARMS + l.wide || (far > l.wide + 0.4 && to.dot(a.way) < far * FRONT) { continue }
-        if l.evade >= 1.0 || dice(a.mark, l.who, i.to_u32()) >= chance(TWIN_SCYTHES, l, a.way, far * 0.5) {
-            if result is .Nothing { result = .Missed }
-            continue
-        }
-        a.found = true
-        let hit = lose(mut l, SCYTHE_HURT * a.might * (if a.ambush { AMBUSH } else { 1.0 }), a.way.scale(if i == 0 { 0.5 } else { 5.0 }), if i == 1 { 0.25 } else { 0.0 }, a.mark)
-        result = match hit { .Hit { hurt, push, stun } => match result { .Hit { hurt: h, push: p, stun: _ } => .Hit { hurt: hurt + h, push: push.add(p), stun }, _ => hit }, _ => hit }
-    }
-    result
-}
-
 /// Where an arm is when it is drawn back, when its scythe meets what is in front of the mantis, and when it has gone through. The tip
 /// goes through these places: see CUT_TIP in frost.blood.
 const DRAWN_BACK: [f32; 4] = [0.62, 0.34, 0.53, 1.30]
@@ -85,7 +65,7 @@ fn scythes_pose(mut j: [f32; 36], a: Attack, foot: f32) {
     j[9] += 0.36 * dart
     j[22] = std.f32.max(j[22], 0.45 * dart)
     for m in 0..2 {
-        let at = CUTS[m]
+        let at = cuts(m)
         // It grows faster until it meets something, stays there for a moment, and goes on.
         let cut = sat((t - at + 0.10) / 0.10)
         let on = smooth(at + 0.03, at + 0.13, t)
