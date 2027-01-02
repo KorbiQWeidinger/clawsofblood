@@ -237,7 +237,7 @@ interface Window {
     // His name and the choice of looks. Every number is a look; here are the first few of each rarity, and a random one joins them.
     const name = document.createElement('div'); name.className = 'name'; name.innerHTML = '<b>Hoozap</b><span></span>';
     const some: number[][] = [[], [], [], []]; if (!moves) for (let s = 0; s < 20000 && some[3].length < 3; s++) { const g = some[rarityOf(x.hoozap_kind(s))]; if (g.length < 10) g.push(s); }
-    const looks = Looks(Faces(Promise.resolve(Uint8Array.from(atob(WASM), c => c.charCodeAt(0)).buffer)), { counts: false, wear: seed => show([{ seed }], seed ? null : 'standard') });
+    const looks = Looks(Faces(Promise.resolve(Uint8Array.from(atob(WASM), c => c.charCodeAt(0)).buffer), 'hoozap', 0, true), { counts: false, wear: seed => show([{ seed }], seed ? null : 'standard') });
     const tell = () => {
       const one = flock[0], k = x.hoozap_kind(one.seed); Look.wear(kin(one.seed, one.shade)); if (moves || flock.length > 1) return;
       const em = document.createElement('em'); em.textContent = RARITIES[rarityOf(k)]; name.lastElementChild!.replaceChildren(one.name ?? LOOK_NAMES[k], ...(one.name ? [] : [em]));
