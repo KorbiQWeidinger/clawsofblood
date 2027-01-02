@@ -290,9 +290,9 @@ pub fn Attack.find(a: Attack, kind: u32, of: Numbers, b: Bird, lives: [Life], ke
         p.aimed = l.who
         p.chance = chance_within(of.reach, l, p.ways[0], far)
         p.missed = dice(a.mark + 1, l.who) >= p.chance
-        // What comes in parts rolls for each. Only the feathers are so many that no room is left for the side.
-        p.finds = if kind != VOLLEY && p.missed && l.passed(p.ways[0]) < 0.0 { OTHER_SIDE } else { 0 }
-        for i in 0..(if kind == VOLLEY { FEATHERS } else { 5 }) { if lot(a.mark + 1, l.who, i) < p.chance { p.finds |= 1u32 << i } }
+        // What comes in parts rolls for each. With six parts no room is left for the side.
+        p.finds = if of.parts < 6 && p.missed && l.passed(p.ways[0]) < 0.0 { OTHER_SIDE } else { 0 }
+        for i in 0..std.num.max(of.parts, 5u32) { if lot(a.mark + 1, l.who, i) < p.chance { p.finds |= 1u32 << i } }
     }
     p
 }

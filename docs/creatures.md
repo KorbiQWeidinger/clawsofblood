@@ -55,6 +55,8 @@ Everybody in the game is a `Bird` of `creatures/hoozap/moves/`: that is the body
 
 **A creature is plugged into the game** (Korbi, 1 January 2027: "we should not need to touch outside or specific code to integrate a creature. It is build a creature and all its requirements like dash moves, spawn in and out, … and finally just plug it in."). The creature itself is `creatures/<name>/` with its `moves/`. Its plug is one folder, `play/creatures/<name>/`, named as the creature's folder (the first one's, where one package grows a whole line), with two files: `game.blood`, its side of the rules, and `plug.ts`, what the page has to know of it. Joltlynx is the one to copy, the owls (`hoozap`) for somebody who is at home in the air and brings his own flight, the water dragons (`puddrake`) for a line of three forms that swims, flies and evolves, and the fire snakes (`slizzle`) for a long body without feet. Outside of where it is registered no shared file of the game names a plugged creature; `check.sh` fails when one does. Still outside the two folders for a creature that needs it: the steps of an evolution in `creatures/evolutions/`, and its sounds in `sounds/`. (Blood reads only a package's own files, so the plug lies in `play/` and not in the creature's folder.): they are what everybody else is measured by.
 
+**What took the six lines of 2 January 2027 longest**, so read it first: the family number is not free, the creature's own book fixes it (its first form's number, less one, divided by three). A test in another biome than Voltwood is named `the one world: …`, begins with `if !border.OPEN { return }` and runs in `build/world/play` after `biomes/world.sh copy`. Test files share one namespace with every other test. An entrance a creature does not have of its own is handed out by its own row (`hoozap_moves.birth_shader(0)`, `(1)` and `death_shader()`), never by a bare shader number: a wrong number stops the whole page from starting, and only opening the built page shows it. A mesh that stands on height 0 sets `grounded` in its row and says in its form how high its middle is (`soles`). The new family goes into `FORM`, `SMALL` and `FAMILIES` in `.claude/skills/check-look/cases.js`.
+
 **Registering it**, outside the two folders:
 
 1. `play/package.blood`: the package of its moves. It must be a member of `workspace.blood`.
@@ -256,7 +258,7 @@ Joltlynx (`creatures/joltlynx/`) is in the game. Its `moves/` know no biome: `Ar
 
 ## Magmole
 
-The lava mole of Cinderscar (`creatures/magmole/`), base form only. He is not in the game yet. **Proposed**, until Korbi has seen him.
+The lava mole of Cinderscar (`creatures/magmole/`), base form only. In the game since 2 January 2027 as the plug `play/creatures/magmole/`; his look is **proposed**, until Korbi has seen him.
 
 - **Everything is in metres**, he stands on 0 and looks along +z. The plates are found on the skin itself (`shape/plates.blood`), so they fit whatever the body becomes.
 - **A pose is 28 numbers and four paws**, listed at the top of `rig/rig.blood`. A paw is a place, and the leg follows. Number 11 curls him up into a ball.
@@ -268,7 +270,7 @@ The lava mole of Cinderscar (`creatures/magmole/`), base form only. He is not in
 
 ## Scorpyst and Scorpeak
 
-The crystal scorpion (`creatures/scorpyst/`) is one package for both forms, in metres and on the height 0. It is not in the game yet. **Proposed**, until Korbi has seen it.
+The crystal scorpion (`creatures/scorpyst/`) is one package for both forms, in metres and on the height 0. In the game since 2 January 2027 as the plug `play/creatures/scorpyst/`, on the ground only; its look is **proposed**, until Korbi has seen it.
 
 - **`shape/plan.blood` is one table of sizes per form.** Scorpeak is half as large again.
 - **A pose is 36 numbers, and for each of eight feet how high the rock is there and how far the foot is drawn in to hold on at an edge**, listed at the top of `rig/rig.blood`. The legs make their steps by themselves: number 28 says how many rounds they have made, 29 to 31 how far one takes it.
@@ -282,7 +284,7 @@ The crystal scorpion (`creatures/scorpyst/`) is one package for both forms, in m
 
 ## A creature that hides
 
-Preysicle (`creatures/preysicle/`) is not in the game yet. It has one form, and its `moves/` know no biome: `Around` tells them the ground and the free way.
+Preysicle (`creatures/preysicle/`) is in the game since 2 January 2027 as the plug `play/creatures/preysicle/`. It has one form, and its `moves/` know no biome: `Around` tells them the ground and the free way.
 
 - **Two materials.** Garnet is painted from noise in the space of the mesh, ice from flat facets, each with a tone of its own (`seed`). Every piece hangs on exactly one joint, as on an insect, so nothing stretches.
 - **Clear is a number of the pose** (`rig[16]`, 0 to 1). The pixels are thinned out by alpha to coverage, so it needs no sorting; the eyes stay. `Mantis.veil` follows how still it stands, `hide` and `reveal` begin and end it. From `HIDDEN` on it counts as unseen, and Twin Scythes take 1.5 times as much.
@@ -294,7 +296,7 @@ Preysicle (`creatures/preysicle/`) is not in the game yet. It has one form, and 
 
 ## Pebbleat and Ramolith
 
-The stone ram, two forms from one package (`creatures/pebbleat/`). It is not in the game yet. **Proposed**, until Korbi has seen it.
+The stone ram, two forms from one package (`creatures/pebbleat/`). In the game since 2 January 2027 as the plug `play/creatures/pebbleat/`; its look is **proposed**, until Korbi has seen it.
 
 - **Its coat is stone, never hair.** `shape/plates.blood` spreads places evenly over the skin and grows a plate on each, whose edge follows the skin, so plates never cross. `shape/plan.blood` is the table of sizes for both forms.
 - **A pose is 28 numbers and four hooves**, listed at the top of `rig/rig.blood`.
