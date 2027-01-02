@@ -30,7 +30,9 @@ lanes="workspace types packages helper plugs world" targets=
 case ${1:-} in
 '') ;;
 quick)
-  changed=$({ git diff --name-only --no-renames "$(git merge-base origin/main HEAD)"; git ls-files --others --exclude-standard; } | sort -u)
+  # Without origin/main this stops here, instead of finding nothing to check.
+  base=$(git merge-base origin/main HEAD)
+  changed=$(git diff --name-only --no-renames "$base" && git ls-files --others --exclude-standard)
   touched() { printf '%s\n' "$changed" | grep -qE "$1"; }
   if ! touched '^check\.sh$'; then
     lanes=plugs
@@ -39,7 +41,7 @@ quick)
     if [ "$blood" ] || touched "$settings"; then
       lanes="workspace world helper plugs"
       # Only the tests that reach a changed file, unless a file is gone or the settings of a package changed.
-      touched "$settings" || targets=$blood
+      touched "$settings|^biomes/world\.sh$" || targets=$blood
       for file in $targets; do case $file in */package.blood) targets= ; break ;; esac; [ -f "$file" ] || { targets=; break; }; done
     else
       ! touched '^biomes/world\.sh$' || lanes="world $lanes"
@@ -93,7 +95,7 @@ row() {
   for lane in "$@"; do
     case " $lanes " in *" $lane "*) ;; *) continue ;; esac
     began=$(date +%s)
-    if ("$lane") > "$logs/$lane" 2>&1; then said=ok; else said=FAILED; : > "$logs/$lane.failed"; fi
+    if ("$lane") > "$logs/$lane" 2>&1; then said=ok; : > "$logs/$lane.ok"; else said=FAILED; fi
     awk -v lane="$lane" -v said="$said" -v seconds=$(($(date +%s) - began)) '
       match($0, /picked=[0-9]+/) { tests += substr($0, RSTART + 7, RLENGTH - 7) }
       END { printf "%-6s %-9s %4d s%s\n", said, lane, seconds, tests ? "  " tests " tests" : "" }' "$logs/$lane"
@@ -112,6 +114,7 @@ row world &
 wait
 failed=0
 for lane in $lanes; do
-  if [ -f "$logs/$lane.failed" ]; then failed=1; echo; echo "== $lane failed"; cat "$logs/$lane"; fi
+  # A lane that never ran has not passed either.
+  if ! [ -f "$logs/$lane.ok" ]; then failed=1; echo; echo "== $lane failed"; cat "$logs/$lane" || true; fi
 done
 exit $failed
