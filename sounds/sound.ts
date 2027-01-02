@@ -15,14 +15,19 @@
 //       null instead of { ... } when there is none near
 //
 //   Sound.film('trailer', 3.2)            the sound of a film: call it for every picture, with the second it shows, or null while
-//                                         there is none. Returns the second that is heard, or null while nothing is.
+//                                         there is none. Returns the second that is heard, or null while nothing is. The first
+//                                         call may bring what a narrator says over it, see `SoundSaid`.
 //
 //   Sound.mute(true)                      silence, as the button and the M key do it
 //
 // Which sound belongs to what is decided in one place, `Sound.events`, `Sound.lasting`, `Sound.scenes` and `Sound.films` below.
 // Browsers allow sound only after a tap, a click or a key. Until then nothing is calculated. All calculating happens in
 // workers, so a page only pays for starting a sound. The mute button and the M key belong to this script.
-type SoundOrder = { id: number; strength: number; metres: number; seed: number; rate: number };
+/** What a narrator says over a sound: the address of Spitblood's module (sounds/spitblood), how he sounds as `spit_style` takes it, and the lines with the second each begins at. */
+type SoundSaid = { voice: string; style: readonly number[]; lines: readonly (readonly [at: number, text: string])[] };
+/** The doors of Spitblood's module that are used here. */
+type SpitbloodModule = BloodModule & { spit_open(): number; spit_style(id: number, numbers: number, n: number): number; spit_push(id: number, text: number, n: number, last: number): number; spit_next(id: number): number; spit_samples(id: number, out: number, n: number): number };
+type SoundOrder = { id: number; strength: number; metres: number; seed: number; rate: number; said?: SoundSaid };
 type SoundMade = { left: Float32Array<ArrayBuffer>; right: Float32Array<ArrayBuffer>; ms: number };
 type SoundHow = { strength?: number; metres?: number; pan?: number; wait?: boolean };
 type SoundEvent = {
@@ -152,19 +157,32 @@ var Sound = (() => {
     const x = (await WebAssembly.instantiate(Uint8Array.from(atob(text), c => c.charCodeAt(0)), {})).instance.exports as unknown as SoundsModule;
     if (x.__wasm_call_ctors) x.__wasm_call_ctors();
     let at = 0 as At<Float32Array>, held = 0;
-    return (o: SoundOrder): SoundMade => {
+    /** Each line, spoken by Spitblood, without the silence around it. */
+    const spoken = async ({ voice, style, lines }: SoundSaid) => {
+      const answer = await fetch(voice); if (!answer.ok) throw Error(`the narrator is gone: ${answer.status}`);
+      const s = (await WebAssembly.instantiate(await answer.arrayBuffer(), {})).instance.exports as unknown as SpitbloodModule; s.__wasm_call_ctors?.();
+      const put = (b: Uint8Array) => { const p = s.blood_alloc(b.length, 16) >>> 0; new Uint8Array(s.memory.buffer, p, b.length).set(b); return p; };
+      return lines.map(([second, text]) => {
+        const id = s.spit_open(), t = new TextEncoder().encode(text), all: number[] = []; s.spit_style(id, put(new Uint8Array(new Float32Array(style).buffer)), style.length); s.spit_push(id, put(t), t.length, 1);
+        for (let n; n = s.spit_next(id);) { const p = s.blood_alloc(n * 4, 16) >>> 0; s.spit_samples(id, p, n); for (const v of new Float32Array(s.memory.buffer, p, n)) all.push(v); }
+        const loud = (v: number) => Math.abs(v) > .01, last = all.findLastIndex(loud); return [second, new Float32Array(all.slice(Math.max(0, all.findIndex(loud) - 480), last + 2400))] as const;
+      });
+    };
+    return async (o: SoundOrder): Promise<SoundMade> => {
       const start = performance.now(), size = x.sounds_room(o.id, o.rate) * 2;
       if (size > held) { at = (x.blood_alloc(size * 4, 16) >>> 0) as At<Float32Array>; held = size; }
       if (!at) throw Error('out of memory');
       const n = x.sounds_render(o.id, o.strength, o.metres, o.seed, o.rate, at, size);
       if (!n) throw Error(`sound ${o.id} was refused`);
+      // Without the narrator the film still has its music.
+      if (o.said) for (const [second, v] of await spoken(o.said).catch(e => { console.error('narrator', e); return []; })) { const p = (x.blood_alloc(v.length * 4, 16) >>> 0) as At<Float32Array>; if (!p) throw Error('out of memory'); new Float32Array(x.memory.buffer, p, v.length).set(v); x.sounds_speak(p, v.length, second, n, o.rate, at, size); }
       const side = (k: number) => new Float32Array(x.memory.buffer as ArrayBuffer, at + k * n * 4, n).slice();
       return { left: side(0), right: side(1), ms: performance.now() - start };
     };
   };
   /** A worker of its own that calculates sounds one after the other. */
   const workshop = () => {
-    const code = `const ready=(${craft})(${JSON.stringify(WASM)});onmessage=async e=>{try{const r=(await ready)(e.data);postMessage(r,[r.left.buffer,r.right.buffer])}catch(e){postMessage({error:e.message})}}`;
+    const code = `const ready=(${craft})(${JSON.stringify(WASM)});onmessage=async e=>{try{const r=await(await ready)(e.data);postMessage(r,[r.left.buffer,r.right.buffer])}catch(e){postMessage({error:e.message})}}`;
     const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' })), w = new Worker(url);
     const waiting: { done: (m: SoundMade) => void; no: (e: Error) => void }[] = [];
     w.onmessage = e => { const f = waiting.shift()!; if (e.data.error) f.no(Error(e.data.error)); else f.done(e.data); };
@@ -294,11 +312,11 @@ var Sound = (() => {
   const FILM_RATE = 48000, rolls: Record<string, { made: Promise<SoundMade>; whole?: AudioBuffer; loading?: boolean; source?: AudioBufferSourceNode; gain?: GainNode; from: number }> = {};
   /** Lets it fade, so that an echo is not cut off. */
   const fade = (r: (typeof rolls)[string]) => { const now = audio!.currentTime; r.gain?.gain.setTargetAtTime(0, now, .35); r.source?.stop(now + 2); r.source = r.gain = undefined; };
-  const film = (name: string, at: number | null): number | null => {
+  const film = (name: string, at: number | null, said?: SoundSaid): number | null => {
     begin();
     const it = films[name]; if (!it) { complain(`there is no film "${name}"`); return null; }
     let roll = rolls[name];
-    if (!roll) { const own = workshop(); roll = rolls[name] = { from: 0, made: own.make({ id: it.id, strength: 1, metres: 0, seed: 1, rate: FILM_RATE }).finally(own.close) }; roll.made.catch(complain); }
+    if (!roll) { const own = workshop(); roll = rolls[name] = { from: 0, made: own.make({ id: it.id, strength: 1, metres: 0, seed: 1, rate: FILM_RATE, said }).finally(own.close) }; roll.made.catch(complain); }
     if (!allowed() || at === null) { if (roll.source) fade(roll); return null; }
     if (!roll.whole) { if (!roll.loading) { roll.loading = true; roll.made.then(m => buffer(m, FILM_RATE)).then(b => { roll.whole = b; }, complain); } return null; }
     const { audio, out } = speakers(), heard = audio.currentTime - roll.from;

@@ -15,6 +15,7 @@ struct Actor {
 }
 
 pub struct Stage {
+    /// Seconds of the film.
     pub t: f32 = 0.0
     cast: Vec<Actor>
     jump: hoozap_moves.Attack = hoozap_moves.Attack {}
@@ -24,7 +25,7 @@ pub struct Stage {
 const STEP: f32 = 1.0 / 60.0
 /// When he bursts into lightning and how much slower that is seen, and when he calls the lightning down.
 const BURSTS: f32 = 18.10
-const SLOWLY: f32 = 0.32
+const SLOWLY: f32 = 0.62
 const CALLS: f32 = 19.06
 /// How high somebody's middle is above his soles.
 fn Actor.stand(a: Actor) -> f32 { a.bird.body().stand() * a.size }
@@ -51,20 +52,34 @@ pub fn Stage.go(mut s: Stage, dt: f32) {
 }
 
 priv fn Stage.step(mut s: Stage, dt: f32) {
-    let was = s.t
+    let was = story(s.t)
     s.t += dt
-    for i in 0..ALL { s.cast[i].step(i, s.t, dt) }
+    let t = story(s.t)
+    // Where one act follows the other, its clock leaps.
+    let passed = if t - was > 1.0 { dt } else { t - was }
+    for i in 0..ALL {
+        // Whoever carries somebody comes after the chicks in the list, but where he goes does not depend on them.
+        let under: Option<f64> = if cue(i, t).on is .Some(k) { .Some(s.carrier(k, t)) } else { .None }
+        s.cast[i].step(i, t, passed, under)
+    }
     let me = s.cast[PARENT].bird
-    if was < BURSTS && s.t >= BURSTS { s.jump = attack(hoozap_moves.THUNDER, me, [HOME[0] + 1.10, HOME[1] + 2.15, HOME[2] + 11.6]) }
-    if was < CALLS && s.t >= CALLS {
+    if was < BURSTS && t >= BURSTS { s.jump = attack(hoozap_moves.THUNDER, me, [HOME[0] + 1.10, HOME[1] + 2.15, HOME[2] + 11.6]) }
+    if was < CALLS && t >= CALLS {
         let l = s.cast[HUNTER].bird
         s.bolt = attack(hoozap_moves.STRIKE, me, [l.x, l.y + 0.2, l.z])
     }
-    let _ = s.jump.step(mut me, if s.jump.time < hoozap_moves.APART { dt * SLOWLY } else { dt })
+    let _ = s.jump.step(mut me, if s.jump.time < hoozap_moves.APART { passed * SLOWLY } else { passed })
     // While he is lightning it says where he is.
     if s.jump.kind != 0 && s.jump.time < hoozap_moves.APART + hoozap_moves.GONE { s.cast[PARENT].bird = me }
-    let _ = s.bolt.step(mut me, dt)
+    let _ = s.bolt.step(mut me, passed)
     s.cast[PARENT].pose.act(hoozap_moves.Strikes { now: s.bolt })
+}
+
+/// How high the middle of somebody is who carries others: that of his body, and the ground below him.
+priv fn Stage.carrier(s: Stage, k: u64, t: f32) -> f64 {
+    let c = cue(k, t).place
+    let (x, z) = (HOME[0] + c.x.to_f64(), HOME[2] + c.z.to_f64())
+    play.under(x, HOME[1] + 3.0, z).to_f64() + s.cast[k].stand().to_f64()
 }
 
 /// Attack `kind` from him to a place.
@@ -78,7 +93,7 @@ priv fn attack(kind: u32, b: hoozap_moves.Bird, to: [f64; 3]) -> hoozap_moves.At
 priv fn round(yaw: f32, to: f32) -> f32 { let d = to - yaw
     d - std.f32.round(d / std.f32.TAU) * std.f32.TAU }
 
-priv fn Actor.step(mut a: Actor, i: u64, t: f32, dt: f32) {
+priv fn Actor.step(mut a: Actor, i: u64, t: f32, dt: f32, under: Option<f64>) {
     let c = cue(i, t)
     if !c.here { a.here = false
         return }
@@ -93,11 +108,13 @@ priv fn Actor.step(mut a: Actor, i: u64, t: f32, dt: f32) {
         if c.ground { y = (ground + c.place.y).to_f64() }
     }
     if !c.air { y += stand.to_f64() }
+    // Whoever is carried goes up and down with every step.
+    if under is .Some(high) { y = high + c.place.y.to_f64() + 0.03 * std.f64.sin(t.to_f64() * 9.0) }
     let go = math.Vec3.new((x - b.x).to_f32(), (y - b.y).to_f32(), (z - b.z).to_f32()).scale(1.0 / std.f32.max(dt, 0.0001))
     // A cut, or his first picture: he stands there as if he always had.
     let cut = !a.here || go.length() * dt > 1.0
     if cut { go = math.Vec3.new(0.0, 0.0, 0.0) }
-    let flat = std.f32.sqrt(go.x * go.x + go.z * go.z)
+    let flat = if under is .Some(_) { 0.0 } else { std.f32.sqrt(go.x * go.x + go.z * go.z) / std.f32.max(a.size, 1.0) }
     let to = if flat > 0.4 && !c.keeps { std.f32.atan2(go.x, -go.z) } else { c.turn }
     let off = round(b.yaw, to)
     let turns = if cut { off } else { off * hoozap_moves.ease(9.0, dt) }
@@ -138,6 +155,7 @@ priv fn Actor.step(mut a: Actor, i: u64, t: f32, dt: f32) {
     for _ in 0..many {
         let d = if cut { STEP } else { dt }
         if play.walks(b) {
+            if cut && play.long_of(b.form) is .Some(l) { a.limbs = (l.lays)(b) }
             let _ = a.limbs.follow(mut b, hoozap_moves.Attack {}, d)
             a.limbs.pose(mut a.pose, b)
         } else { a.pose.follow(b, hoozap_moves.Wish {}, d) }
@@ -158,9 +176,13 @@ priv fn looks(mut p: hoozap_moves.Pose, i: u64, t: f32) {
         // The other one hangs at his side.
         wing(mut p, 1, over, -1.15, -0.7)
         wing(mut p, 0, over, hoozap_moves.mix(-0.62, 0.72, lifts), hoozap_moves.mix(-0.50, 0.10, lifts))
-        // On the rim he makes himself large, and before he leaps.
-        let large = hump(t, 16.2, 16.9, 30.0, 31.0) * (1.0 - hoozap_moves.smooth(17.35, 17.5, t)) + (if t >= DROPS { 1.0 - hoozap_moves.smooth(22.0, 22.15, t) } else { 0.0 })
-        for k in 0..2u64 { wing(mut p, k, large, 0.55 + 0.05 * std.f32.sin(t * 5.0), 0.15) }
+        // On the rim he makes himself large, and before he leaps. And when he becomes somebody else, his wings open wide.
+        let large = hump(t, 16.2, 16.9, 30.0, 31.0) * (1.0 - hoozap_moves.smooth(17.35, 17.5, t))
+        let opens = hoozap_moves.smooth(RISES_AT - 0.4, 36.8, t)
+        for k in 0..2u64 {
+            wing(mut p, k, large, 0.55 + 0.05 * std.f32.sin(t * 5.0), 0.15)
+            wing(mut p, k, opens, hoozap_moves.mix(0.10, 0.75, opens) + 0.04 * std.f32.sin(t * 3.1), 0.20)
+        }
     }
     // The hungriest begs: wings a little off, trembling.
     if i == HUNGRY { for k in 0..2u64 { wing(mut p, k, 0.55 * hump(t, 4.9, 5.3, 6.8, 7.2), 0.15 + 0.14 * std.f32.sin(t * 44.0), 0.0) } }
@@ -190,9 +212,14 @@ priv fn prowls(mut j: [f32; 40], i: u64, t: f32) {
         j[15] += 0.35 * low * std.f32.sin(t * 15.0)
         j[27] = hoozap_moves.mix(j[27], -0.8, std.f32.max(low, hurt))
     } else if i == WORN {
-        // Heavy on his new paws, then the two taps he has always greeted them with.
-        j[0] -= 0.30 * hump(t, 22.85, 22.95, 23.0, 23.45)
-        let down = hump(t, 23.8, 24.3, 25.6, 26.0)
+        // He hangs there, drops heavily on his new paws, and lifts his head.
+        let hangs = 1.0 - hoozap_moves.smooth(39.1, LANDS, t)
+        let heavy = hump(t, LANDS, LANDS + 0.10, LANDS + 0.35, LANDS + 1.1)
+        j[0] -= 0.34 * heavy
+        j[7] += 0.35 * hangs - 0.40 * heavy
+        j[9] += 0.25 * hangs - 0.10 * heavy
+        // Then the two taps he has always greeted them with.
+        let down = hump(t, 42.5, 43.0, 49.8, 50.0)
         j[7] -= 0.34 * down
         j[9] -= 0.18 * down
         j[27] = hoozap_moves.mix(j[27], 0.35, down)
@@ -202,16 +229,16 @@ priv fn prowls(mut j: [f32; 40], i: u64, t: f32) {
             j[7] -= 0.07 * high }
     }
 }
-/// His two taps at the end, in seconds.
-pub const TAPS: [f32; 2] = [24.5, 25.0]
+/// His two taps in his new body, in seconds.
+pub const TAPS: [f32; 2] = [45.0, 45.5]
 
 test "the trailer runs to its end, and two runs are the same" {
     let (a, b) = (Stage.new(), Stage.new())
-    a.go(20.0)
-    for _ in 0..40 { b.go(0.5) }
+    a.go(30.0)
+    for _ in 0..60 { b.go(0.5) }
     assert (a.t - b.t).abs() < 0.01
     assert (a.cast[PARENT].bird.x - b.cast[PARENT].bird.x).abs() < 0.05
     assert a.jump.kind == hoozap_moves.THUNDER && a.bolt.kind == hoozap_moves.STRIKE
-    a.go(5.9)
+    a.go(11.0)
     assert a.cast[WORN].here && !a.cast[PARENT].here && !a.cast[HUNTER].here
 }

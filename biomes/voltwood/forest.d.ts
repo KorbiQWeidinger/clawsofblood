@@ -61,6 +61,9 @@ declare namespace Forest {
     open(ground: Ground): Promise<void>;
     /** May change the camera's numbers after voltwood_view has written them. */
     view(numbers: Float32Array, w: number, h: number): void;
+    /** For who knows where the camera goes: whether the other biomes shall grow at a place further on, in this picture. The next `view`
+     * is then the one there, and the one after it the real one again. `growing` is how many pieces the last such place still lacked. */
+    ahead?(growing: number): boolean;
     /** Draws into the multisampled picture before the sky and returns how many triangles. Leaves gl as it was, as `light` does. */
     solid(clock: number): number;
     /** Adds light after the sky. */

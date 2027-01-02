@@ -1,0 +1,48 @@
+/// When what happens. Cuts fall on the beat of the music, two beats a second, see sounds/trailer.blood.
+///
+/// The film has two clocks. Seconds of the film are those somebody watches. Up to the end of the fight the story has its own, and
+/// the film lets it run faster or slower, so that a blow can be seen: whoever moves, and the forest around him, slow down together.
+/// From [[CHANGE]] on both are the same.
+namespace trailer
+
+// In the story.
+pub const SHADOW: f32 = 7.0
+pub const DRY: f32 = 10.0
+pub const FLIGHT: f32 = 13.0
+pub const LOOKS_UP: f32 = 15.0
+pub const LEAPS: f32 = 17.0
+pub const STRIKES: f32 = 18.0
+/// The fight is over.
+pub const WINS: f32 = 21.5
+
+// In both.
+pub const CHANGE: f32 = 33.0
+pub const PAWS: f32 = 42.0
+pub const WATER: f32 = 50.0
+pub const FIRE: f32 = 54.0
+pub const ICE: f32 = 58.0
+pub const STONE: f32 = 62.0
+pub const HERD: f32 = 66.0
+pub const GIANT: f32 = 70.0
+pub const TITLE: f32 = 74.0
+pub const ENDS: f32 = 83.0
+
+/// At so many seconds of the film the story has come so far. In between it runs evenly.
+const PACE: [[f32; 2]; 14] = [
+    [0.0, 0.0], [3.0, 3.0], [10.0, SHADOW], [14.5, DRY], [18.0, FLIGHT], [20.5, LOOKS_UP], [23.5, LEAPS], [24.5, 17.76], [25.0, STRIKES],
+    // Lightning takes him out of the jaws, he calls it down, and it hits.
+    [26.6, 18.90], [27.6, 19.10], [29.0, 19.58], [30.2, 19.85], [CHANGE, WINS],
+]
+/// How far the story is after `t` seconds of the film.
+pub fn story(t: f32) -> f32 {
+    if t >= CHANGE { return t }
+    for i in 1..PACE.len() {
+        let (a, b) = (PACE[i - 1], PACE[i])
+        if t < b[0] { return a[1] + (t - a[0]) / (b[0] - a[0]) * (b[1] - a[1]) }
+    }
+    WINS
+}
+
+test "the story never goes back, and stands still nowhere" {
+    for i in 0..(ENDS * 20.0).to_u64() { assert story((i + 1).to_f32() / 20.0) > story(i.to_f32() / 20.0) + 0.005 }
+}

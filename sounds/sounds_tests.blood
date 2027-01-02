@@ -226,3 +226,15 @@ test "Scorpyst's attacks are loudest when they strike" {
         assert part[1] > part[0] * 2.0
     }
 }
+
+test "the film makes room for whoever speaks, and nothing of it gets too loud" {
+    let n = needed(76, 8000.0) - 16
+    let voice: Vec<f32> = []
+    for i in 0..12000 { voice.push(0.3 * std.f32.sin(i.to_f32() * 0.05)) }
+    let out: Vec<f32> = Vec.filled(n * 2, 0.4)
+    speak(voice, 2.0, n, 8000.0, mut out)
+    assert out[8000] == 0.4 && out[n + 8000] == 0.4 && out[n - 1] == 0.4
+    let most: f32 = 0.0
+    for v in out { most = std.f32.max(most, v.abs()) }
+    assert most > 0.5 && most <= CEILING
+}

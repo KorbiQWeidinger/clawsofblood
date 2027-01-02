@@ -50,7 +50,9 @@ declare namespace Lands {
     readonly growing: number;
   }
   /** Where the files of all biomes are, in one folder. */
-  interface Files { base: string; mark: string; /** A file is not there any more. */ gone(): void }
+  interface Files { base: string; mark: string; /** A file is not there any more. */ gone(): void;
+    /** Whether a biome that has come stays, however far away it is. */
+    stay?(biome: number): boolean }
   /** A biome that can be a guest. */
   interface Land {
     /** Its number in biomes/border/border.blood, and the name of its folder. */
@@ -121,7 +123,7 @@ const Lands = async (gl: WebGL2RenderingContext, files: Lands.Files): Promise<La
       for (const p of places) {
         const far = -inside[p.biome - 1];
         if (!p.guest && !p.coming && far < SOON && performance.now() > (p.again ?? 0)) { p.coming = true; p.bring(gl.canvas as HTMLCanvasElement, files.base, files.mark, host).then(w => { p.guest = w.guest!; p.coming = false; }, e => { console.error(e); p.coming = false; p.again = performance.now() + 5000; }); }
-        if (p.guest && far > GONE) { p.guest.stop(); p.guest = undefined; }
+        if (p.guest && far > GONE && !files.stay?.(p.biome)) { p.guest.stop(); p.guest = undefined; }
         if (p.guest) { Object.assign(p.guest.cam, { x: cam.x, y: cam.y, z: cam.z, yaw: cam.yaw, pitch: cam.pitch }); p.guest.clock = clock; p.guest.instant = instant; p.guest.Q.detail = detail; }
       }
     },

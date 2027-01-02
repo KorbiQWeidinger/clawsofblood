@@ -1,0 +1,108 @@
+/// What only the film draws: the black, the shadow of something enormous, and how somebody becomes somebody else.
+namespace trailer
+
+const DARK_F: str = """
+#version 300 es
+precision mediump float; uniform vec4 how; out vec4 o; void main(){ o=how; }
+"""
+
+// The shadow of something enormous that flies over: it lies on everything that has a depth, and ends in a slanting, uneven edge.
+const SHADOW_F: str = """
+#version 300 es
+precision highp float; uniform sampler2D uDepth; uniform vec2 size, deep; uniform vec3 right, up, back, eye; uniform vec2 edge; out vec4 o;
+void main(){
+  float d=texelFetch(uDepth,ivec2(gl_FragCoord.xy),0).r; if(d>=1.) discard;
+  vec2 k=gl_FragCoord.xy/size*2.-1.; vec3 p=eye+(right*k.x+up*k.y-back)*(deep.y/(d*2.-1.+deep.x));
+  float a=edge.x-p.x-.35*abs(p.z-4.)+1.1*sin(p.z*.5)+.5*sin(p.z*1.3+1.);
+  o=vec4(vec3(1.-edge.y*smoothstep(-2.5,2.5,a)*smoothstep(52.,42.,a))+vec3(0.,0.,.03),1.);
+}
+"""
+
+// What the page puts behind the two halves of a creature's own shaders, whose `main` it calls `body_`: see flock.ts. In the game a
+// creature evolves in its own light (creatures/evolutions/wrap.blood). Here one becomes another in the blood of the beaten one.
+const CHANGE_V: str = """
+uniform float aura;
+void main(){
+  body_();
+  if(aura>0.){
+    if(aKind.x>5u||gl_Position.z==2.&&gl_Position.w==1.) gl_Position=vec4(2.,2.,2.,1.);
+    else { vP+=normalize(vN)*aura; gl_Position=mat4(U[0],U[1],U[2],U[3])*vec4(vP,1.); }
+  }
+}
+"""
+const CHANGE_F: str = """
+// How much of him is there, how far he is light, 1 if he is the old one, and the seconds.
+uniform vec4 evolve; uniform float soles; uniform float aura;
+void main(){
+  vec3 n=normalize(vN), v=normalize(EYE-vP); float face=abs(dot(n,v)); if(!(face>=0.&&face<=1.)) face=.6;
+  // The new one grows from his chest outward as the old one runs together there.
+  float far=length((vRest-vec3(0.,.1,.3))*vec3(.9,1.,.75))+(vn(vRest.xy*6.+vRest.z*5.)-.5)*.5, edge=mix(-.3,4.2,evolve.z>.5?evolve.x:evolve.x), ends=evolve.x>=1.?9.:edge-far;
+  if(ends<0.) discard;
+  float heat=evolve.y; const vec3 BLOOD=vec3(.42,.008,.018), EMBER=vec3(.72,.10,.04), CORE=vec3(.95,.62,.42);
+  if(aura>0.){ o=vec4(BLOOD*face*face*heat*(1.-smoothstep(0.,.5,aura))*.22,1.); return; }
+  body_();
+  if(vKind>=14){ o*=1.-heat; return; }
+  if(any(isnan(o.rgb))||any(isinf(o.rgb))) o.rgb=vec3(.1);
+  // The red wells up in him from the chest and runs in waves. Where it has come from it grows hot.
+  float l=dot(o.rgb,vec3(.3,.5,.2)), wave=.5+.5*sin(far*5.-evolve.w*6.+vn(vP.xy*3.)*3.), thick=smoothstep(.15,.95,face), full=smoothstep(0.,.45,heat*1.5-far*.24);
+  vec3 light=mix(mix(vec3(.14,.0,.01),BLOOD,smoothstep(0.,.6,thick)),EMBER,smoothstep(.4,1.,thick)*(.35+.45*wave))+CORE*smoothstep(.75,1.,heat)*pow(thick,4.)*(.05+.25*wave);
+  light*=.55+.75*smoothstep(0.,.35,l); o.rgb=mix(o.rgb,light,full)+EMBER*full*(1.-full)*.9;
+  if(evolve.x<1.){ float hot=exp(-ends*6.); o.rgb=mix(o.rgb,CORE,.6*hot)+EMBER*.35*hot; }
+}
+"""
+
+// The blood that goes round him while he changes: ribbons on their way inward, turning faster the closer they are. `go` says
+// how strong they are, the seconds, and how long ago all of it burst from him: then a ring runs out over the ground. `more` says how
+// far below him that is, and how much of the blood has come to him: before the ribbons it comes in drops, and when it bursts some fall again.
+const RIBBON_V: str = """
+#version 300 es
+precision highp float;
+precision highp int;
+uniform mat4 lens; uniform vec3 at; uniform vec3 go; uniform vec2 more;
+out vec2 vK; out float vA; out float vHot;
+float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+const int LONG=28, MANY=34;
+vec3 ribbon(float n,float s){
+  float a=hash(vec2(n,1.)), b=hash(vec2(n,2.)), c=hash(vec2(n,3.)), u=fract(a+go.y*(.20+.12*b))+s*.16, far=mix(1.55+.5*b,.34,smoothstep(0.,1.,u)), turn=6.2832*c+u*(7.+3.*a)+go.y*.5;
+  return vec3(cos(turn)*far,mix(-.95+.5*c,.35+.9*(b-.5),smoothstep(0.,.9,u))+.12*sin(turn*2.+a*9.),sin(turn)*far);
+}
+void main(){
+  int i=gl_VertexID/6, c=gl_VertexID%6; vec2 k=vec2(c==1||c==2||c==4?1.:-1.,c==2||c==4||c==5?1.:0.); vHot=0.; vA=0.; vK=vec2(k.x,0.); gl_Position=vec4(2.,2.,2.,1.);
+  if(i>=LONG*MANY+96){
+    float n=float(i-LONG*MANY-96), a=6.2832*hash(vec2(n,7.)), b=hash(vec2(n,8.)), h=hash(vec2(n,9.)); vec3 p, d;
+    if(go.z>=0.){
+      float u=go.z*(.8+.4*h); if(u>1.) return; vec3 v0=vec3(cos(a),.35+1.3*b,sin(a))*(1.2+2.6*h); p=v0*u-vec3(0.,3.6*u*u,0.); d=v0-vec3(0.,7.2*u,0.); if(p.y<more.x) return; vA=1.1*(1.-u); vHot=1.-u;
+    } else {
+      float u=(more.y*1.6-b*.6); if(u<=0.||u>=1.) return; float far=mix(1.5+2.2*h,.25,u*u), turn=a+u*2.2; p=vec3(cos(turn)*far,mix(more.x+.1+.9*b,.1,u*u),sin(turn)*far); d=vec3(-cos(turn)-sin(turn)*.6,.25,-sin(turn)+cos(turn)*.6); vA=smoothstep(0.,.15,u)*1.1; vHot=u*.5;
+    }
+    d=normalize(d); vec3 eye=p+at, side=normalize(cross(d,eye)+1e-5); vK=k*vec2(1.,2.)-vec2(0.,1.); gl_Position=lens*vec4(eye+side*k.x*(.012+.014*h)+d*vK.y*(.05+.07*h),1.); return;
+  }
+  if(i>=LONG*MANY){
+    // The ring, flat on the ground.
+    if(go.z<0.||go.z>1.4) return;
+    int j=i-LONG*MANY; float a=6.2832*(float(j)+k.y)/96., r=6.5*(1.-exp(-2.6*go.z)), wide=.10+.9*go.z; vec3 p=at+vec3(cos(a)*(r+k.x*wide),more.x,sin(a)*(r+k.x*wide));
+    vA=.9*pow(1.-go.z/1.4,2.); vHot=1.-go.z; gl_Position=lens*vec4(p,1.); return;
+  }
+  if(go.x<=.003) return;
+  float n=float(i/LONG), s=(float(i%LONG)+k.y)/float(LONG), u=fract(hash(vec2(n,1.))+go.y*(.20+.12*hash(vec2(n,2.)))); vec3 p=at+ribbon(n,s), d=ribbon(n,s+.02)-ribbon(n,s-.02);
+  vec3 side=normalize(cross(d,p)+1e-5); float wide=(.008+.020*hash(vec2(n,5.)))*sin(3.14159*s); p+=side*k.x*wide;
+  vA=go.x*smoothstep(0.,.15,u)*smoothstep(1.,.85,u)*sin(3.14159*s)*(.6+.8*hash(vec2(n,6.))); vHot=smoothstep(.5,1.,u+s*.16); gl_Position=lens*vec4(p,1.);
+}
+"""
+const RIBBON_F: str = """
+#version 300 es
+precision highp float; in vec2 vK; in float vA; in float vHot; out vec4 o;
+void main(){ float g=(1.-vK.x*vK.x)*(1.-vK.y*vK.y); o=vec4((mix(vec3(.55,.006,.02),vec3(.75,.10,.04),vHot)+vec3(.8,.4,.25)*pow(g,8.)*.35*vHot)*g*vA*.55,1.); }
+"""
+
+fn own_shader(n: u32) -> str {
+    match n {
+        0 => DARK_F.clone(),
+        1 => SHADOW_F.clone(),
+        2 => CHANGE_V.clone(),
+        3 => CHANGE_F.clone(),
+        4 => RIBBON_V.clone(),
+        5 => RIBBON_F.clone(),
+        _ => "",
+    }
+}
