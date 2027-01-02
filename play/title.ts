@@ -218,7 +218,7 @@ const Title = (() => {
   const ready = () => kind === 'title' && since >= RESTED;
   /** A fight with others waits for him. */
   const owes = () => { const f = friends(); return !!f?.agreed && f.owed !== null; };
-  const tell = () => { const f = friends(); told.textContent = Collection.sealed ? 'This page is older than your progress. Nothing is lost, but nothing new is kept.' : [owes() ? 'Your fight goes on.' : f?.offered ? f.offered.startsWith('friendly') ? 'You are invited to a friendly game.' : 'You are invited to a private game.' : '', f && !f.agreed ? `${f.offered ? '' : 'Multiplayer: '}${f.words}` : ''].filter(Boolean).join(' '); many.textContent = f?.agreed && f.total ? `${f.total.toLocaleString('en')} online` : ''; };
+  const tell = () => { const f = friends(); told.textContent = Collection.sealed ? 'This page is older than your progress. Nothing is lost, but nothing new is kept.' : [owes() ? 'Your fight goes on.' : f?.offered && !joins.hidden ? f.offered.startsWith('friendly') ? 'You are invited to a friendly game.' : 'You are invited to a private game.' : '', f && !f.agreed ? `${joins.hidden ? 'Multiplayer: ' : ''}${f.words}` : ''].filter(Boolean).join(' '); many.textContent = f?.agreed && f.total ? `${f.total.toLocaleString('en')} online` : ''; };
   /** The choices that are there: campaign or multiplayer, then which game with others; or the private one whose link was opened or in which he was beaten. */
   const choices = (...all: HTMLButtonElement[]) => { for (const b of [offline, online, open_, shut, joins, back]) b.hidden = !all.includes(b); };
   const at = (e: HTMLButtonElement) => { tell(); e.focus({ preventScroll: true }); glide.to(e, true); };
