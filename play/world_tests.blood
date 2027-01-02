@@ -519,6 +519,20 @@ test "the one world: through a fire portal a snake passes over the land without 
         }
         let gone = std.f64.sqrt((b.x - a.from[0]) * (b.x - a.from[0]) + (b.z - a.from[2]) * (b.z - a.from[2])).to_f32()
         assert (gone - a.far).abs() < 1.2
+        // Both rings stand on the land, and it covers nothing of them to the left and right.
+        let wide = slizzle_moves.ring_wide(m.own.slizzle.body.stage)
+        let (sn, cs) = std.f32.sin_cos(m.own.slizzle.act.yaw)
+        for k in 0..2u64 {
+            let ring = m.own.slizzle.act.ring(m.own.slizzle.body.stage, k)
+            if k == 0 { assert (under(ring[0], ring[1] + 0.3, ring[2]).to_f64() - ring[1]).abs() < 0.35 }
+            if m.own.slizzle.act.lifts[k] >= wide * 0.6 { continue }
+            for i in 0..13 {
+                let d = (i.to_f32() / 6.0 - 1.0) * wide
+                let low = ring[1] + (wide * slizzle_moves.RING_HIGH + m.own.slizzle.act.lifts[k] - std.f32.sqrt(wide * wide - d * d)).to_f64()
+                let land = under(ring[0] + (cs * d).to_f64(), low + 0.5, ring[2] - (sn * d).to_f64()).to_f64()
+                assert land < low + 0.15 || land > low + 5.0
+            }
+        }
         // The part of its body that lies in the second ring lies on the ground below it.
         let ring = m.own.slizzle.act.ring(m.own.slizzle.body.stage, 1)
         let near: f64 = 99.0

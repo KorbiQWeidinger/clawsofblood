@@ -143,6 +143,19 @@ priv fn goes_over(x: f64, y: f64, z: f64) -> f64 {
     if (high - y).abs() > slizzle_moves.DROPS.to_f64() { y } else { high }
 }
 
+/// How much higher than on flat land a ring across direction `yaw` has to stand at `at`, so that the land to its left and right hides
+/// nothing of it. It reaches `wide` metres from its middle. A wall beside it lifts it only a little.
+priv fn clears_land(at: [f64; 3], yaw: f32, wide: f32) -> f32 {
+    let (sn, cs) = std.f32.sin_cos(yaw)
+    let most: f32 = 0.0
+    for i in 0..9 {
+        let d = (i.to_f32() / 4.0 - 1.0) * wide
+        let land = (goes_over(at[0] + (cs * d).to_f64(), at[1], at[2] - (sn * d).to_f64()) - at[1]).to_f32()
+        most = std.f32.max(most, land + std.f32.sqrt(std.f32.max(wide * wide - d * d, 0.0)) - wide)
+    }
+    std.f32.min(most, wide * 0.6)
+}
+
 /// How high the land lies where a dash over it comes to `to`, from `from` at the height of his soles.
 fn comes_out(from: [f64; 3], to: [f64; 3]) -> f64 {
     let (dx, dz) = (to[0] - from[0], to[2] - from[2])
@@ -285,7 +298,7 @@ priv fn Limbs.snake_takes(mut m: Limbs, a: hoozap_moves.Attack, dt: f32) {
     m.own.slizzle.act = fire(a, m.own.slizzle.body.out)
     m.own.slizzle.act.time = std.f32.max(0.0, a.time - dt)
     m.own.slizzle.act.from = [m.own.slizzle.body.x, m.own.slizzle.body.y, m.own.slizzle.body.z]
-    if leaps_with(a) && a.way.y >= 0.0 { m.leaps += 1 }
+    m.leapt(a)
 }
 
 /// A leap carries him. The land stops him where it reaches higher than he thought.
@@ -616,7 +629,11 @@ pub fn fire(a: hoozap_moves.Attack, out: f32) -> slizzle_moves.Attack {
         if made.at[1] - high.to_f64() < DEEPEST { made.ground = .Some(high.to_f64()) }
     }
     // Whoever vanishes comes out where the land is.
-    if a.of.vanishes && !made.leaps { made.ground = .Some(comes_out([s.x, s.y, s.z], made.ring(s.stage, 1))) }
+    if a.of.vanishes && !made.leaps {
+        made.enters = .Some(comes_out([s.x, s.y, s.z], made.ring(s.stage, 0)))
+        made.ground = .Some(comes_out([s.x, s.y, s.z], made.ring(s.stage, 1)))
+        for k in 0..2u64 { made.lifts[k] = clears_land(made.ring(s.stage, k), made.yaw, slizzle_moves.ring_wide(s.stage) * slizzle_moves.RING_HIGH) }
+    }
     made.past = past
     // When a shot arrives the rules of its type say, so what is seen arrives then.
     if a.of.place == hoozap_moves.SHOT && a.of.parts == 1 { made.due = lands(a, 0) }

@@ -153,6 +153,32 @@ test "a snake goes into the one ring and comes out of the other, whole at both e
     }
 }
 
+test "a ring of the portal stands across the way in every direction: whole above the ground on a level one, level over the snake on one straight up" {
+    for stage in 1..FORMS {
+        for (leaps, x, y, z) in [(false, 0.0f32, 0.0f32, 1.0f32), (true, 1.0, 0.0, 0.0), (true, 0.6, 0.8, 0.0), (true, 0.0, -0.8, 0.6), (true, 0.0, 1.0, 0.0), (true, 0.0, -1.0, 0.0)] {
+            let s = Snake.at(stage, 0.0, 0.0, 0.0, std.f32.atan2(x, z))
+            let way = math.Vec3.new(x, y, z)
+            let a = if leaps { Attack {}.leap(FIRE_PORTAL, s, way, 25.0) } else { Attack {}.begin(FIRE_PORTAL, s, [0.0, 0.0, 9.0], 25.0) }
+            a.time = 0.8
+            let l = Lights {}
+            a.show(s, mut l)
+            let rings: u64 = 0
+            for i in 0..l.n {
+                let o = i * LIGHT
+                if l.all[o] != GATE { continue }
+                let p = a.ring(stage, rings)
+                let up = math.Vec3.new(l.all[o + 4] - p[0].to_f32(), l.all[o + 5] - p[1].to_f32(), l.all[o + 6] - p[2].to_f32())
+                // Its middle is beside the way of the feet, on the side of the snake's back, and no nearer than the ring is wide.
+                assert (math.Vec3.new(l.all[o + 8], l.all[o + 9], l.all[o + 10]).sub(way)).length() < 0.001
+                assert up.dot(way).abs() < 0.001 && (up.length() - ring_wide(stage) * RING_HIGH).abs() < 0.001 && up.length() > l.all[o + 7] * 1.1
+                if y == 0.0 { assert up.y > l.all[o + 7] * 1.1 }
+                rings += 1
+            }
+            assert rings == 2
+        }
+    }
+}
+
 test "every attack has its place and its facts, and all begin with the same four" {
     for place in 0..4u32 { assert facts(FIRST[place.to_u64()]).place == place && facts(FIRST[place.to_u64()]).level == 1 && form(0).can(FIRST[place.to_u64()]) }
     for kind in FIRST_KIND..FIRST_KIND + KINDS {

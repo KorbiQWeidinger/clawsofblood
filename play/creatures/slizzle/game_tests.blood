@@ -181,6 +181,35 @@ test "in the air a lunge goes up with the flap button, each further one costs tw
     }
 }
 
+test "whoever can't fly rises at most 12 m with one dash and at most 50 m with a chain of them, however far the dash reaches" {
+    for kind in [slizzle_moves.BLAZE_LUNGE, slizzle_moves.FIRE_PORTAL] {
+        let (b, m, floor) = snake_at(7, 0.0, 0.0)
+        assert !can_fly(b.form, border.here(b.x, b.z)) && form_of(b.form).leaps_to == 50.0 && rules.RISE == 12.0
+        wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 0.2)
+        let a = hoozap_moves.Attack { mark: 5 }
+        let ground = b.y
+        wait(mut m, mut b, a, hoozap_moves.Wish { flap: 1.0 }, mut floor, 0.2)
+        b.reserve = 100000.0
+        let (most, rose, cast): (f64, f64, u32) = (0.0, 0.0, 0)
+        for _ in 0..12u32 {
+            b.stamina = 1.0
+            let y = b.y
+            if !launch(mut a, mut b, m, kind, mut floor, Wood {}, hoozap_moves.Wish { flap: 1.0 }, []) { break }
+            cast += 1
+            let steps: u32 = 0
+            while (a.time < facts(kind).busy + 0.01 || m.own.slizzle.up > 0.0) && steps < 400 {
+                goes_on(mut m, mut b, mut a, mut floor)
+                most = std.f64.max(most, b.y - ground)
+                rose = std.f64.max(rose, b.y - y)
+                steps += 1
+            }
+        }
+        assert rose < 12.2 && rose > 9.0
+        // The chain ends under the ceiling, and it does get close to it.
+        assert cast >= 4 && cast < 12 && most < 50.2 && most > 44.0
+    }
+}
+
 test "a lunge leaps at a bird above it and comes down on somebody below, and then it falls" {
     for high in [-6.0f64, 5.0, 7.0] {
         let (b, m, floor) = snake_at(8, 0.0, 0.0)
@@ -326,7 +355,9 @@ test "a fire portal is a dash like every other: its way, its price and its leaps
             let w = hoozap_moves.Wish { go: 1.0, aim: 0.0, flap, dive }
             let free = m.snake_free(mut floor, Wood {}, 0.0, of.reach)
             assert launch(mut a, mut b, m, slizzle_moves.FIRE_PORTAL, mut floor, Wood {}, w, [l])
-            assert a.aimed == 0 && leaps_with(a) == air && a.far == (if air { of.reach } else { free })
+            assert a.aimed == 0 && leaps_with(a) == air
+            // Up it reaches only as far as one dash may lift him.
+            if flap > 0.0 { assert a.far * a.way.y < rules.RISE && a.far * a.way.y > rules.RISE - 3.0 } else { assert a.far == (if air { of.reach } else { free }) }
             assert if flap > 0.0 { a.way.y > 0.9 } else if dive > 0.0 { a.way.y < -0.7 } else { a.way.y == 0.0 }
             // What leads up or goes on level in the air costs twice as much each further time.
             assert ((1.0 - b.stamina) * 100.0 - of.cost * (if air && dive == 0.0 { 2.0 } else { 1.0 })).abs() < 0.001

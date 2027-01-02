@@ -24,7 +24,7 @@ Plugs.add({
   layer: 0,
   // The fires of all snakes: flames lie over the picture, their light is added.
   attacks({ gl, x, program, shader, scene, room, dye }) {
-    const FIRE = 146, MOST = 12, CORNERS = 4608, at = room<Float32Array>(MOST * FIRE * 4), whoseAt = room<Uint32Array>(MOST * 4), none = gl.createVertexArray(), burn = program(shader(0), scene(shader(1))), { u } = burn;
+    const FIRE = 146, MOST = 12, CORNERS = 4608, /** Mirrored in creatures/slizzle/moves/attack.blood. */ LIGHT = 12, GATE = 2, at = room<Float32Array>(MOST * FIRE * 4), whoseAt = room<Uint32Array>(MOST * 4), none = gl.createVertexArray(), burn = program(shader(0), scene(shader(1))), { u } = burn;
     // Drawn once with nothing in it, so that the first fire of a fight does not hold up the picture.
     gl.useProgram(burn.p); gl.bindVertexArray(null); gl.drawArrays(gl.TRIANGLES, 0, 3);
     return f => {
@@ -32,6 +32,13 @@ Plugs.add({
       const all = new Float32Array(x.memory.buffer as ArrayBuffer, at, fires * FIRE).slice(), whose = new Uint32Array(x.memory.buffer, whoseAt, fires).slice();
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.useProgram(burn.p); gl.bindVertexArray(none); gl.uniformMatrix4fv(u('lens'), false, f.lens); gl.uniform3f(u('eye'), 0, 0, 0); gl.uniform1f(u('now'), f.clock % 1000); gl.uniform1f(u('scene'), 1); gl.uniform3f(u('world'), f.cam.x % 512, 0, f.cam.z % 512);
       for (let i = 0; i < fires; i++) { const one = all.subarray(i * FIRE, i * FIRE + FIRE); gl.uniform4fv(u('kin'), dye(whose[i], one[1])); gl.uniform4fv(u('L'), one.subarray(2)); gl.drawArrays(gl.TRIANGLES, 0, CORNERS * one[0]); }
+      // A ring of fire stands before the mist behind it, which is laid over the picture later and goes by how far away things are.
+      const gates: number[] = []; for (let i = 0; i < fires; i++) for (let k = 0; k < all[i * FIRE]; k++) { const a = i * FIRE + 2 + k * LIGHT; if (all[a] === GATE) gates.push(...all.subarray(a, a + LIGHT)); }
+      if (gates.length) {
+        gl.colorMask(false, false, false, false); gl.depthMask(true); gl.uniform1f(u('firm'), .5);
+        for (let i = 0; i < gates.length; i += FIRE - 2) { const some = gates.slice(i, i + FIRE - 2); gl.uniform4fv(u('L'), some); gl.drawArrays(gl.TRIANGLES, 0, CORNERS * some.length / LIGHT); }
+        gl.uniform1f(u('firm'), 0); gl.depthMask(false); gl.colorMask(true, true, true, true);
+      }
       gl.bindVertexArray(null); gl.blendFunc(gl.ONE, gl.ONE);
     };
   },
