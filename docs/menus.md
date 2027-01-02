@@ -47,7 +47,7 @@ One look for the game and every page, chosen by Korbi on 30 December 2026: thin 
 
 ## The game's menu
 
-`play/menu.ts`. The game goes on while it is open: your creature flies by itself, and the camera goes round to its front. It opens with a press on the drop your creature looks out of, with Esc on a keyboard and with Options on a controller.
+`play/menu.ts`. In the campaign the world stands still while it is open (`cam.still` in `play/host.ts`, and with it the forest's clock). In multiplayer the game goes on and your creature flies by itself. In both the camera goes round to its front. It opens with a press on the drop your creature looks out of, with Esc on a keyboard and with Options on a controller.
 
 - **Your creature looks out of a drop at the top right** while you play, with the drops for level, stamina and health around it (`#open`, `Rings.me`). A press on it opens the menu, so a finger needs no other button. It fills the round part of its drop and is cut off by the glass, not by a frame.
 - **Opening it pulls the world into a large drop**, the one of the title (`Drop.step(dt, Menu.isOpen)`, hung by `Menu.front`): your creature is seen in it, live, and the rest is dark with blood in the colour of your creature (`DARK_F` in `engine/drops/look.blood`, drawn by `Rings.draw`). Glass panes on it are dark too, and the selection glows in the colour of the blood (`--blood`).

@@ -151,7 +151,7 @@ test "while the menu is open he flies by himself, stays up and near, and fights 
     let now: [f32; 9] = [0.0; 9]
     for i in 0..3600u64 {
         let k = std.f32.min(1.0, i.to_f32() / 33.0)
-        front(id, k, 0.0, 0.4, 1.9, 0.8)
+        front(id, k, 0.0, 0.4, 1.9, 0.8, 0.0)
         alone(id, flock, 0, k)
         fly(id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0 / 60.0, i.to_f64() / 60.0, 1.6)
         wild_step(flock, id, 1.0 / 60.0, i.to_f64() / 60.0, 1000.0 + i.to_f64() / 60.0)
@@ -160,6 +160,29 @@ test "while the menu is open he flies by himself, stays up and near, and fights 
         where_(id, mut at)
         assert at[1].to_f32() > height(at[0], at[2], SEA) + 1.0
     }
+    end(id)
+}
+
+/// How far the camera is from him.
+priv fn seat_off(id: u64) -> f64 { std.hot.try_with_box<Flight, f64>(id) { f => std.f64.sqrt((f.camera.x - f.bird.x) * (f.camera.x - f.bird.x) + (f.camera.y - f.bird.y) * (f.camera.y - f.bird.y) + (f.camera.z - f.bird.z) * (f.camera.z - f.bird.z)) } ?? 0.0 }
+
+test "while the world stands still he stays where he is, and the camera still finds its distance when he changes" {
+    let id = start(0.0, 17.0, 34.0, 0.0, 1.6)
+    let at: [f64; 5] = [0.0; 5]
+    let was: [f64; 5] = [0.0; 5]
+    fly(id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0 / 60.0, 0.0, 1.6)
+    where_(id, mut was)
+    front(id, 1.0, 0.0, 0.0, 1.1, 1.1, 0.0)
+    fly(id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.6)
+    let small = seat_off(id)
+    become(id, 2)
+    for _ in 0..180u64 {
+        front(id, 1.0, 0.0, 0.0, 1.1, 1.1, 1.0 / 60.0)
+        fly(id, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.6)
+    }
+    where_(id, mut at)
+    assert at == was
+    assert seat_off(id) > small * 1.4
     end(id)
 }
 

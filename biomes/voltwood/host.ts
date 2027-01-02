@@ -629,7 +629,7 @@
     };
     const tick = (now: number) => {
       requestAnimationFrame(tick);
-      const gap = last ? now - last : 16, dt = Math.min(.1, gap / 1000), start = performance.now(); last = now; clock += dt; cam.step(dt, clock);
+      const gap = last ? now - last : 16, dt = Math.min(.1, gap / 1000), start = performance.now(); last = now; if (!cam.still) clock += dt; cam.step(dt, clock);
       const r = Math.min(small ? 1.76 : 3, devicePixelRatio || 1) * Q.scale, w = Math.max(2, Math.round(canvas.clientWidth * r)), h = Math.max(2, Math.round(canvas.clientHeight * r));
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
       if (!shown) {

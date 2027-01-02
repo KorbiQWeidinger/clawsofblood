@@ -1,6 +1,6 @@
 // The menu, one screen: your creature with its values and its looks, and below that the few rows there are. Nothing
-// belongs here that Korbi has not asked for. The game goes on while it is open: your creature turns to you and
-// flies by himself. Every button works with a finger, a mouse, the keyboard and a controller,
+// belongs here that Korbi has not asked for. Your creature turns to you while it is open. In the campaign the world
+// stands still meanwhile, in multiplayer he flies on by himself. Every button works with a finger, a mouse, the keyboard and a controller,
 // because Look.glide moves the selection. A script loaded after this one adds a page of its own with `Menu.add`.
 
 /** A page of the menu, with a row on its first screen. */

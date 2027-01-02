@@ -49,6 +49,8 @@ pub struct Flight {
     hold: Hold = Hold {}
     /// How far the camera has gone round to his front, and where he stands in the picture then.
     turned: f32 = 0.0
+    /// Seconds the camera has for him while the world stands still, used up by the next [[fly]].
+    idle: f32 = 0.0
     free: hoozap_moves.Free = hoozap_moves.Free { x: 0.0, y: 0.0, wide: 2.0, high: 2.0 }
     strikes: hoozap_moves.Strikes = hoozap_moves.Strikes {}
     /// Crystals to practise on, at most `CRYSTALS`. There are none unless the page asks for them.
@@ -353,8 +355,10 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
         if dt > 1.0e-6 || f.swing > 0.0 || f.turned > 0.0 {
             if dt <= 1.0e-6 { f.camera.follow(f.looked_at(), [0.0, 0.0], aspect, 0.0) }
             swung(mut f.camera, f.left_behind(), f.swing)
+            f.camera.suits(f.bird, f.idle)
             if f.turned > 0.0 { f.camera.front(f.left_behind(), f.turned, f.free, aspect) }
-            keep_clear(mut f, dt)
+            keep_clear(mut f, dt + f.idle)
+            f.idle = 0.0
         }
         true
     }
@@ -439,11 +443,13 @@ pub fn attack(id: u64, button: u32) -> u32 {
 }
 
 /// For the menu: how far the camera goes round to his front, `k` from 0 to 1, and which part of the picture is free for
-/// him, see `Camera.front`. It holds from the next [[fly]] on.
+/// him, see `Camera.front`. It holds from the next [[fly]] on. While the world stands still `idle` are the seconds that
+/// passed for the camera alone, so that it still finds its distance when he changes and comes past what is in its way.
 @export("play_front")
-pub fn front(id: u64, k: f32, x: f32, y: f32, wide: f32, high: f32) -> u32 {
+pub fn front(id: u64, k: f32, x: f32, y: f32, wide: f32, high: f32, idle: f32) -> u32 {
     let ok = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
         f.turned = k
+        f.idle = std.f32.clamp(idle, 0.0, 0.1)
         f.free = hoozap_moves.Free { x, y, wide, high }
         true
     }
@@ -1562,5 +1568,5 @@ pub fn root(flag: u32) -> u32 {
     let _ = others_see(all, id, 1.0, mut nums, mut three, mut wide)
     kept_close(kept_open(wide, 0, 0))
     end(start(0.0, 0.0, 0.0, 0.0, 1.0))
-    fly(id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0) + turn_camera(id, 0.0, 0.0, 1.0, 1.0) + front(id, 0.0, 0.0, 0.0, 1.0, 1.0) + alone(id, f, all, 0.0) + others_friendly(all, 0) + become(id, 0) + strength(id, 1, 100, 1.0) + evolve(id, 0.0, 1.0, 0.0, 0.0, 1.0) + body(id, 0, 0.3, 1.0, 1.0, mut nums) + state(id, f, all, mut nums) + see(id, 1.0, mut nums, mut wide) + wood(id, wide) + where_(id, mut wide) + title(id, 0.0, 0.0, 1.0, 0) + field(mut nums, 0, 0, 1.0) + wells(mut nums, [], 0, 0, 0, 1.0) + drips(mut nums, [], 0, 0.0, 0) + parting(id, 0.0, 0.0, 1.0, 0).to_u32() + hang(id, 0.0, 1.0) + ride_into(mut nums, 0.0, 0.0) + birth_into(mut nums, 0.0, 0) + swing(id, 0.0) + spawn(mut wide, [], 0, 1) + beside(mut wide, 0, 0.0, 0.0, 0.0, 0, 1) + land(0, mut wide, 1) + vessels_into(mut nums, 0.0, 0.0, 0.0, 1) + stroke_into(mut nums, 1) + ground_at(0.0, 0.0, 0.0).to_u32() + wild + kept + shader_text(0, mut text) + attack(id, 1) + choose_attacks(id, 0, 0, 0, 0, 1) + kept_try(0, 1, 1).to_u32() + strikes(id, mut nums) + practise(id) + zoom(id, 1.0).to_u32()
+    fly(id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0) + turn_camera(id, 0.0, 0.0, 1.0, 1.0) + front(id, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0) + alone(id, f, all, 0.0) + others_friendly(all, 0) + become(id, 0) + strength(id, 1, 100, 1.0) + evolve(id, 0.0, 1.0, 0.0, 0.0, 1.0) + body(id, 0, 0.3, 1.0, 1.0, mut nums) + state(id, f, all, mut nums) + see(id, 1.0, mut nums, mut wide) + wood(id, wide) + where_(id, mut wide) + title(id, 0.0, 0.0, 1.0, 0) + field(mut nums, 0, 0, 1.0) + wells(mut nums, [], 0, 0, 0, 1.0) + drips(mut nums, [], 0, 0.0, 0) + parting(id, 0.0, 0.0, 1.0, 0).to_u32() + hang(id, 0.0, 1.0) + ride_into(mut nums, 0.0, 0.0) + birth_into(mut nums, 0.0, 0) + swing(id, 0.0) + spawn(mut wide, [], 0, 1) + beside(mut wide, 0, 0.0, 0.0, 0.0, 0, 1) + land(0, mut wide, 1) + vessels_into(mut nums, 0.0, 0.0, 0.0, 1) + stroke_into(mut nums, 1) + ground_at(0.0, 0.0, 0.0).to_u32() + wild + kept + shader_text(0, mut text) + attack(id, 1) + choose_attacks(id, 0, 0, 0, 0, 1) + kept_try(0, 1, 1).to_u32() + strikes(id, mut nums) + practise(id) + zoom(id, 1.0).to_u32()
 }
