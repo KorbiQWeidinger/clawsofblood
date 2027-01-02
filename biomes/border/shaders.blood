@@ -133,8 +133,9 @@ pub fn skies(biome: u32) -> str {
 /// For the shaders of a biome's sky and of whatever shines by itself, which stay as they are and are only weighed.
 pub fn apart(biome: u32) -> str {
     if !OPEN { return ALONE }
-    let unit = LOOKS[(biome - 1).to_u64()].unit
-    "#define OPEN\n#define OWN S$biome\nconst float UNIT=$unit;\n${world()}$INK"
+    let l = LOOKS[(biome - 1).to_u64()]
+    // Its sun or moon stands where the mixed light comes from, so that two biomes show one disc between them and not two.
+    "#define OPEN\n#define OWN S$biome\nconst float UNIT=${l.unit};\n${world()}$INK#undef ${l.way}\n#define ${l.way} B[27].xyz\n"
 }
 
 /// For a sky, behind [[apart]] and the common part of its biome: `bEnds` lets it sink into the haze that all share.
