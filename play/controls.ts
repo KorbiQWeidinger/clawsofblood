@@ -132,8 +132,11 @@ const Controls = (canvas: HTMLCanvasElement) => {
   addEventListener('blur', release);
 
   const on = (...codes: string[]) => codes.some(c => keys.has(c)) ? 1 : 0;
-  /** How fast a right stick turns the view, to the side and up, as angles in a second. */
-  const TURNS = [2.6, 1.9];
+  /**
+   * How fast a right stick turns the view, to the side and up, as angles in a second: that of a controller, and the one under a thumb, which
+   * is calmer because a thumb on glass is at its end much sooner (Korbi, 2 January 2027: "a bit too responsive").
+   */
+  const TURNS = [2.6, 1.9], CALMER = .65;
   // A small push steers finely, a full one all the way.
   const bent = (v: number) => { const a = Math.abs(v); return a < .12 ? 0 : Math.sign(v) * ((a - .12) / .88) ** 1.35; };
   const pad = () => { try { return [...navigator.getGamepads()].find(g => g?.connected && g.mapping === 'standard') ?? null; } catch { return null; } };
@@ -145,7 +148,7 @@ const Controls = (canvas: HTMLCanvasElement) => {
     asked(dt: number): Asked {
       const w = { turn: on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), climb: on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'), flap: on('Space'), dive: on('ShiftLeft', 'ShiftRight'), lookX: look.x, lookY: look.y, zoom: look.zoom, attack: 0 };
       look.x = look.y = 0; look.zoom = 1;
-      w.turn += bent(stick.x); w.climb += bent(stick.y); w.lookX += bent(view.x) * TURNS[0] * dt; w.lookY += bent(view.y) * TURNS[1] * dt;
+      w.turn += bent(stick.x); w.climb += bent(stick.y); w.lookX += bent(view.x) * TURNS[0] * CALMER * dt; w.lookY += bent(view.y) * TURNS[1] * CALMER * dt;
       for (const t of thumbs.values()) if (t.role === 'a') w.flap = 1; else if (t.role === 'b') w.dive = 1;
         // Pushed up and then held still, it was no flick.
         else if (t.role === 'view') { if (!t.looks && performance.now() - t.since > FLICK + 90) { t.looks = true; tilt(t, view); } } else if (t.role === 'right') {
