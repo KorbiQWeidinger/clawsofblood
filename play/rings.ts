@@ -15,8 +15,8 @@ type RingValue = {
   /** It does not come back where he is: its mark is crossed out. */
   stopped?: boolean;
 };
-/** Seconds since somebody was hit, and how many times as much as an even hit it took; and seconds since an attack at him hit nobody. */
-type Hit = { since: number; met: number; slipped: number };
+/** Seconds since somebody was hit, and how much health that attack took; and seconds since an attack at him hit nobody. */
+type Hit = { since: number; took: number; slipped: number };
 /** One of the six values a point can go into. Only health and stamina run low, so only they have a drop. */
 type Value = { name: string; on: Power; ring?: Ring; value: number; end: number };
 
@@ -85,27 +85,27 @@ const Rings = (() => {
     return box;
   };
   /**
-   * How a hit met the element of whoever it hit, see `Fighter.met` in play/fight.blood: for a moment `1.25×` or `0.8×` stands in
-   * place of the level, green when that is good for the player and red when it is bad. After an even hit there is nothing.
-   * After an attack at him that hit nobody it is `miss`.
+   * What an attack took from somebody, see `Fighter.took` in play/fight.blood: for a moment it stands in red in place of the
+   * health that is left (Korbi, 2 January 2027). After an attack at him that hit nobody it is `miss`, green when that is good
+   * for the player and red when it is bad.
    */
   const MOMENT = 1.2;
-  const factor = (e: HTMLElement, level: number, hit: Hit | undefined, mine: boolean) => {
-    const miss = !!hit && hit.slipped < Math.min(MOMENT, hit.since), on = miss || !!hit && hit.since < MOMENT && Math.abs(hit.met - 1) > .01, text = miss ? 'miss' : on ? `${Number(hit!.met.toFixed(2))}×` : String(level), good = on && (miss ? mine : (hit!.met > 1) !== mine), b = e.lastElementChild!;
-    if (b.textContent !== text) b.textContent = text; e.classList.toggle('good', good); e.classList.toggle('bad', on && !good);
+  const factor = (e: HTMLElement, left: number, hit: Hit | undefined, mine: boolean) => {
+    const miss = !!hit && hit.slipped < Math.min(MOMENT, hit.since), on = miss || !!hit && hit.since < MOMENT && hit.took > 0, text = miss ? 'miss' : on ? `−\u200a${hit!.took}` : String(left), good = miss && mine, b = e.lastElementChild!;
+    if (b.textContent !== text) b.textContent = text; e.classList.toggle('good', good); e.classList.toggle('bad', miss && !good); e.classList.toggle('hurt', on && !miss);
   };
   /** The same for the player, called in every picture. */
-  const struck = (hit: Hit) => { const v = now.level; if (v) factor(at('level'), v.shown ?? 0, hit, true); };
-  /** A small drop to put beside somebody else: the number is the level, the blood what is left of the health, 0 to 1. `who` it is about, if that can change. */
+  const struck = (hit: Hit) => { const v = now.health; if (v) factor(at('health'), Math.round(v.of![0]), hit, true); };
+  /** A small drop to put beside somebody else: the number is the health that is left, `part` the same from 0 to 1 for the blood. `who` it is about, if that can change. */
   const small = (look: string) => {
     const e = document.createElement('div'); let last = '', whose = 0; e.className = `ring ${look}`; e.innerHTML = '<b></b>';
-    return { e, set(level: number, health: number, hit?: Hit, who = 0) { factor(e, level, hit, false); fill(e, RED, health, who !== whose); whose = who; const p = percent({ part: health }), key = `${level} ${p}`; if (key === last) return; last = key; e.setAttribute('aria-label', `Level ${level}, health ${p}`); } };
+    return { e, set(health: number, part: number, hit?: Hit, who = 0) { factor(e, health, hit, false); fill(e, RED, part, who !== whose); whose = who; const key = `Health ${health}`; if (key === last) return; last = key; e.setAttribute('aria-label', key); } };
   };
   const foe = () => small('foe');
-  /** What stands above another person: the name, if there is one, and the same drop with a yellow level. */
+  /** What stands above another person: the name, if there is one, and the same drop with a yellow number. */
   const person = () => {
     const e = document.createElement('div'), b = document.createElement('b'), ring = small('human'); e.className = 'person'; e.append(b, ring.e);
-    return { e, set(level: number, name: string, health: number, hit?: Hit) { if (b.textContent !== name) b.textContent = name; ring.set(level, health, hit); } };
+    return { e, set(health: number, name: string, part: number, hit?: Hit) { if (b.textContent !== name) b.textContent = name; ring.set(health, part, hit); } };
   };
   /** The drop he looks out of himself, with only a little of his own blood at its very bottom (Korbi, 31 December 2026). */
   const me = (e: HTMLElement) => fill(e, own, .1);
