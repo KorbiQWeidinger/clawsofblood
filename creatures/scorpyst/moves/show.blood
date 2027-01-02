@@ -22,10 +22,6 @@ const WALLS: u64 = MARKS + 16
 const POSE: u64 = WALLS + 24
 const LISTS: u64 = POSE + 52
 
-/// A target: a stone that stands upright, and the seconds since it was hit.
-@derive(Copy)
-priv struct Mark { at: [f64; 3] = [0.0; 3], since: f32 = 99.0, last: f32 = 0.0 }
-
 @derive(Copy)
 priv struct Show {
     which: u32 = 0
@@ -34,14 +30,15 @@ priv struct Show {
     attack: Attack = Attack {}
     garden: Garden = Garden {}
     room: Room = Room {}
-    marks: [Mark; 3] = [Mark {}; 3]
-    /// Whom the attack has hit already.
-    hit: [bool; 3] = [false; 3]
+    /// The targets: stones that stand upright, and the attack as it goes at them.
+    marks: [fight.Dummy; 3] = [fight.Dummy {}; 3]
+    strike: fight.Strike = fight.Strike {}
     many: u64 = 0
     /// How often it has done the attack.
     round: u64 = 0
     /// Coals that fly at it while it is on guard, and those it has thrown back.
     coals: [slizzle_moves.Attack; 3] = [slizzle_moves.Attack {}; 3]
+    hits: [fight.Strike; 3] = [fight.Strike {}; 3]
     back: [slizzle_moves.Attack; 3] = [slizzle_moves.Attack {}; 3]
     damage: f32 = 0.0
     cry: u32 = 0
@@ -107,18 +104,15 @@ priv fn Show.go(mut s: Show, dt: f32) {
         let room = s.room
         let was = s.attack.time
         let held = s.attack.busy()
+        let from = s.it.middle()
         s.attack.step(mut s.it, mut s.garden, { p => room.off(p) }, { p => room.wet(p) }, d)
         if s.attack.kind == WALL_DART && just(was, s.attack.time, s.attack.lands()) { s.cry = LANDS }
         // The pillar of a Rock Step is rock too.
         let now = s.attack
         if !held { s.it.step(asked(s), { p => now.off(p, room.off(p)) }, { p => room.wet(p) }, d) }
         s.garden.step(d)
-        for i in 0..s.many {
-            s.marks[i].since += d
-            if !s.attack.on() || s.hit[i] { continue }
-            let part = s.attack.touch(s.it, was, [s.marks[i].at[0], s.marks[i].at[1] + 0.5, s.marks[i].at[2]], 0.40)
-            if part > 0.0 { s.hit[i] = true; s.hurt(i, part, part * facts(s.which).hurt.to_f32()) }
-        }
+        for i in 0..s.many { s.marks[i].since += d }
+        if s.attack.on() { s.damage += s.strike.pass(d, from, s.it.middle(), mut s.marks).to_f32() }
         if s.which == GEODE_GUARD { s.under_fire(d) }
         if s.which > SHORE { s.fight(d) }
         s.time += d
@@ -129,11 +123,6 @@ priv fn Show.go(mut s: Show, dt: f32) {
         for i in 0..3 { s.focus[i] += (goal[i] - s.focus[i]) * k }
         left -= d
     }
-}
-priv fn Show.hurt(mut s: Show, i: u64, part: f32, much: f32) {
-    s.damage += much
-    s.marks[i].last = std.f32.min(1.0, 0.35 + part)
-    s.marks[i].since = 0.0
 }
 priv fn Show.looks_at(s: Show) -> [f64; 3] {
     // In the arch it goes only half of the way with it, and shows where it goes.
@@ -154,9 +143,11 @@ priv fn Show.fight(mut s: Show, dt: f32) {
     s.next = facts(s.which).lasts + 1.5
     let room = s.room
     let targets: [[f64; 3]; 3] = [[0.0; 3]; 3]
-    for i in 0..s.many { targets[i] = [s.marks[i].at[0], s.marks[i].at[1] + 0.55, s.marks[i].at[2]] }
-    if s.it.may_begin(s.which) { s.attack = s.attack.begin(s.which, s.it, targets[0..s.many], s.garden, { p => room.off(p) }, { p => room.wet(p) }) }
-    s.hit = [false; 3]
+    for i in 0..s.many { targets[i] = s.marks[i].middle() }
+    if s.it.may_begin(s.which) {
+        s.attack = s.attack.begin(s.which, s.it, targets[0..s.many], s.garden, { p => room.off(p) }, { p => room.wet(p) })
+        s.strike = s.attack.hits(s.it, mut s.marks)
+    }
     s.cry = s.which
     s.round += 1
 }
@@ -169,16 +160,16 @@ priv fn Show.under_fire(mut s: Show, dt: f32) {
     for i in 0..3 {
         let (sn, cs) = std.f32.sin_cos(sides[i])
         let from = s.it.spot(9.0 * sn, 0.0, 9.0 * cs)
+        let me = [fight.Dummy { who: 1, at: shield, high: 0.0, wide: 0.5, force: a.gets_through(s.it, from) }]
         if a.on() && just(a.time - dt, a.time, 0.30 + 0.55 * i.to_f32()) {
             s.coals[i] = s.coals[i].begin(slizzle_moves.EMBER_SPIT, slizzle_moves.Snake.at(0, from[0], from[1], from[2], sides[i] + std.f32.PI), shield, 0.0)
             s.coals[i].mark = a.mark * 3 + i.to_u32()
+            s.hits[i] = s.coals[i].hits(slizzle_moves.Snake.at(0, from[0], from[1], from[2], sides[i] + std.f32.PI), mut me)
         }
         if s.back[i].kind != 0 { s.back[i].time += dt }
         if s.coals[i].kind == 0 { continue }
-        let was = s.coals[i].time
         s.coals[i].time += dt
-        let hits = s.coals[i].touch(was, shield, 0.5)
-        if hits > 0.0 {
+        if s.hits[i].pass(dt, shield, shield, mut me) > 0 {
             if a.guards(s.it, from) {
                 s.back[i] = s.back[i].begin(slizzle_moves.EMBER_SPIT, slizzle_moves.Snake.at(0, shield[0], shield[1] - 0.6, shield[2], sides[i]), [from[0], from[1] + 0.8, from[2]], 0.0)
                 s.back[i].mark = a.mark * 3 + i.to_u32() + 40
@@ -195,7 +186,7 @@ priv fn Show.place(mut s: Show) {
     for i in 0..many {
         let at = if s.which == WALL_DART { [0.0f64, 0.0, 0.6 - where_[i][0].to_f64()] } else { s.it.spot(where_[i][1], 0.0, where_[i][0]) }
         if s.which == PRISM_BEAM { at = [where_[i][1].to_f64(), 0.0, where_[i][0].to_f64()] }
-        if distance(at, s.marks[i].at) > 0.5 { s.marks[i] = Mark { at } }
+        if distance(at, s.marks[i].at) > 0.5 { s.marks[i] = fight.Dummy { who: i.to_u32() + 1, at } }
     }
     if s.which == PRISM_BEAM && s.round % 6 == 0 {
         s.garden.plant(Crystal { at: [2.7, 0.0, 4.3], up: unit(math.Vec3.new(0.12, 1.0, 0.0)), big: 1.15, seed: 3.0 })
@@ -266,7 +257,7 @@ pub fn see(id: u64, mut out: [f32]) -> u32 {
     for i in 0..12 { out[LISTS + 576 + i] = rocks.all[i] }
     for i in 0..3 {
         let k = s.marks[i]
-        let five: [f32; 5] = [k.at[0].to_f32(), k.at[1].to_f32(), k.at[2].to_f32(), k.since, k.last]
+        let five: [f32; 5] = [k.at[0].to_f32(), k.at[1].to_f32(), k.at[2].to_f32(), k.since, k.shaken()]
         for j in 0..5 { out[MARKS + i * 5 + j] = five[j] }
         for j in 0..3 {
             out[WALLS + i * 8 + j] = room.blocks[i].low[j]

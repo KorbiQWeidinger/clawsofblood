@@ -1,12 +1,13 @@
-/// What all his attacks share: how one begins, goes on and ends, whom it touches, how he holds himself, and what is seen of it.
+/// What all his attacks share: how one begins, goes on and ends, how he holds himself, and what is seen of it.
 /// Each of his own answers these in a file of its own. The two he shares with Magmole are Magmole's, rules and stones alike; only
 /// what his body does for them is his own.
 ///
-/// An attack knows nothing of the world. The caller says where its targets are and lets it hurt whoever `touch` says.
+/// An attack knows nothing of the world. The caller says where its targets are. Whom it hits says
+/// engine/fight by the numbers of its type.
 namespace pebbleat_moves
 
 /// How many targets one attack can seek at once.
-pub const SEEKS: u64 = 5
+pub const SEEKS: u64 = 3
 
 @derive(Copy)
 pub struct Attack {
@@ -20,10 +21,10 @@ pub struct Attack {
     pub from: [f64; 3] = [0.0; 3]
     pub yaw: f32 = 0.0
     /// Where it is aimed: the middles of its targets, the nearest first. Attacks on a single one take the first.
-    pub at: [[f64; 3]; 5] = [[0.0; 3]; 5]
+    pub at: [[f64; 3]; 3] = [[0.0; 3]; 3]
     pub many: u64 = 0
     /// How high the ground lies at each of them.
-    pub feet: [f64; 5] = [0.0; 5]
+    pub feet: [f64; 3] = [0.0; 3]
     /// How far it carries him, in metres.
     pub far: f32 = 0.0
     /// Where he is now, and where he was before the last step.
@@ -150,26 +151,12 @@ pub fn Attack.aside(a: Attack, from: [f64; 3], p: [f64; 3]) -> f32 {
 }
 /// `p` on the ground, as the hill round `from` lies.
 pub fn Attack.on_hill(a: Attack, from: [f64; 3], p: [f64; 3]) -> [f64; 3] { [p[0], from[1] + (a.rise * a.ahead(from, p) + a.tilt * a.aside(from, p)).to_f64(), p[2]] }
-/// How high `p` is above the ground, whether that goes on level from `from` or like the hill there: the smaller of both.
-pub fn Attack.over(a: Attack, from: [f64; 3], p: [f64; 3]) -> f32 {
-    let level = (p[1] - from[1]).to_f32()
-    let hill = (p[1] - a.on_hill(from, p)[1]).to_f32()
-    if level.abs() < hill.abs() { level } else { hill }
+/// Whom it hits on his page and in his tests, by the rules of the game. Ask it when the attack has begun.
+pub fn Attack.hits(mut a: Attack, m: Ram, mut all: [fight.Dummy]) -> fight.Strike {
+    fight.begin_at(facts(a.kind), m.middle(), form(m.stage).stand(), if shared(a.kind) { a.rock.leaves() } else { m.middle() }, a.yaw, mut all)
 }
-
-/// How much of its `hurt` it does between the seconds `was` and `a.time` to somebody who is `girth` thick, and whose middle was at
-/// `before` and is at `at` now, from 0 to 1.
-pub fn Attack.touch(a: Attack, was: f32, before: [f64; 3], at: [f64; 3], girth: f32) -> f32 {
-    match a.kind {
-        CANYON_CHARGE => a.charge_touch(was, before, at, girth),
-        STONE_RING => a.ring_touch(was, at, girth),
-        HORN_HAMMER => a.hammer_touch(was, at, girth),
-        ROCK_STEP => a.step_touch(was, at, girth),
-        MOUNTAINFALL => a.fall_touch(was, at, girth),
-        ROCK_TOSS | QUAKE => a.rock.touch(was, at, girth),
-        _ => 0.0,
-    }
-}
+/// The middle of his body, as the game takes it.
+pub fn Ram.middle(m: Ram) -> [f64; 3] { [m.x, m.y + form(m.stage).stand().to_f64(), m.z] }
 
 /// What his body does for it, laid over whatever it does otherwise: the numbers of rig/rig.blood.
 pub fn Attack.act(a: Attack, mut j: [f32; 36]) {

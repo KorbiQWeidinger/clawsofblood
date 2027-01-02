@@ -2,7 +2,7 @@
 /// He runs straight through whoever stands in his way, and nothing but the end of the way stops him.
 namespace pebbleat_moves
 
-pub const CHARGE_FACTS: rules.Facts = rules.Facts { number: CANYON_CHARGE, key: "canyon-charge", name: "Canyon Charge", place: rules.DASH, element: rules.STONE, cost: 0.30, hurt: 34, reach: 14.0, windup: 0.45, busy: 2.05, lasts: 2.9 }
+pub const CHARGE_FACTS: rules.Facts = rules.Facts { number: CANYON_CHARGE, key: "canyon-charge", name: "Canyon Charge", place: rules.DASH, element: rules.STONE, cost: 0.30, hurt: 34, reach: 14.0, windup: 0.45, busy: 2.05, lasts: 2.9, wide: 0.7 }
 /// Metres a second when he starts to run, and how much faster he gets every second.
 const STARTS: f32 = 5.0
 const GAINS: f32 = 13.0
@@ -36,20 +36,6 @@ pub fn Attack.charge_step(mut a: Attack, mut m: Ram, near: Near, was: f32) -> f3
 /// After how many metres his hooves break the ground, and the second in which he has run `d` metres.
 priv fn struck_at(i: u64) -> f32 { 0.6 + 1.55 * i.to_f32() }
 priv fn comes_to(d: f32) -> f32 { CHARGE_FACTS.windup + (std.f32.sqrt(STARTS * STARTS + 2.0 * GAINS * std.f32.max(0.0, d)) - STARTS) / GAINS }
-
-/// Somebody is hit when his horns come past, wherever both of them have gone meanwhile. His horns are faster than anybody who
-/// runs away, so they come past only once.
-pub fn Attack.charge_touch(a: Attack, was: f32, before: [f64; 3], at: [f64; 3], girth: f32) -> f32 {
-    let start = CHARGE_FACTS.windup
-    if a.time <= start || was >= a.charge_ends() { return 0.0 }
-    let b = build(a.stage)
-    let horns = b.shy * 0.9 + girth * 0.5
-    let now = a.ahead(a.place, at)
-    // Whoever already stands at his horns when he sets off is hit at once.
-    if now > horns || a.ahead(a.last, before) <= horns && (was > start || now < -b.shy - girth) { return 0.0 }
-    if a.aside(a.place, at).abs() > 0.62 * b.might + girth * 0.5 || (at[1] - a.place[1]).to_f32().abs() > 2.2 * b.might + girth { return 0.0 }
-    LEAST + (1.0 - LEAST) * sat((a.charged(a.time) - std.f32.min(horns - now, a.charged(a.time) - a.charged(was))) / (CHARGE_FACTS.reach - 2.0))
-}
 
 pub fn Attack.charge_pose(a: Attack, mut j: [f32; 36]) {
     let t = a.time

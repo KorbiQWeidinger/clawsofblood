@@ -3,8 +3,7 @@
 /// ground, toward its target.
 namespace scorpyst_moves
 
-pub const DART_FACTS: rules.Facts = rules.Facts { number: WALL_DART, key: "wall-dart", name: "Wall Dart", place: rules.DASH, element: rules.STONE, cost: 0.15, hurt: 16, reach: 14.0, windup: 0.18, busy: 0.86, lasts: 1.05 }
-const FAST: f32 = 30.0
+pub const DART_FACTS: rules.Facts = rules.Facts { number: WALL_DART, key: "wall-dart", name: "Wall Dart", place: rules.DASH, element: rules.STONE, cost: 0.15, hurt: 16, reach: 14.0, windup: 0.18, busy: 0.86, lasts: 1.05, fast: 30.0, wide: 0.6 }
 /// Less than this is not worth a jump, in metres, and how far it goes over the ground.
 const NEAR: f32 = 1.6
 const OVER_GROUND: f32 = 6.5
@@ -51,7 +50,7 @@ priv fn Crawler.fits(m: Crawler, a: [f64; 3], b: [f64; 3], off: [f64; 3] -> f32)
 }
 
 /// The second in which it lands. Over the ground it takes as long as it takes.
-pub fn Attack.lands(a: Attack) -> f32 { DART_FACTS.windup + (if a.far > 0.0 { std.f32.clamp(a.far / FAST, 0.14, 0.47) } else { 0.32 }) }
+pub fn Attack.lands(a: Attack) -> f32 { DART_FACTS.windup + (if a.far > 0.0 { std.f32.clamp(a.far / DART_FACTS.fast, 0.14, 0.47) } else { 0.32 }) }
 
 pub fn Attack.dart_step(mut a: Attack, mut m: Crawler, was: f32, off: [f64; 3] -> f32, wet: [f64; 3] -> bool, dt: f32) {
     m.speed *= 1.0 - ease(9.0, dt)
@@ -83,12 +82,6 @@ pub fn Attack.dart_step(mut a: Attack, mut m: Crawler, was: f32, off: [f64; 3] -
     m.speed = 0.0
     m.falls = 0.0
     m.lift = 0.0
-}
-
-pub fn Attack.dart_touch(a: Attack, m: Crawler, was: f32, at: [f64; 3], girth: f32) -> f32 {
-    if a.time <= DART_FACTS.windup || was >= a.lands() { return 0.0 }
-    let r = 0.50 * body(m.stage).big + girth * 0.5
-    if beside(at, a.last, m.middle()) < r { 1.0 } else { 0.0 }
 }
 
 pub fn dart_pose(mut j: [f32; 52], t: f32, lands: f32) {

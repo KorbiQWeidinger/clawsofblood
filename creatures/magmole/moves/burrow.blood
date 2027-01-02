@@ -1,9 +1,9 @@
-/// Burrow: he dives into the ground, digs along under it, where nobody can hurt him, and bursts out under his target. Walls
+/// Burrow: he dives into the ground, digs along under it, where nobody can hurt him, and bursts out before his target. Whoever he comes by is hit. Walls
 /// don't stop him down there, but water does, and he has to come out on firm and open ground.
 namespace magmole_moves
 
-pub const BURROW_FACTS: rules.Facts = rules.Facts { number: BURROW, key: "burrow", name: "Burrow", place: rules.DASH, element: rules.FIRE, cost: 0.30, hurt: 28, reach: 12.0, windup: 0.42, busy: 1.85, lasts: 3.9 }
-/// The second in which he is out again, and how far round him he hurts, in metres.
+pub const BURROW_FACTS: rules.Facts = rules.Facts { number: BURROW, key: "burrow", name: "Burrow", place: rules.DASH, element: rules.FIRE, cost: 0.30, hurt: 28, reach: 12.0, windup: 0.42, busy: 1.85, lasts: 3.9, wide: 1.0 }
+/// The second in which he is out again, and how wide the rock breaks open there, in metres.
 const BURSTS: f32 = 1.28
 const BURST_WIDE: f32 = 1.45
 /// He is safe from the moment he is all under the ground.
@@ -46,13 +46,6 @@ pub fn Attack.burrow_step(a: Attack, mut m: Mole, was: f32) {
 }
 
 pub fn Attack.dug_through(a: Attack) -> f32 { if a.time > UNDER && a.time < BURSTS - 0.05 { 0.0 } else { 1.0 } }
-
-/// It hits everybody near the place where he comes out.
-pub fn Attack.burrow_touch(a: Attack, was: f32, at: [f64; 3], girth: f32) -> f32 {
-    let out = place(a.from, a.yaw, 0.0, 0.0, a.far)
-    let high = (at[1] - a.high).to_f32()
-    if just(was, a.time, BURSTS) && flat(out, at) < BURST_WIDE + girth * 0.5 && high < 1.6 + girth && high > -1.0 { 1.0 } else { 0.0 }
-}
 
 pub fn burrow_pose(mut j: [f32; 36], t: f32) {
     let ready = hill(0.0, 0.13, 0.15, 0.30, t)

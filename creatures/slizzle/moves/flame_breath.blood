@@ -13,18 +13,6 @@ priv fn sweep(t: f32) -> f32 { 0.22 * std.f32.sin((t - BREATH_FACTS.windup) / BL
 /// How much the stream rises for each metre, toward its target.
 priv fn Attack.breath_rise(a: Attack) -> f32 { std.f32.clamp((a.at[1] - a.mouth[1]).to_f32() / std.f32.max(flat_far(a.at, a.mouth), 1.0), -1.0, 1.0) }
 
-pub fn Attack.breath_touch(a: Attack, was: f32, at: [f64; 3], girth: f32) -> f32 {
-    let x = (at[0] - a.mouth[0]).to_f32()
-    let z = (at[2] - a.mouth[2]).to_f32()
-    let d = std.f32.sqrt(x * x + z * z)
-    let off = round_turn(std.f32.atan2(x, z) - a.yaw - sweep(a.time)).abs()
-    let y = ((at[1] - a.mouth[1]).to_f32() - d * a.breath_rise()).abs()
-    if d - girth > BREATH_FACTS.reach || y > girth + 0.4 + d * SPREAD || (d > girth && off > SPREAD + girth / d) { return 0.0 }
-    let sum: f32 = 0.0
-    for k in 0..TICKS { if just(was, a.time, BREATH_FACTS.windup + 0.12 + BLOWS * k.to_f32() / TICKS.to_f32()) { sum += 1.0 / TICKS.to_f32() } }
-    sum
-}
-
 pub fn breath_pose(t: f32) -> Posture {
     let back = hill(0.0, 0.32, 0.36, 0.46, t)
     let out = hill(0.36, 0.48, 1.36, 1.7, t)

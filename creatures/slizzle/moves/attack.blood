@@ -1,8 +1,8 @@
-/// What all its attacks share: how one begins, goes on and ends, whom it touches, how the snake holds itself, and the lights
+/// What all its attacks share: how one begins, goes on and ends, how the snake holds itself, and the lights
 /// it is drawn with. Each attack answers these in a file of its own.
 ///
-/// An attack knows nothing of the world. The caller says where its target is and how far the way is free, and lets it hurt
-/// whoever `touch` says. How a dash moves the snake is in dash.blood.
+/// An attack knows nothing of the world. The caller says where its target is and how far the way is free. Whom it hits says
+/// engine/fight by the numbers of its type. How a dash moves the snake is in dash.blood.
 namespace slizzle_moves
 
 @derive(Copy)
@@ -31,6 +31,10 @@ pub struct Attack {
     pub middle: f32 = 0.0
     /// How high the ground is under its target, or where a dash comes out, if the caller knows.
     pub ground: Option<f64> = .None
+    /// The same where the first ring of a portal stands, and how much higher each of its two rings has to stand so that the land
+    /// beside it hides nothing of it.
+    pub enters: Option<f64> = .None
+    pub lifts: [f32; 2] = [0.0; 2]
 }
 
 /// How the snake holds itself, on top of how it moves. The numbers of rig/spine.blood by name.
@@ -115,19 +119,15 @@ pub fn Attack.step(mut a: Attack, mut s: Snake, near: Around, dt: f32) {
     if !flies { s.settle(near.ground, dt) }
 }
 
-/// How much of its `hurt` it does between the seconds `was` and `a.time` to somebody whose middle is at `at` and who is
-/// `girth` thick, from 0 to 1.
-pub fn Attack.touch(a: Attack, was: f32, at: [f64; 3], girth: f32) -> f32 {
-    match a.kind {
-        EMBER_SPIT => a.spit_touch(was, at, girth),
-        BLAZE_LUNGE => a.lunge_touch(was, at, girth),
-        HEAT_WAVE => a.wave_touch(was, at, girth),
-        ERUPTION => a.eruption_touch(was, at, girth),
-        FLAME_BREATH => a.breath_touch(was, at, girth),
-        METEOR => a.meteor_touch(was, at, girth),
-        _ => 0.0,
-    }
+/// Whom it hits on its page and in its tests, by the rules of the game. Ask it when the attack has begun.
+pub fn Attack.hits(mut a: Attack, s: Snake, mut all: [fight.Dummy]) -> fight.Strike {
+    let made = fight.begin_at(facts(a.kind), s.middle(), form(s.stage).stand(), a.mouth, a.yaw, mut all)
+    // A shot is seen to arrive when it does.
+    if made.of.place == rules.SHOT && made.of.parts == 1 { a.due = made.lands(0) }
+    made
 }
+/// The middle of its body, as the game takes it.
+pub fn Snake.middle(s: Snake) -> [f64; 3] { [s.x, s.y + form(s.stage).stand().to_f64(), s.z] }
 /// Whether the moment `at` lies in what has just passed.
 pub fn just(was: f32, now: f32, at: f32) -> bool { was < at && now >= at }
 
@@ -162,7 +162,7 @@ pub const LIGHTS: u64 = 12
 pub const LIGHT: u64 = 12
 /// A wall of flames in a ring on the ground: how wide, how high, how far it leans out.
 pub const WALL: f32 = 1.0
-/// A ring of fire that stands upright, with a veil inside. It looks along `way`.
+/// A ring of fire that stands across `way`, with a veil inside.
 pub const GATE: f32 = 2.0
 /// A ball that flies along `way`, with a tail of `more` metres. A `seed` from 100 on has a core of rock.
 pub const BALL: f32 = 3.0

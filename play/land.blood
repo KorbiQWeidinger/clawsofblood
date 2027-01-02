@@ -386,16 +386,17 @@ pub fn Wood.hold(w: Wood, mut b: hoozap_moves.Bird) -> bool {
     let push = math.Vec3.new(0.0, 0.0, 0.0)
     let hits: f32 = 0.0
     let inside: u32 = 0
+    let climbs = form_of(b.form).climbs
     for i in 0..8 {
         let (s, c) = std.f32.sin_cos(i.to_f32() * 0.7853982)
         let px = b.x + (s * girth).to_f64()
         let pz = b.z + (c * girth).to_f64()
-        // On his feet he keeps clear of the bulging foot of a cliff, but not of the next bump in the ground. A snake climbs low walls.
+        // On his feet he keeps clear of the bulging foot of a cliff, but not of the next bump in the ground.
         let wall = if walks(b) { bed(px, b.y + 0.15, pz) } else { rock(px, if foot { b.y + 0.15 } else { b.y }, pz) }
-        // Snakes go up low walls and over roots, for everybody else both are in the way.
-        if family_of(b.form) == SNAKES {
+        // Who climbs goes up low walls and over roots, for everybody else both are in the way.
+        if climbs > 0.0 {
             if wall { inside += 1 }
-            wall = wall && bed(px, b.y + slizzle_moves.CLIMBS.to_f64(), pz)
+            wall = wall && bed(px, b.y + climbs.to_f64(), pz)
         } else if !wall && w.in_root(px, y, pz) { wall = true }
         if !wall && !(foot && !walks(b) && keeps_off(px, y - b.body().stand(), pz) && w.above.top(px, y, pz) is .None) { continue }
         push = push.add(math.Vec3.new(-s, 0.0, -c))

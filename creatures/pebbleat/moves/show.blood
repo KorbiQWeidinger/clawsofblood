@@ -17,17 +17,15 @@ const MARKS: u64 = 16
 const POSE: u64 = 32
 const LINES: u64 = POSE + 36
 
-/// A target: a stone that stands upright, and the seconds since it was hit.
-@derive(Copy)
-priv struct Mark { at: [f64; 3] = [0.0; 3], since: f32 = 99.0, last: f32 = 0.0 }
-
 @derive(Copy)
 priv struct Show {
     which: u32 = 0
     time: f32 = 0.0
     ram: Ram = Ram {}
     attack: Attack = Attack {}
-    marks: [Mark; 3] = [Mark {}; 3]
+    /// The targets: stones that stand upright, and the attack as it goes at them.
+    marks: [fight.Dummy; 3] = [fight.Dummy {}; 3]
+    strike: fight.Strike = fight.Strike {}
     many: u64 = 0
     cry: u32 = 0
     next: f32 = 1.2
@@ -75,7 +73,7 @@ priv fn setting(which: u32, stage: u64) -> ([[f32; 2]; 3], u64, f32) {
         HORN_HAMMER => ([[3.4, 0.0], [0.0, 0.0], [0.0, 0.0]], 1, 8.0),
         ROCK_STEP => ([[1.4, 1.5], [0.0, 0.0], [0.0, 0.0]], 1, 9.5),
         QUAKE => ([[5.6, 0.7], [1.6, 4.4], [0.4, -4.0]], 3, 11.5),
-        MOUNTAINFALL => ([[8.0, 0.5], [6.5, 4.2], [6.0, -3.6]], 3, 15.0),
+        MOUNTAINFALL => ([[8.0, 0.5], [6.8, 3.0], [6.2, -2.4]], 3, 15.0),
         _ => ([[0.0; 2]; 3], 0, 0.0),
     }
 }
@@ -93,20 +91,12 @@ priv fn Show.go(mut s: Show, dt: f32) {
         let which = s.which
         let a = s.attack
         let near = Near.of(s.ram, { x, z => land_of(which, a, x, z) }, { x, y, z => open(x, y, z) })
-        let was = s.attack.time
+        let from = s.ram.middle()
         let held = s.attack.busy()
         s.attack.step(mut s.ram, near, d)
         if !held { s.ram.step(asked(s), near, d) }
-        for i in 0..s.many {
-            s.marks[i].since += d
-            if !s.attack.on() { continue }
-            let middle = [s.marks[i].at[0], s.marks[i].at[1] + 0.5, s.marks[i].at[2]]
-            let part = s.attack.touch(was, middle, middle, 0.40)
-            if part > 0.0 {
-                s.marks[i].last = std.f32.min(1.0, 0.35 + part)
-                s.marks[i].since = 0.0
-            }
-        }
+        for i in 0..s.many { s.marks[i].since += d }
+        if s.attack.on() { s.strike.pass(d, from, s.ram.middle(), mut s.marks) }
         if which > SHORE { s.fight(d) }
         s.time += d
         // The camera follows softly, and looks at what lies between him and his targets.
@@ -127,8 +117,9 @@ priv fn Show.fight(mut s: Show, dt: f32) {
     s.next = facts(s.which).lasts + 1.6
     let which = s.which
     let targets: [[f64; 3]; 3] = [[0.0; 3]; 3]
-    for i in 0..s.many { targets[i] = [s.marks[i].at[0], s.marks[i].at[1] + 0.55, s.marks[i].at[2]] }
+    for i in 0..s.many { targets[i] = s.marks[i].middle() }
     s.attack = s.attack.begin(which, s.ram, targets[0..s.many], { x, z => ground_of(which, x, z) }, { x, y, z => open(x, y, z) })
+    s.strike = s.attack.hits(s.ram, mut s.marks)
     s.cry = which
 }
 
@@ -138,7 +129,7 @@ priv fn Show.place(mut s: Show) {
     s.many = many
     for i in 0..many {
         let at = s.ram.spot(where_[i][1], 0.0, where_[i][0])
-        if flat(at, s.marks[i].at) > 0.5 { s.marks[i] = Mark { at } }
+        if flat(at, s.marks[i].at) > 0.5 { s.marks[i] = fight.Dummy { who: i.to_u32() + 1, at } }
     }
 }
 
@@ -185,7 +176,7 @@ pub fn see(id: u64, mut out: [f32]) -> u32 {
     for i in 0..16 { out[i] = some[i] }
     for i in 0..3 {
         let k = s.marks[i]
-        let five: [f32; 5] = [k.at[0].to_f32(), k.at[1].to_f32(), k.at[2].to_f32(), k.since, k.last]
+        let five: [f32; 5] = [k.at[0].to_f32(), k.at[1].to_f32(), k.at[2].to_f32(), k.since, k.shaken()]
         for j in 0..5 { out[MARKS + i * 5 + j] = five[j] }
     }
     out[MARKS + 15] = s.many.to_f32()

@@ -16,12 +16,16 @@ priv fn done(kind: u32, stage: u64, r: Room, garden: Garden, targets: [[f64; 3]]
     let m = here(stage)
     let g = garden
     let a = Attack {}.begin(kind, m, targets, g, { p => r.off(p) }, { p => r.wet(p) })
-    let got: [f32; 6] = [0.0; 6]
+    let all: [fight.Dummy; 6] = [fight.Dummy {}; 6]
+    for i in 0..targets.len() { all[i] = fight.Dummy { who: i.to_u32() + 1, at: targets[i], high: 0.0 } }
+    let k = a.hits(m, mut all)
     while a.on() {
-        let was = a.time
+        let was = m.middle()
         a.step(mut m, mut g, { p => r.off(p) }, { p => r.wet(p) }, dt)
-        for i in 0..targets.len() { got[i] = std.f32.max(got[i], a.touch(m, was, targets[i], 0.4)) }
+        k.pass(dt, was, m.middle(), mut all)
     }
+    let got: [f32; 6] = [0.0; 6]
+    for i in 0..targets.len() { got[i] = all[i].took.to_f32() / facts(kind).hurt.to_f32() }
     (got, m, g)
 }
 
@@ -37,6 +41,7 @@ test "the shared attack has its number, all others are its own, and it begins wi
 
 test "it and its attacks fit the shared records" {
     assert rules.wrong([SCORPYST, SCORPEAK], [facts(PRISM_BEAM), facts(WALL_DART), facts(GEODE_BURST), facts(TAIL_SPIKE), facts(GEODE_GUARD)]) == ""
+    for k in KNOWN { assert facts(k).hurt == 0 || rules.unfit(facts(k)) == "" }
 }
 
 test "it gathers its speed, goes where it is sent, and stands still again" {
@@ -126,26 +131,26 @@ test "a standing foot does not slide over the ground, also when it turns on the 
     assert ((m.pace - turned) * TURN - m.spin.abs() * DT).abs() < 0.002
 }
 
-test "Prism Beam hits straight ahead, not behind a wall, and not who has left its way" {
+test "Prism Beam hits straight ahead, not behind a wall, and nobody else" {
     for fps in [20.0f32, 60.0, 144.0] {
         let (got, _, _) = done(PRISM_BEAM, 0, OPEN, Garden {}, [[0.0, 0.5, 12.0], [2.0, 0.5, 9.0]], 1.0 / fps)
-        assert got[0] == STRENGTH[0] && got[1] == 0.0
+        assert got[0] == 1.0 && got[1] == 0.0
     }
     let (got, _, _) = done(PRISM_BEAM, 0, block(), Garden {}, [[0.0, 0.5, 9.0]], DT)
     assert got[0] == 0.0
 }
 
-test "crystals take the beam round a corner and make it stronger" {
+test "crystals take the beam round a corner" {
     let g = Garden {}
     g.plant(Crystal { at: [7.5, 0.0, 2.5] })
     g.step(1.0)
     let end: [f64; 3] = [6.0, 0.5, 10.0]
     let (one, _, _) = done(PRISM_BEAM, 0, block(), g, [end], DT)
-    assert one[0] == STRENGTH[1]
+    assert one[0] == 1.0
     g.plant(Crystal { at: [8.0, 0.0, 7.0] })
     g.step(1.0)
     let (two, _, _) = done(PRISM_BEAM, 0, block(), g, [end], DT)
-    assert two[0] == STRENGTH[2]
+    assert two[0] == 1.0
     // Crumbled ones are of no use.
     g.step(STANDS)
     let (none, _, _) = done(PRISM_BEAM, 0, block(), g, [end], DT)
@@ -159,23 +164,24 @@ test "Wall Dart lands on the nearest wall or ceiling and holds on, at any frame 
             let m = Crawler.standing(stage, [0.0, 0.0, 0.8], std.f32.PI)
             let g = Garden {}
             let foe: [f64; 3] = [0.0, 0.5, -1.4]
-            let got: f32 = 0.0
+            let one = [fight.Dummy { who: 1, at: foe, high: 0.0 }]
             let a = Attack {}
             // Onto the wall, and from there each time onto another side of the rock.
             for round in 0..3u64 {
                 a = a.begin(WALL_DART, m, [], g, { p => r.off(p) }, { p => r.wet(p) })
                 assert a.far > 0.0
                 let before = m.up
+                let k = a.hits(m, mut one)
                 while a.on() {
-                    let was = a.time
+                    let was = m.middle()
                     a.step(mut m, mut g, { p => r.off(p) }, { p => r.wet(p) }, 1.0 / fps)
-                    if round == 0 { got = std.f32.max(got, a.touch(m, was, foe, 0.4)) }
+                    if round == 0 { k.pass(1.0 / fps, was, m.middle(), mut one) }
                     assert r.off(m.middle()) > 0.1
                 }
                 assert m.falls == 0.0 && r.off(m.at).abs() < 0.08
                 assert if round == 0 { m.up.z > 0.95 } else { m.up.dot(before) < 0.85 }
             }
-            assert got == 1.0
+            assert one[0].took == DART_FACTS.hurt
         }
     }
 }
@@ -207,13 +213,15 @@ test "whoever moves is hit once by a burst that reaches him, wherever he goes" {
             let m = here(0)
             let g = Garden {}
             let a = Attack {}.begin(GEODE_BURST, m, [], g, { p => OPEN.off(p) }, { p => OPEN.wet(p) })
-            let got: f32 = 0.0
+            let one = [fight.Dummy { who: 1, at: [0.0, 0.5, 2.0 - (pace * BURST_FACTS.windup).to_f64()], high: 0.0 }]
+            let k = a.hits(m, mut one)
             while a.on() {
-                let was = a.time
+                let was = m.middle()
                 a.step(mut m, mut g, { p => OPEN.off(p) }, { p => OPEN.wet(p) }, 1.0 / fps)
-                got = std.f32.max(got, a.touch(m, was, [0.0, 0.5, 2.0 + (pace * (a.time - BURST_FACTS.windup)).to_f64()], 0.4))
+                one[0].at[2] += (pace / fps).to_f64()
+                k.pass(1.0 / fps, was, m.middle(), mut one)
             }
-            assert got == 1.0
+            assert one[0].took == BURST_FACTS.hurt
         }
     }
 }
@@ -301,8 +309,8 @@ test "Geode Guard throws back what comes from the front, and its strength does n
 }
 
 test "Quake hits all who stand near, each once, and can only begin on the ground" {
-    let (got, _, _) = done(QUAKE, 0, OPEN, Garden {}, [[0.0, 0.5, 5.0], [4.0, 0.5, 0.0], [0.0, 4.0, 3.0]], DT)
-    assert got[0] == 1.0 && got[1] == 1.0 && got[2] == 0.0
+    let (got, _, _) = done(QUAKE, 0, OPEN, Garden {}, [[0.0, 0.5, 5.0], [4.0, 0.5, 0.0], [-3.0, 0.5, 2.0], [0.0, 4.0, 5.0]], DT)
+    assert got[0] == 1.0 && got[1] == 1.0 && got[2] == 1.0 && got[3] == 0.0
     assert here(0).may_begin(QUAKE) && !Crawler { up: math.Vec3.X, ahead: math.Vec3.Z, north: math.Vec3.Z }.may_begin(QUAKE)
 }
 
@@ -314,19 +322,20 @@ test "Rock Step lifts it, hurts whoever stands beside it once, and sets it down 
                 m.speed = body(stage).run
                 let g = Garden {}
                 let a = Attack {}.begin(ROCK_STEP, m, [], g, { p => OPEN.off(p) }, { p => OPEN.wet(p) })
-                let got: f32 = 0.0
+                let one = [fight.Dummy { who: 1, at: [1.5, 0.5, 0.5], high: 0.0 }]
+                let k = a.hits(m, mut one)
                 let top: f64 = 0.0
                 for _ in 0..(6.0 * fps).to_u64() {
-                    let was = a.time
+                    let was = m.middle()
                     let held = a.busy()
                     a.step(mut m, mut g, { p => OPEN.off(p) }, { p => OPEN.wet(p) }, 1.0 / fps)
                     let now = a
                     if !held { m.step(rules.Wish { go: if leaves { 1.0 } else { 0.0 } }, { p => now.off(p, OPEN.off(p)) }, { p => OPEN.wet(p) }, 1.0 / fps) }
-                    if a.on() { got = std.f32.max(got, a.touch(m, was, [1.5, 0.5, 0.5], 0.4)) }
+                    if a.on() { k.pass(1.0 / fps, was, m.middle(), mut one) }
                     top = std.f64.max(top, m.at[1])
                     assert m.falls == 0.0 && now.off(m.middle(), OPEN.off(m.middle())) > 0.1
                 }
-                assert (top - pebbleat_moves.STEP_TALL.to_f64()).abs() < 0.05 && got == 1.0
+                assert (top - pebbleat_moves.STEP_TALL.to_f64()).abs() < 0.05 && one[0].took == facts(ROCK_STEP).hurt
                 assert m.at[1].abs() < 0.05 && m.up.y > 0.98
             }
         }

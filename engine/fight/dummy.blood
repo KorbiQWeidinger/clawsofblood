@@ -1,0 +1,63 @@
+/// Somebody who stands still to be hit: the targets on the page of a single creature, and in its tests. They are hit by the
+/// same rules as everybody in a game.
+namespace fight
+
+@derive(Copy)
+pub struct Dummy {
+    /// Its number, 0 when nobody is there, where it stands, how high its middle is above that, and how far it reaches around it.
+    pub who: u32 = 0
+    pub at: [f64; 3] = [0.0; 3]
+    pub high: f64 = 0.5
+    pub wide: f32 = 0.40
+    /// How hard it is hit, in parts of the hurt, which one it is of those a blow goes on to, and whether the attack has met it.
+    pub force: f32 = 1.0
+    pub turn: u32 = 0
+    pub met: bool = false
+    /// How much it has taken, the seconds since it was last hit, and how much of the whole hurt that was.
+    pub took: i32 = 0
+    pub since: f32 = 99.0
+    pub part: f32 = 0.0
+}
+
+pub fn Dummy.middle(d: Dummy) -> [f64; 3] { [d.at[0], d.at[1] + d.high, d.at[2]] }
+pub fn Dummy.target(d: Dummy) -> Target { Target { who: d.who, at: d.middle(), wide: d.wide, force: d.force, turn: d.turn, met: d.met } }
+
+/// How hard it is seen to be hit, from 0 to 1.
+pub fn Dummy.shaken(d: Dummy) -> f32 { std.f32.min(1.0, 0.35 + d.part) }
+
+/// An attack at `all`, which is aimed at the first of them and may go on to the next ones in its reach, see `begin`.
+pub fn begin_at(f: rules.Facts, from: [f64; 3], stand: f32, leaves: [f64; 3], yaw: f32, mut all: [Dummy]) -> Strike {
+    let next: u32 = 0
+    for i in 0..all.len() {
+        all[i].met = false
+        all[i].turn = 0
+        if i > 0 && all[i].who != 0 && next < f.jumps && to(from, all[i].middle()).length() <= f.reach {
+            next += 1
+            all[i].turn = next
+        }
+    }
+    let (sn, cs) = std.f32.sin_cos(yaw)
+    begin(f, from, stand, leaves, math.Vec3.new(sn, 0.0, cs), if all.len() > 0 && all[0].who != 0 { .Some(all[0].target()) } else { .None })
+}
+
+/// Lets `dt` seconds pass in which its owner came from `was` to `now`, and hits whom it reaches of `all`. Returns what it took from
+/// them together.
+pub fn Strike.pass(mut s: Strike, dt: f32, was: [f64; 3], now: [f64; 3], mut all: [Dummy]) -> i32 {
+    s.step(dt)
+    // A dash goes over the ground, and hits from when it sets off until its owner can do something else.
+    s.low = true
+    if s.of.place == rules.DASH && s.time > s.of.windup && s.before < s.of.busy { s.went = .Some((was, now)) }
+    let sum: i32 = 0
+    for i in 0..all.len() {
+        if all[i].who == 0 { continue }
+        let t = all[i].target()
+        if s.meet(mut t) is .Hit { hurt, push: _, stun: _ } {
+            all[i].took += hurt
+            all[i].since = 0.0
+            all[i].part = hurt.to_f32() / s.of.hurt.to_f32()
+            sum += hurt
+        }
+        all[i].met = t.met
+    }
+    sum
+}

@@ -2,7 +2,7 @@
 /// a while, and a Prism Beam goes through them, see garden.blood.
 namespace scorpyst_moves
 
-pub const BURST_FACTS: rules.Facts = rules.Facts { number: GEODE_BURST, key: "geode-burst", name: "Geode Burst", place: rules.BURST, element: rules.STONE, cost: 0.26, hurt: 26, reach: 4.6, windup: 0.44, busy: 1.00, lasts: 1.50 }
+pub const BURST_FACTS: rules.Facts = rules.Facts { number: GEODE_BURST, key: "geode-burst", name: "Geode Burst", place: rules.BURST, element: rules.STONE, cost: 0.26, hurt: 26, reach: 4.6, windup: 0.44, busy: 1.00, lasts: 1.50, wide: 4.6, tall: 1.6, fast: 4.6 / RUNS }
 /// How long the ring takes to its end.
 const RUNS: f32 = 0.24
 
@@ -33,18 +33,6 @@ pub fn Attack.burst_begin(mut a: Attack, off: [f64; 3] -> f32, wet: [f64; 3] -> 
     }
 }
 
-/// How far the ring has got at second `t`.
-priv fn ring(t: f32) -> f32 { BURST_FACTS.reach * sat((t - BURST_FACTS.windup) / RUNS) }
-
-pub fn Attack.burst_touch(a: Attack, was: f32, at: [f64; 3], girth: f32) -> f32 {
-    if a.time < BURST_FACTS.windup || was > BURST_FACTS.windup + RUNS { return 0.0 }
-    let m = a.from
-    let to = from_to(m.at, at)
-    let high = to.dot(m.up)
-    let d = std.f32.max(0.02, to.sub(m.up.scale(high)).length() - girth * 0.5)
-    if d <= ring(a.time) && high > -1.2 && high < 1.6 + girth { 1.0 } else { 0.0 }
-}
-
 pub fn burst_pose(mut j: [f32; 52], t: f32, big: f32) {
     let hit = BURST_FACTS.windup
     let low = hill(0.0, hit * 0.7, hit * 0.85, hit + 0.04, t)
@@ -71,7 +59,7 @@ pub fn Attack.burst_show(a: Attack, mut lights: slizzle_moves.Lights, mut gems: 
     let up = [m.up.x, m.up.y, m.up.z]
     lights.add(slizzle_moves.Light { what: STAR, strong: hill(0.05, hit, hit + 0.02, hit + 0.18, a.time), time: a.time, seed: a.seed(), at: m.spot(0.0, 0.75 * big, 0.0), size: big * mix(0.4, 1.05, sat(a.time / hit)) })
     if s < 0.0 { return }
-    lights.add(slizzle_moves.Light { what: RING, strong: 1.0 - smooth(RUNS * 0.8, RUNS + 0.32, s), time: s, seed: a.seed(), at: m.at, size: std.f32.max(0.3, ring(a.time)) + 0.6 * std.f32.max(0.0, s - RUNS), way: up, more: 0.55 })
+    lights.add(slizzle_moves.Light { what: RING, strong: 1.0 - smooth(RUNS * 0.8, RUNS + 0.32, s), time: s, seed: a.seed(), at: m.at, size: std.f32.max(0.3, fight.spread(rules.numbers(BURST_FACTS), a.time)) + 0.6 * std.f32.max(0.0, s - RUNS), way: up, more: 0.55 })
     lights.add(slizzle_moves.Light { what: GLITTER, time: s, seed: a.seed(), at: m.spot(0.0, 0.6 * big, 0.0), size: 3.2 })
     gems.add(slizzle_moves.Light { what: SPLINTERS, time: s, seed: a.seed(), at: m.spot(0.0, 0.5 * big, 0.0), size: 2.4, way: up })
 }

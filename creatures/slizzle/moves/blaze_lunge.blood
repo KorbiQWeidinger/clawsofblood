@@ -9,25 +9,6 @@ const LUNGE_LASTS: f32 = 0.34
 /// A leap is lit for so long, in seconds.
 const LEAP_LASTS: f32 = 0.36
 
-/// It hits whoever its head passes.
-pub fn Attack.lunge_touch(a: Attack, was: f32, at: [f64; 3], girth: f32) -> f32 {
-    if a.leaps {
-        // Whoever is close to the way of its neck.
-        let to = math.Vec3.new((at[0] - a.from[0]).to_f32(), (at[1] - a.from[1]).to_f32() - a.middle, (at[2] - a.from[2]).to_f32())
-        let on = to.dot(a.way)
-        let off = to.sub(a.way.scale(on)).length()
-        return if off < girth + 0.55 && on > -girth && just(a.far * a.dashed(was) - 0.0001, a.far * a.dashed(a.time), std.f32.max(on - 0.6 - girth, 0.0)) && a.time > LUNGE_FACTS.windup { 1.0 } else { 0.0 }
-    }
-    let (sn, cs) = std.f32.sin_cos(a.yaw)
-    let x = (at[0] - a.from[0]).to_f32()
-    let z = (at[2] - a.from[2]).to_f32()
-    let along = x * sn + z * cs - 0.6
-    let aside = (x * cs - z * sn).abs()
-    let whole = a.whole()
-    let y = (at[1] - a.from[1]).to_f32().abs()
-    if aside < girth + 0.45 && y < girth + 1.2 && along > -girth && just(whole * a.dashed(was) - 0.0001, whole * a.dashed(a.time), std.f32.max(along - girth, 0.0)) && a.time > LUNGE_FACTS.windup { 1.0 } else { 0.0 }
-}
-
 pub fn lunge_pose(t: f32) -> Posture {
     let back = hill(0.0, 0.20, 0.22, 0.30, t)
     let out = hill(0.22, 0.30, 0.52, 0.85, t)

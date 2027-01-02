@@ -1,9 +1,8 @@
 /// Rock Toss: his left claw rips a glowing block out of the ground and hurls it at his target.
 namespace magmole_moves
 
-pub const TOSS_FACTS: rules.Facts = rules.Facts { number: ROCK_TOSS, key: "rock-toss", name: "Rock Toss", place: rules.SHOT, element: rules.FIRE, cost: 0.17, hurt: 22, reach: 26.0, windup: 0.56, busy: 0.95, lasts: 3.2 }
-/// Metres a second, and half as thick as the block is.
-const TOSS_SPEED: f32 = 19.0
+pub const TOSS_FACTS: rules.Facts = rules.Facts { number: ROCK_TOSS, key: "rock-toss", name: "Rock Toss", place: rules.SHOT, element: rules.FIRE, cost: 0.17, hurt: 22, reach: 26.0, windup: 0.56, busy: 0.95, lasts: 3.2, fast: 19.0 }
+/// Half as thick as the block is.
 const TOSS_BLOCK: f32 = 0.22
 /// The second in which the block comes out of the ground.
 const RIPS: f32 = 0.20
@@ -18,14 +17,14 @@ priv fn paw_goes(t: f32) -> [f32; 3] {
 }
 
 /// Where the block lies in his paw.
-priv fn Attack.held(a: Attack, t: f32) -> [f64; 3] {
+fn Attack.held(a: Attack, t: f32) -> [f64; 3] {
     let p = paw_goes(t)
     let up = smooth(RIPS - 0.04, RIPS + 0.10, t)
     let back = hill(0.20, 0.41, 0.44, 0.58, t)
     place(a.from, a.yaw, (0.60 + p[0] + 0.06 * back) * a.left / 0.60 * a.large, mix(-0.25, 0.20 + p[1] + 0.33 * back, up) * a.large, (0.95 + p[2] - 0.55 * back) * a.large)
 }
 /// The second in which it arrives.
-pub fn Attack.toss_lands(a: Attack) -> f32 { TOSS_FACTS.windup + distance(a.held(TOSS_FACTS.windup), a.at[0]) / TOSS_SPEED }
+pub fn Attack.toss_lands(a: Attack) -> f32 { TOSS_FACTS.windup + distance(a.held(TOSS_FACTS.windup), a.at[0]) / TOSS_FACTS.fast }
 /// Where it is on its way, in an arc.
 priv fn Attack.block(a: Attack, t: f32) -> [f64; 3] {
     let start = a.held(TOSS_FACTS.windup)
@@ -33,10 +32,6 @@ priv fn Attack.block(a: Attack, t: f32) -> [f64; 3] {
     let p = between(start, a.at[0], k)
     p[1] += (distance(start, a.at[0]) * 0.34 * k * (1.0 - k)).to_f64()
     p
-}
-
-pub fn Attack.toss_touch(a: Attack, was: f32, at: [f64; 3], girth: f32) -> f32 {
-    if just(was, a.time, a.toss_lands()) && distance(a.at[0], at) < girth + TOSS_BLOCK * a.large * 1.6 { 1.0 } else { 0.0 }
 }
 
 pub fn toss_pose(mut j: [f32; 36], t: f32) {

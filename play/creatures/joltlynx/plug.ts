@@ -11,6 +11,7 @@ Plugs.add({
   borrows: [3, 4, 7, 8],
   cries: { 48: 'lynx.claws', 49: 'lynx.pounce', 50: 'lynx.orb' },
   breaks: 'lynx.orb-burst',
+  layer: 2,
   // The lightning of every Joltlynx's own attacks, its ball before the light.
   attacks({ gl, x, program, shader, room, dye }) {
     const JOLT = 32, MOST = 12, at = room<Float32Array>(MOST * JOLT * 4), whoseAt = room<Uint32Array>(MOST * 4), none = gl.createVertexArray(), went = new Set<number>();

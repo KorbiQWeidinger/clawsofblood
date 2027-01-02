@@ -1,13 +1,13 @@
-/// What all his attacks share: how one begins, goes on and ends, whom it touches, how he holds himself, and what is seen of it.
+/// What all his attacks share: how one begins, goes on and ends, how he holds himself, and what is seen of it.
 /// Each attack answers these in a file of its own. The two he shares with the fire snakes are theirs, rules and fires alike;
 /// only what his body does for them is his own.
 ///
-/// An attack knows nothing of the world. The caller says where its targets are, lets it hurt whoever `touch` says, and asks
-/// `gets_through` before anybody hurts him.
+/// An attack knows nothing of the world. The caller says where its targets are, and asks `gets_through` before anybody
+/// hurts him. Whom it hits says engine/fight by the numbers of its type.
 namespace magmole_moves
 
 /// How many targets one attack can seek at once.
-pub const SEEKS: u64 = 5
+pub const SEEKS: u64 = 3
 
 @derive(Copy)
 pub struct Attack {
@@ -20,10 +20,10 @@ pub struct Attack {
     pub from: [f64; 3] = [0.0; 3]
     pub yaw: f32 = 0.0
     /// Where it is aimed: the middles of its targets, the nearest first. Attacks on a single one take the first.
-    pub at: [[f64; 3]; 5] = [[0.0; 3]; 5]
+    pub at: [[f64; 3]; 3] = [[0.0; 3]; 3]
     pub many: u64 = 0
     /// How high the ground lies at each of them.
-    pub feet: [f64; 5] = [0.0; 5]
+    pub feet: [f64; 3] = [0.0; 3]
     /// How far it carries him, in metres, and how high he stands now.
     pub far: f32 = 0.0
     pub high: f64 = 0.0
@@ -106,17 +106,14 @@ pub fn Attack.step(mut a: Attack, mut m: Mole, near: Near, dt: f32) {
     a.high = m.y
 }
 
-/// How much of its `hurt` it does between the seconds `was` and `a.time` to somebody whose middle is at `at` and who is
-/// `girth` thick, from 0 to 1.
-pub fn Attack.touch(a: Attack, was: f32, at: [f64; 3], girth: f32) -> f32 {
-    match a.kind {
-        ROCK_TOSS => a.toss_touch(was, at, girth),
-        BURROW => a.burrow_touch(was, at, girth),
-        QUAKE => a.quake_touch(was, at, girth),
-        HEAT_WAVE | ERUPTION => a.fire.touch(was, at, girth),
-        _ => 0.0,
-    }
+/// Whom it hits on his page and in his tests, by the rules of the game. Ask it when the attack has begun.
+pub fn Attack.hits(mut a: Attack, m: Mole, mut all: [fight.Dummy]) -> fight.Strike {
+    fight.begin_at(facts(a.kind), m.middle(), MAGMOLE.stand(), a.leaves(), a.yaw, mut all)
 }
+/// Where it leaves him: a block his paw, everything else the place where he stands.
+pub fn Attack.leaves(a: Attack) -> [f64; 3] { if a.kind == ROCK_TOSS { a.held(TOSS_FACTS.windup) } else { a.from } }
+/// The middle of his body, as the game takes it.
+pub fn Mole.middle(m: Mole) -> [f64; 3] { [m.x, m.y + MAGMOLE.stand().to_f64(), m.z] }
 
 /// What his body does for it, laid over whatever it does otherwise: the numbers of rig/rig.blood.
 pub fn Attack.act(a: Attack, mut j: [f32; 36]) {
@@ -125,7 +122,7 @@ pub fn Attack.act(a: Attack, mut j: [f32; 36]) {
         ROCK_TOSS => toss_pose(mut j, a.time),
         BURROW => burrow_pose(mut j, a.time),
         BASALT_SHELL => shell_pose(mut j, a.time),
-        QUAKE => rear(mut j, a.time, QUAKE_FACTS.windup, 1.0),
+        QUAKE => rear(mut j, a.time, CLAWS_DOWN, 1.0),
         HEAT_WAVE => wave_pose(mut j, a.time),
         ERUPTION => rear(mut j, a.time, 0.36, 0.62),
         _ => {},

@@ -18,6 +18,8 @@ uniform mat4 lens; uniform vec3 eye; uniform float now; uniform vec4 kin[7];
 float sq(float x){ return x*x; }
 float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float vn(vec2 p){ vec2 i=floor(p),f=p-i; f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
+// What is to the left in a ring across `way`, also where that leads straight up.
+vec3 beside(vec3 way){ vec3 s=cross(vec3(0.,1.,0.),way); float l=length(s); return l>.001?s/l:vec3(1.,0.,0.); }
 // The colours of this snake's own fire, see `zap` in look/shaders.blood.
 vec3 zap(vec3 c){ float w=min(c.r,min(c.g,c.b)); return max(vec3(0.),w+vec3(c.r-w,0.,0.)+(c.g-w)*kin[5].xyz+(c.b-w)*kin[6].xyz); }
 vec3 burnt(float f){ vec3 c=mix(zap(vec3(0.,.10,.80)),zap(vec3(0.,.72,.55)),smoothstep(.0,.20,f)); c=mix(c,zap(vec3(.22,1.10,.34)),smoothstep(.18,.50,f)); return mix(c,zap(vec3(.74,1.,.86)),smoothstep(.55,.95,f)*.85); }
@@ -35,9 +37,11 @@ void main(){
     vec3 to=eye-at; int first=int(round(atan(to.x,to.z)/6.2832*float(COLS)))+(g.x<COLS/2?COLS/4:-COLS/4)+2*COLS; u=float((first+g.x%(COLS/2))%COLS+q.x)/float(COLS);
     float a=6.2832*u, r=vB.w+vC.w*v*vC.x+.04*vB.w*v*sin(a*3.+t*4.+vA.w); p+=vec3(sin(a)*r,vC.w*v-.03,cos(a)*r);
   } else if(what==2){
-    // Inside the veil, outside the flames.
-    float a=6.2832*u, k=v<.4999?v*2.*vB.w*.99:vB.w*.93+(v-.5)*2.*(vC.w+vB.w*.07); vec3 side=normalize(cross(vec3(0.,1.,0.),vC.xyz)), high=normalize(cross(vC.xyz,side)); vec2 d=vec2(sin(a),cos(a))*k;
-    p+=side*d.x+high*(d.y+max(0.,v-.5)*2.*vC.w*.25); p.y=max(p.y,at.y-vB.w*.92-.02);
+    // Inside the veil, outside the flames. Those burn upward: short at the foot of an upright ring, and like a crown round one
+    // that lies level, which would be a thin line from the side.
+    vec3 side=beside(vC.xyz), high=normalize(cross(vC.xyz,side)); float a=6.2832*u, f=max(0.,v-.5)*2., steep=abs(vC.y); vec3 d=side*sin(a)+high*cos(a);
+    float out_=(1.+.75*min(0.,d.y))*mix(1.,.45*(1.-f)+.30*sin(a*5.+t*5.+vA.w)*f,steep);
+    p+=d*(v<.4999?v*2.*vB.w*.99:vB.w*.93+f*(vC.w*out_+vB.w*.07)); p.y+=f*vC.w*mix(.25,1.5,steep)*(1.+min(0.,d.y));
   } else if(what==3){
     vec3 n=normalize(vC.xyz), see=normalize(eye-at), side=cross(n,see); float l=length(side); side=l>.02?side/l:vec3(1.,0.,0.); vec3 along=normalize(cross(see,side)); if(dot(along,n)<0.) along=-along;
     // Seen from the front or behind the tail is short.
@@ -61,6 +65,8 @@ void main(){
 """
 
 const LIGHT_F: str = """
+// Of a ring: how little of it is left out, so that the game can draw how far away it is, see play/host.ts.
+uniform float firm;
 in vec2 vK; in vec3 vW; flat in vec4 vA, vB, vC; in float vO; out vec4 o;
 float licks(vec2 p){ return vn(p)*.6+vn(p*2.3+7.)*.4; }
 // Noise round a ring of `many` tongues: where it closes, its end goes over into its beginning.
@@ -75,14 +81,14 @@ void main(){
   int what=int(vA.x+.5); float t=vA.z, strong=vA.y;
   if(what==1){ float many=max(9.,floor(vB.w*6.2832/max(.13,vC.w*.13))); tongues(vK.x*many,vK.y,many,3.5,strong,t+vA.w); return; }
   if(what==2){
-    vec3 side=normalize(cross(vec3(0.,1.,0.),vC.xyz)), high=normalize(cross(vC.xyz,side)), d=vW-vB.xyz; vec2 p=vec2(dot(d,side),dot(d,high)); float r=length(p)/max(vB.w,.01), a=atan(p.x,p.y);
+    vec3 side=beside(vC.xyz), high=normalize(cross(vC.xyz,side)), d=vW-vB.xyz; vec2 p=vec2(dot(d,side),dot(d,high)); float r=length(p)/max(vB.w,.01), a=atan(p.x,p.y);
     if(vK.y<.5){
       // The veil: heat that turns toward its middle, dark in the depth.
       float w=a/6.2832*6.+r*2.6-t*1.1, n=vn(vec2(cos(a),sin(a))*r*3.2+vec2(0.,t*.5)+vA.w), arm=.5+.5*sin(w*6.2832+n*3.); float glow=pow(arm,3.)*smoothstep(.05,.9,r)*.75+smoothstep(.72,1.,r)*.9;
-      vec3 c=mix(vec3(.035,.012,.018),burnt(.10+.55*glow),smoothstep(.04,.6,glow)); float al=mix(.80,.94,glow)*min(1.,strong*1.5); o=vec4(c*al,al); return;
+      vec3 c=mix(vec3(.035,.012,.018),burnt(.10+.55*glow),smoothstep(.04,.6,glow)); float al=mix(.80,.94,glow)*min(1.,strong*1.5); if(al<firm) discard; o=vec4(c*al,al); return;
     }
     float v=(vK.y-.5)*2., many=max(9.,floor(vB.w*6.2832/.24)), x=vK.x*many, h=roundN(vec2(x,t*2.1),many)*.62+roundN(vec2(x,t*3.4+9.),many)*.38, tear=roundN(vec2(x,v*3.-t*3.4),many), f=(.16+1.05*h)-v-(tear-.5)*.5*v-.9*smoothstep(.75,1.,v);
-    f=max(f,.80-abs(v-.10)*5.); float soft=max(fwidth(f),.02), al=smoothstep(-soft,soft+.04,f); if(al<.004) discard; o=vec4(burnt(f*1.15)*al,al*.9); return;
+    f=max(f,.80-abs(v-.10)*5.); float soft=max(fwidth(f),.02), al=smoothstep(-soft,soft+.04,f); if(al<max(.004,firm)) discard; o=vec4(burnt(f*1.15)*al,al*.9); return;
   }
   if(what==3){
     float y=mix(2.1,-2.1-vO,vK.y), x=(vK.x*2.-1.)*2.1, back=max(0.,-y), wide=1.35*exp(-back*back/max(1.,sq(vO*.62))), rag=vn(vec2(x*1.7+vA.w,y*1.1+t*13.))*.62+vn(vec2(x*3.9,y*2.3+t*21.))*.38;

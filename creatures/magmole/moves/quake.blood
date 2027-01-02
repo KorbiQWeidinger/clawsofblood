@@ -1,11 +1,11 @@
-/// Quake: he rears up and brings both claws down. From them a crack runs through the ground to everybody nearby, up to five
-/// of them. All cracks arrive in the same moment, so nobody can be hit twice, and there the rock shoots up. Who has left that
-/// place by then, or is in the air, is not hit.
+/// Quake: he rears up and brings both claws down. From them a crack runs through the ground to everybody nearby, up to three
+/// of them. All cracks arrive in the same moment, and there the rock shoots up.
 namespace magmole_moves
 
-pub const QUAKE_FACTS: rules.Facts = rules.Facts { number: QUAKE, key: "quake", name: "Quake", place: rules.BLOW, element: rules.FIRE, level: 25, cost: 0.42, hurt: 45, reach: 9.0, windup: 0.62, busy: 1.15, lasts: 3.4 }
-/// When the cracks arrive, and how far round their ends the rock comes up.
-const ARRIVE: f32 = QUAKE_FACTS.windup + 0.38
+pub const QUAKE_FACTS: rules.Facts = rules.Facts { number: QUAKE, key: "quake", name: "Quake", place: rules.BLOW, element: rules.FIRE, level: 25, cost: 0.42, hurt: 45, reach: 9.0, windup: 1.0, busy: 1.15, lasts: 3.4, wide: SPIKE_WIDE, tall: 1.4, jumps: 2, share: 1.0 }
+/// When his claws come down. The cracks arrive at the end of the windup.
+pub const CLAWS_DOWN: f32 = 0.62
+/// How far round their ends the rock comes up.
 const SPIKE_WIDE: f32 = 0.95
 
 /// Where the cracks begin: under his claws.
@@ -20,18 +20,9 @@ priv fn Attack.crack_from(a: Attack, i: u64) -> [f64; 3] {
 /// Where the end of crack `i` lies on the ground. The first one runs straight ahead if there is no target.
 priv fn Attack.crack_end(a: Attack, i: u64) -> [f64; 3] { [a.at[i][0], a.feet[i], a.at[i][2]] }
 
-pub fn Attack.quake_touch(a: Attack, was: f32, at: [f64; 3], girth: f32) -> f32 {
-    if !just(was, a.time, ARRIVE) { return 0.0 }
-    for i in 0..std.num.max(a.many, 1) {
-        let high = (at[1] - a.feet[i]).to_f32()
-        if flat(a.at[i], at) < SPIKE_WIDE + girth * 0.5 && high < 1.4 + girth && high > -1.0 { return 1.0 }
-    }
-    0.0
-}
-
 pub fn Attack.quake_show(a: Attack, mut fires: slizzle_moves.Lights, mut stones: slizzle_moves.Lights) {
     let t = a.time
-    let hit = QUAKE_FACTS.windup
+    let hit = CLAWS_DOWN
     if t < hit { return }
     let s = t - hit
     let gone = 1.0 - smooth(2.3, QUAKE_FACTS.lasts, t)
@@ -43,8 +34,8 @@ pub fn Attack.quake_show(a: Attack, mut fires: slizzle_moves.Lights, mut stones:
     for side in [-0.5f32, 0.5] { stones.add(slizzle_moves.Light { what: SHARDS, time: s, seed: a.seed() + side, at: place(a.from, a.yaw, side * a.left / 0.60 * a.large, 0.0, 0.85 * a.large), size: 0.55, way: [0.42, 0.0, 0.0], more: 20.0 }) }
     for i in 0..std.num.max(a.many, 1) {
         let end = a.crack_end(i)
-        fires.add(slizzle_moves.Light { what: CRACK, strong: gone, time: t, seed: a.seed() + i.to_f32() * 3.0, at: a.crack_from(i), size: 0.42, way: [end[0].to_f32(), end[1].to_f32(), end[2].to_f32()], more: sat(s / (ARRIVE - hit)) })
-        let up = t - ARRIVE + 0.03
+        fires.add(slizzle_moves.Light { what: CRACK, strong: gone, time: t, seed: a.seed() + i.to_f32() * 3.0, at: a.crack_from(i), size: 0.42, way: [end[0].to_f32(), end[1].to_f32(), end[2].to_f32()], more: sat(s / (QUAKE_FACTS.windup - hit)) })
+        let up = t - QUAKE_FACTS.windup + 0.03
         if up > 0.0 {
             stones.add(slizzle_moves.Light { what: SPIKES, strong: hill(0.0, 0.10, 1.0, 1.9, up), time: up, seed: a.seed() + i.to_f32() * 3.0, at: end, size: SPIKE_WIDE * 0.62, more: 1.0 })
             if i < 3 { fires.add(slizzle_moves.Light { what: slizzle_moves.SPARKS, time: up, seed: a.seed() + i.to_f32(), at: end, size: 1.8 }) }

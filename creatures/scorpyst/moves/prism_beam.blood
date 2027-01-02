@@ -1,13 +1,9 @@
 /// Prism Beam: a ray of light from its sting. If crystals of a Geode Burst stand about, the ray goes through one or two of
-/// them on its way, comes out of each stronger, and gets round corners by them. Where it goes is fixed when it begins, so
-/// whoever leaves the ray in time is not hit.
+/// them on its way, and gets round corners by them.
 namespace scorpyst_moves
 
-pub const BEAM_FACTS: rules.Facts = rules.Facts { number: PRISM_BEAM, key: "prism-beam", name: "Prism Beam", place: rules.SHOT, element: rules.STONE, cost: 0.17, hurt: 30, reach: 18.0, windup: 0.46, busy: 0.95, lasts: 1.15 }
-/// How much of its hurt it does after no crystal, one and two.
-const STRENGTH: [f32; 3] = [0.60, 0.80, 1.0]
-/// How far from the middle of the ray it still burns, how long the ray is seen, and how long all of its way may be.
-const BROAD: f32 = 0.22
+pub const BEAM_FACTS: rules.Facts = rules.Facts { number: PRISM_BEAM, key: "prism-beam", name: "Prism Beam", place: rules.SHOT, element: rules.STONE, cost: 0.17, hurt: 22, reach: 18.0, windup: 0.46, busy: 0.95, lasts: 1.15, fast: 80.0 }
+/// How long the ray is seen, and how long all of its way may be.
 const SEEN_FOR: f32 = 0.34
 const LONGEST: f32 = 30.0
 
@@ -74,13 +70,6 @@ pub fn Attack.beam_begin(mut a: Attack, garden: Garden, off: [f64; 3] -> f32) {
         a.path[1] = plus(from, way.scale(cast(from, way, BEAM_FACTS.reach, off)))
         a.knots = 2
     }
-}
-
-pub fn Attack.beam_touch(a: Attack, was: f32, at: [f64; 3], girth: f32) -> f32 {
-    if !just(was, a.time, BEAM_FACTS.windup) { return 0.0 }
-    let most: f32 = 0.0
-    for i in 0..a.knots - 1 { if beside(at, a.path[i], a.path[i + 1]) < BROAD + girth * 0.5 { most = STRENGTH[i] } }
-    most
 }
 
 pub fn beam_pose(mut j: [f32; 52], t: f32, big: f32) {

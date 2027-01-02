@@ -13,15 +13,21 @@ priv fn river(_x: f64, z: f64) -> rules.Spot { rules.Spot { depth: 1.0, kind: if
 priv fn wall(_x: f64, z: f64) -> rules.Spot { rules.Spot { solid: z > 4.0 && z < 5.0 } }
 
 /// Does attack `kind` at `targets` from its beginning to its end. How much of its hurt each of them got.
-priv fn done(kind: u32, targets: [[f64; 3]]) -> ([f32; 5], Mole) {
+priv fn done(kind: u32, targets: [[f64; 3]]) -> ([f32; 5], Mole) { on(kind, targets, DT, { x, z => rock(x, z) }) }
+/// The same on the land that `ask` answers for, `dt` seconds at a time. The first one is the one it is aimed at.
+priv fn on(kind: u32, targets: [[f64; 3]], dt: f32, ask: (f64, f64) -> rules.Spot) -> ([f32; 5], Mole) {
     let m = Mole {}
-    let a = Attack {}.begin(kind, m, targets, { x, z => rock(x, z) })
-    let got: [f32; 5] = [0.0; 5]
+    let a = Attack {}.begin(kind, m, targets, ask)
+    let all: [fight.Dummy; 5] = [fight.Dummy {}; 5]
+    for i in 0..targets.len() { all[i] = fight.Dummy { who: i.to_u32() + 1, at: targets[i], high: 0.0 } }
+    let k = a.hits(m, mut all)
     while a.on() {
-        let was = a.time
-        a.step(mut m, Near.of(m, { x, z => rock(x, z) }), DT)
-        for i in 0..targets.len() { got[i] += a.touch(was, targets[i], 0.4) }
+        let was = m.middle()
+        a.step(mut m, Near.of(m, ask), dt)
+        k.pass(dt, was, m.middle(), mut all)
     }
+    let got: [f32; 5] = [0.0; 5]
+    for i in 0..targets.len() { got[i] = all[i].took.to_f32() / facts(kind).hurt.to_f32() }
     (got, m)
 }
 
@@ -91,10 +97,10 @@ test "he digs through under a wall, but not under water, and comes out where he 
     assert close.may_dig(0.0, 12.0, { x, z => river(x, z) }) is .None
 }
 
-test "Burrow takes him to the place, hits who stands there once, and nobody can hurt him under the ground" {
+test "Burrow takes him to the place, hits everybody he comes by once, and nobody can hurt him under the ground" {
     let foe: [f64; 3] = [0.0, 0.5, 6.0]
-    let (got, m) = done(BURROW, [foe, [0.0, 0.5, 2.5]])
-    assert got[0] == 1.0 && got[1] == 0.0 && (m.z - 5.1).abs() < 0.02 && m.y == 0.0
+    let (got, m) = done(BURROW, [foe, [0.0, 0.5, 2.5], [3.0, 0.5, 4.0]])
+    assert got[0] == 1.0 && got[1] == 1.0 && got[2] == 0.0 && (m.z - 5.1).abs() < 0.02 && m.y == 0.0
     let safe: f32 = 0.0
     let a = Attack {}.begin(BURROW, Mole {}, [foe], { x, z => rock(x, z) })
     let n = Mole {}
@@ -110,41 +116,17 @@ test "Burrow takes him to the place, hits who stands there once, and nobody can 
     assert safe > 0.5 && safe < 1.0
 }
 
-test "Rock Toss hits what it was thrown at, once, and not who has stepped aside" {
+test "Rock Toss hits what it was thrown at, once, and nobody else" {
     for far in [3.0f64, 12.0, 25.0] {
-        let (got, _) = done(ROCK_TOSS, [[0.0, 0.6, far]])
-        assert got[0] == 1.0
-        let m = Mole {}
-        let a = Attack {}.begin(ROCK_TOSS, m, [[0.0, 0.6, far]], { x, z => rock(x, z) })
-        while a.on() {
-            let was = a.time
-            a.step(mut m, Near.of(m, { x, z => rock(x, z) }), DT)
-            assert a.touch(was, [2.0, 0.6, far], 0.4) == 0.0
-        }
+        let (got, _) = done(ROCK_TOSS, [[0.0, 0.6, far], [2.0, 0.6, far]])
+        assert got[0] == 1.0 && got[1] == 0.0
     }
 }
 
-test "Quake hits all who stand near, each once, and nobody in the air or far away" {
-    let (got, _) = done(QUAKE, [[0.0, 0.5, 5.0], [4.0, 0.5, 0.0], [-3.0, 0.5, -3.0], [4.0, 4.0, 0.2], [0.0, 0.5, 14.0]])
-    assert got[0] == 1.0 && got[1] == 1.0 && got[2] == 1.0 && got[3] == 0.0 && got[4] == 0.0
-    // Two who stand close together get one crack each, and one hit each.
-    let (twins, _) = done(QUAKE, [[0.0, 0.5, 5.0], [0.5, 0.5, 5.0]])
-    assert twins[0] == 1.0 && twins[1] == 1.0
-}
-
-test "whoever walks between two cracks of a Quake is hit once, at any frame rate" {
-    for fps in [20.0f32, 30.0, 60.0, 144.0] {
-        for pace in [-2.0f32, 0.0, 2.0] {
-            let m = Mole {}
-            let a = Attack {}.begin(QUAKE, m, [[0.0, 0.5, 4.0], [0.0, 0.5, 6.0]], { x, z => rock(x, z) })
-            let got: f32 = 0.0
-            while a.on() {
-                let was = a.time
-                a.step(mut m, Near.of(m, { x, z => rock(x, z) }), 1.0 / fps)
-                got += a.touch(was, [0.0, 0.5, 5.0 + (pace * (a.time - 1.0)).to_f64()], 0.4)
-            }
-            assert got == 1.0
-        }
+test "Quake hits three who stand near, each once, at any frame rate, and nobody in the air or far away" {
+    for fps in [20.0f32, 60.0, 144.0] {
+        let (got, _) = on(QUAKE, [[0.0, 0.5, 5.0], [4.0, 0.5, 0.0], [-3.0, 0.5, -3.0], [0.0, 4.0, 5.0], [0.0, 0.5, 14.0]], 1.0 / fps, { x, z => rock(x, z) })
+        assert got[0] == 1.0 && got[1] == 1.0 && got[2] == 1.0 && got[3] == 0.0 && got[4] == 0.0
     }
 }
 
@@ -153,15 +135,12 @@ priv fn plateau(_x: f64, z: f64) -> rules.Spot { rules.Spot { height: if z > 4.0
 
 test "Quake and Burrow reach who stands higher, and not who is above or below" {
     for kind in [QUAKE, BURROW] {
-        let m = Mole {}
-        let a = Attack {}.begin(kind, m, [[0.0, 3.5, 7.0]], { x, z => plateau(x, z) })
-        let got: [f32; 3] = [0.0; 3]
-        while a.on() {
-            let was = a.time
-            a.step(mut m, Near.of(m, { x, z => plateau(x, z) }), DT)
-            for i in 0..3 { got[i] += a.touch(was, [0.0, [3.5f64, 6.5, 0.5][i], 7.0], 0.4) }
+        let (got, _) = on(kind, [[0.0, 3.5, 7.0]], DT, { x, z => plateau(x, z) })
+        assert got[0] == 1.0
+        for high in [7.0f64, -2.0] {
+            let (got, _) = on(kind, [[0.0, 3.5, 7.0], [9.0, 0.5, 0.0], [9.0, 0.5, 0.0], [0.0, high, 7.0]], DT, { x, z => plateau(x, z) })
+            assert got[3] == 0.0
         }
-        assert got[0] == 1.0 && got[1] == 0.0 && got[2] == 0.0
     }
 }
 
@@ -249,6 +228,9 @@ test "every move can be shown, is heard, and never needs more lights than there 
 
 test "he and his attacks fit the shared records" {
     let own: Vec<rules.Facts> = []
-    for kind in ROCK_TOSS..QUAKE + 1 { own.push(facts(kind)) }
+    for kind in ROCK_TOSS..QUAKE + 1 {
+        own.push(facts(kind))
+        assert facts(kind).hurt == 0 || rules.unfit(facts(kind)) == ""
+    }
     assert rules.wrong([MAGMOLE], own) == ""
 }

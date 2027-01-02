@@ -1,13 +1,13 @@
-/// What all its attacks share: how one begins, goes on and ends, whom it touches, how the scorpion holds itself, and what is
+/// What all its attacks share: how one begins, goes on and ends, how the scorpion holds itself, and what is
 /// seen of it. Each attack answers these in a file of its own.
 ///
 /// An attack knows the world only by the two questions the scorpion walks with, see crawler.blood. The caller says where the
-/// targets are, lets it hurt whoever `touch` says, each of them once and no more until the next attack begins, asks `gets_through` before anybody hurts it, and hands on the crystals of
-/// its `Garden`. Everything works the same on a wall or a ceiling, except for what needs the ground: `may_begin` says so.
+/// targets are, asks `gets_through` before anybody hurts it, and hands on the crystals of its `Garden`. Whom it hits says
+/// engine/fight by the numbers of its type. Everything works the same on a wall or a ceiling, except for what needs the ground: `may_begin` says so.
 namespace scorpyst_moves
 
 /// How many targets one attack can seek at once.
-pub const SEEKS: u64 = 5
+pub const SEEKS: u64 = 3
 /// The most crystals a beam goes through.
 pub const BENDS: u64 = 2
 
@@ -21,7 +21,7 @@ pub struct Attack {
     /// How it stood when it began.
     pub from: Crawler = Crawler {}
     /// Where it is aimed: the middles of its targets, the nearest first. Attacks on a single one take the first.
-    pub at: [[f64; 3]; 5] = [[0.0; 3]; 5]
+    pub at: [[f64; 3]; 3] = [[0.0; 3]; 3]
     pub many: u64 = 0
     /// The beam: the places where it starts, bends and ends, and how many of them there are.
     pub path: [[f64; 3]; 4] = [[0.0; 3]; 4]
@@ -45,13 +45,6 @@ pub fn distance(a: [f64; 3], b: [f64; 3]) -> f32 { from_to(a, b).length() }
 pub fn between(a: [f64; 3], b: [f64; 3], t: f32) -> [f64; 3] { slizzle_moves.between(a, b, t) }
 /// Whether the moment `at` lies in what has just passed.
 pub fn just(was: f32, now: f32, at: f32) -> bool { slizzle_moves.just(was, now, at) }
-/// How far `p` is from the straight way between `a` and `b`.
-pub fn beside(p: [f64; 3], a: [f64; 3], b: [f64; 3]) -> f32 {
-    let way = from_to(a, b)
-    let t = sat(from_to(a, p).dot(way) / std.f32.max(way.length_sq(), 1.0e-6))
-    distance(p, between(a, b, t))
-}
-
 /// Whether it can begin attack `kind` where it is. A Quake runs through the ground and a Rock Step comes out of it, so
 /// it has to stand on it.
 pub fn Crawler.may_begin(m: Crawler, kind: u32) -> bool { m.falls == 0.0 && (kind != QUAKE && kind != ROCK_STEP || m.up.y > 0.80) }
@@ -122,18 +115,17 @@ pub fn Attack.step(mut a: Attack, mut m: Crawler, mut garden: Garden, off: [f64;
     if a.kind == PRISM_BEAM && was < BEAM_FACTS.windup { a.path[0] = m.sting({ p => it.off(p, off(p)) }) }
 }
 
-/// Whether somebody is where it hurts, and how much of its `hurt` that is: between the seconds `was` and `a.time` to somebody whose middle is at `at` and who is
-/// `girth` thick, from 0 to 1.
-pub fn Attack.touch(a: Attack, m: Crawler, was: f32, at: [f64; 3], girth: f32) -> f32 {
-    match a.kind {
-        PRISM_BEAM => a.beam_touch(was, at, girth),
-        WALL_DART => a.dart_touch(m, was, at, girth),
-        GEODE_BURST => a.burst_touch(was, at, girth),
-        TAIL_SPIKE => a.spike_touch(m, was, at, girth),
-        QUAKE => a.quake.touch(was, at, girth),
-        ROCK_STEP => a.rock.step_touch(was, at, girth),
-        _ => 0.0,
+/// Whom it hits on its page and in its tests, by the rules of the game. Ask it when the attack has begun.
+pub fn Attack.hits(mut a: Attack, m: Crawler, mut all: [fight.Dummy]) -> fight.Strike {
+    let b = body(m.stage)
+    let leaves = match a.kind { PRISM_BEAM => a.path[0], _ => m.middle() }
+    let made = fight.begin_at(facts(a.kind), m.middle(), b.high, leaves, std.f32.atan2(m.ahead.x, m.ahead.z), mut all)
+    // A ray that ends at the rock gets to nobody.
+    if a.kind == PRISM_BEAM && distance(a.path[a.knots - 1], a.at[0]) > 0.01 {
+        made.missed = true
+        made.walled = true
     }
+    made
 }
 
 /// What its body does for it, laid over whatever it does otherwise: the numbers of rig/rig.blood.
@@ -186,7 +178,7 @@ priv fn Attack.quake_begin(mut a: Attack, mark: u32, off: [f64; 3] -> f32) {
 }
 /// It rises on its hind legs and brings both claws down.
 priv fn quake_pose(mut j: [f32; 52], t: f32, big: f32) {
-    let hits = magmole_moves.QUAKE_FACTS.windup
+    let hits = magmole_moves.CLAWS_DOWN
     let up = hill(0.02, hits * 0.62, hits * 0.74, hits, t)
     let down = hill(hits * 0.86, hits, hits + 0.12, hits + 0.50, t)
     j[0] += big * (0.10 * up - 0.09 * down)

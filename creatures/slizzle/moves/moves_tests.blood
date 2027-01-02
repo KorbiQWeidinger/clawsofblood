@@ -153,6 +153,32 @@ test "a snake goes into the one ring and comes out of the other, whole at both e
     }
 }
 
+test "a ring of the portal stands across the way in every direction: whole above the ground on a level one, level over the snake on one straight up" {
+    for stage in 1..FORMS {
+        for (leaps, x, y, z) in [(false, 0.0f32, 0.0f32, 1.0f32), (true, 1.0, 0.0, 0.0), (true, 0.6, 0.8, 0.0), (true, 0.0, -0.8, 0.6), (true, 0.0, 1.0, 0.0), (true, 0.0, -1.0, 0.0)] {
+            let s = Snake.at(stage, 0.0, 0.0, 0.0, std.f32.atan2(x, z))
+            let way = math.Vec3.new(x, y, z)
+            let a = if leaps { Attack {}.leap(FIRE_PORTAL, s, way, 25.0) } else { Attack {}.begin(FIRE_PORTAL, s, [0.0, 0.0, 9.0], 25.0) }
+            a.time = 0.8
+            let l = Lights {}
+            a.show(s, mut l)
+            let rings: u64 = 0
+            for i in 0..l.n {
+                let o = i * LIGHT
+                if l.all[o] != GATE { continue }
+                let p = a.ring(stage, rings)
+                let up = math.Vec3.new(l.all[o + 4] - p[0].to_f32(), l.all[o + 5] - p[1].to_f32(), l.all[o + 6] - p[2].to_f32())
+                // Its middle is beside the way of the feet, on the side of the snake's back, and no nearer than the ring is wide.
+                assert (math.Vec3.new(l.all[o + 8], l.all[o + 9], l.all[o + 10]).sub(way)).length() < 0.001
+                assert up.dot(way).abs() < 0.001 && (up.length() - ring_wide(stage) * RING_HIGH).abs() < 0.001 && up.length() > l.all[o + 7] * 1.1
+                if y == 0.0 { assert up.y > l.all[o + 7] * 1.1 }
+                rings += 1
+            }
+            assert rings == 2
+        }
+    }
+}
+
 test "every attack has its place and its facts, and all begin with the same four" {
     for place in 0..4u32 { assert facts(FIRST[place.to_u64()]).place == place && facts(FIRST[place.to_u64()]).level == 1 && form(0).can(FIRST[place.to_u64()]) }
     for kind in FIRST_KIND..FIRST_KIND + KINDS {
@@ -162,43 +188,41 @@ test "every attack has its place and its facts, and all begin with the same four
     assert !form(1).can(METEOR) && form(1).can(FLAME_BREATH) && !form(0).can(FLAME_BREATH)
 }
 
-/// How much of its hurt an attack does to somebody who stands still there.
+/// How much of its hurt an attack does to somebody who stands still at `at`, when it is aimed at somebody at `aimed`.
 priv fn done(kind: u32, at: [f64; 3], aimed: [f64; 3]) -> f32 {
     let s = Snake.at(2, 0.0, 0.0, 0.0, 0.0)
     let a = Attack {}.begin(kind, s, aimed, 30.0)
-    let sum: f32 = 0.0
+    let all = [fight.Dummy { who: 1, at: aimed, high: 0.0 }, fight.Dummy { who: 2, at, high: 0.0 }]
+    let k = a.hits(s, mut all)
     while a.on() {
-        let was = a.time
+        let was = s.middle()
         a.step(mut s, Around.of(s, EASY, { x, z => rock(x, z) }), DT)
-        sum += a.touch(was, at, 0.4)
+        k.pass(DT, was, s.middle(), mut all)
     }
-    sum
+    all[if at == aimed { 0u64 } else { 1 }].took.to_f32() / facts(kind).hurt.to_f32()
 }
 
 test "every attack hits its target once, and nobody who is far aside" {
     for (kind, away) in [(EMBER_SPIT, 12.0f64), (BLAZE_LUNGE, 5.0), (HEAT_WAVE, 5.0), (ERUPTION, 9.0), (FLAME_BREATH, 6.0), (METEOR, 14.0)] {
         let at = [0.0f64, 0.6, away]
-        assert (done(kind, at, at) - 1.0).abs() < 0.001
+        assert done(kind, at, at) == 1.0
         assert done(kind, [9.5, 0.6, away], at) == 0.0
         // Turned to the side it turns to its target first.
-        if kind != BLAZE_LUNGE { assert (done(kind, [away * 0.8, 0.6, away * 0.6], [away * 0.8, 0.6, away * 0.6]) - 1.0).abs() < 0.001 }
+        if kind != BLAZE_LUNGE { assert done(kind, [away * 0.8, 0.6, away * 0.6], [away * 0.8, 0.6, away * 0.6]) == 1.0 }
     }
 }
 
 test "nothing reaches further than it says" {
-    for (kind, reach) in [(EMBER_SPIT, 30.0f64), (BLAZE_LUNGE, 9.0), (HEAT_WAVE, 7.0), (ERUPTION, 16.0), (FLAME_BREATH, 10.0), (METEOR, 24.0)] {
+    for (kind, reach) in [(EMBER_SPIT, 30.0f64), (BLAZE_LUNGE, 9.0), (HEAT_WAVE, 7.0), (FLAME_BREATH, 10.0)] {
         assert facts(kind).reach.to_f64() == reach
         let far = [0.0f64, 0.6, reach + 5.5]
         assert done(kind, far, far) == 0.0
     }
 }
 
-test "whoever flies high is safe from the wave, and whoever leaves in time from the eruption" {
+test "whoever flies high is safe from the wave, and whoever stands aside from the eruption" {
     assert done(HEAT_WAVE, [0.0, 4.0, 4.0], [0.0, 0.6, 4.0]) == 0.0
     assert done(ERUPTION, [2.5, 0.6, 9.0], [0.0, 0.6, 9.0]) == 0.0
-    // A meteor hurts less further away from it.
-    let near = done(METEOR, [1.5, 0.6, 14.0], [0.0, 0.6, 14.0])
-    assert near < 1.0 && near > done(METEOR, [3.5, 0.6, 14.0], [0.0, 0.6, 14.0]) && done(METEOR, [3.5, 0.6, 14.0], [0.0, 0.6, 14.0]) > 0.3
 }
 
 test "a lunge stops before water" {

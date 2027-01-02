@@ -18,20 +18,19 @@ const POSE: u64 = 32
 const FIRES: u64 = POSE + 36
 const STONES: u64 = FIRES + 144
 
-/// A target: a stone that stands upright, and the seconds since it was hit.
-@derive(Copy)
-priv struct Mark { at: [f64; 3] = [0.0; 3], since: f32 = 99.0, last: f32 = 0.0 }
-
 @derive(Copy)
 priv struct Show {
     which: u32 = 0
     time: f32 = 0.0
     mole: Mole = Mole {}
     attack: Attack = Attack {}
-    marks: [Mark; 3] = [Mark {}; 3]
+    /// The targets: stones that stand upright, and the attack as it goes at them.
+    marks: [fight.Dummy; 3] = [fight.Dummy {}; 3]
+    strike: fight.Strike = fight.Strike {}
     many: u64 = 0
     /// Coals that fly at him while he is curled up.
     coals: [slizzle_moves.Attack; 3] = [slizzle_moves.Attack {}; 3]
+    hits: [fight.Strike; 3] = [fight.Strike {}; 3]
     damage: f32 = 0.0
     cry: u32 = 0
     next: f32 = 1.2
@@ -85,19 +84,12 @@ priv fn Show.go(mut s: Show, dt: f32) {
         let near = Near.of(s.mole, { x, z => ground_of(which, x, z) })
         let was = s.attack.time
         let held = s.attack.busy()
+        let from = s.mole.middle()
         s.attack.step(mut s.mole, near, d)
         if !held { s.mole.step(asked(s), near, d) }
         if s.attack.on() && was <= heard_at(s.attack.kind) && s.attack.time > heard_at(s.attack.kind) { s.cry = s.attack.kind }
-        for i in 0..s.many {
-            s.marks[i].since += d
-            if !s.attack.on() { continue }
-            let part = s.attack.touch(was, [s.marks[i].at[0], s.marks[i].at[1] + 0.5, s.marks[i].at[2]], 0.40)
-            if part > 0.0 {
-                s.damage += part * facts(which).hurt.to_f32()
-                s.marks[i].last = std.f32.min(1.0, 0.35 + part)
-                s.marks[i].since = 0.0
-            }
-        }
+        for i in 0..s.many { s.marks[i].since += d }
+        if s.attack.on() { s.damage += s.strike.pass(d, from, s.mole.middle(), mut s.marks).to_f32() }
         if which == BASALT_SHELL { s.under_fire(d) }
         if which > SHORE { s.fight(d) }
         s.time += d
@@ -119,8 +111,9 @@ priv fn Show.fight(mut s: Show, dt: f32) {
     s.next = facts(s.which).lasts + 1.7
     let which = s.which
     let targets: [[f64; 3]; 3] = [[0.0; 3]; 3]
-    for i in 0..s.many { targets[i] = [s.marks[i].at[0], s.marks[i].at[1] + 0.55, s.marks[i].at[2]] }
+    for i in 0..s.many { targets[i] = s.marks[i].middle() }
     s.attack = s.attack.begin(which, s.mole, targets[0..s.many], { x, z => ground_of(which, x, z) })
+    s.strike = s.attack.hits(s.mole, mut s.marks)
 }
 
 /// Coals fly at him from three sides, and show how little gets through.
@@ -132,15 +125,16 @@ priv fn Show.under_fire(mut s: Show, dt: f32) {
         let from = s.mole.yaw + sides[i]
         let at = 0.35 + 0.80 * i.to_f32()
         let shell = place([s.mole.x, s.mole.y, s.mole.z], from, 0.0, 0.62, 1.0)
+        let me = [fight.Dummy { who: 1, at: shell, high: 0.0, wide: 0.30, force: a.gets_through() }]
         if just(a.time - dt, a.time, at) {
             let p = place([s.mole.x, s.mole.y, s.mole.z], from, 0.0, 0.0, 11.0)
             s.coals[i] = s.coals[i].begin(slizzle_moves.EMBER_SPIT, slizzle_moves.Snake.at(0, p[0], p[1], p[2], from + std.f32.PI), shell, 0.0)
             s.coals[i].mark = a.mark * 3 + i.to_u32()
+            s.hits[i] = s.coals[i].hits(slizzle_moves.Snake.at(0, p[0], p[1], p[2], from + std.f32.PI), mut me)
         }
         if s.coals[i].kind == 0 { continue }
-        let was = s.coals[i].time
         s.coals[i].time += dt
-        s.damage += s.coals[i].touch(was, shell, 0.3) * a.gets_through() * slizzle_moves.facts(slizzle_moves.EMBER_SPIT).hurt.to_f32()
+        s.damage += s.hits[i].pass(dt, shell, shell, mut me).to_f32()
     }
 }
 
@@ -150,7 +144,7 @@ priv fn Show.place(mut s: Show) {
     s.many = many
     for i in 0..many {
         let at = s.mole.spot(where_[i][1], 0.0, where_[i][0])
-        if flat(at, s.marks[i].at) > 0.5 { s.marks[i] = Mark { at } }
+        if flat(at, s.marks[i].at) > 0.5 { s.marks[i] = fight.Dummy { who: i.to_u32() + 1, at } }
     }
 }
 
@@ -200,7 +194,7 @@ pub fn see(id: u64, mut out: [f32]) -> u32 {
     for i in 0..16 { out[i] = some[i] }
     for i in 0..3 {
         let k = s.marks[i]
-        let five: [f32; 5] = [k.at[0].to_f32(), k.at[1].to_f32(), k.at[2].to_f32(), k.since, k.last]
+        let five: [f32; 5] = [k.at[0].to_f32(), k.at[1].to_f32(), k.at[2].to_f32(), k.since, k.shaken()]
         for j in 0..5 { out[MARKS + i * 5 + j] = five[j] }
     }
     out[MARKS + 15] = s.many.to_f32()
