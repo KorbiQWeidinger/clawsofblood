@@ -133,10 +133,18 @@ pub fn skies(biome: u32) -> str {
 /// For the shaders of a biome's sky and of whatever shines by itself, which stay as they are and are only weighed.
 pub fn apart(biome: u32) -> str {
     if !OPEN { return ALONE }
-    let l = LOOKS[(biome - 1).to_u64()]
-    // Its sun or moon stands where the mixed light comes from, so that two biomes show one disc between them and not two.
-    "#define OPEN\n#define OWN S$biome\nconst float UNIT=${l.unit};\n${world()}$INK#undef ${l.way}\n#define ${l.way} B[27].xyz\n"
+    let unit = LOOKS[(biome - 1).to_u64()].unit
+    "#define OPEN\n#define OWN S$biome\nconst float UNIT=$unit;\n${world()}$INK"
 }
 
-/// For a sky, behind [[apart]] and the common part of its biome: `bEnds` lets it sink into the haze that all share.
-pub fn ends() -> str { if OPEN { "${light()}$ENDS" } else { "#define bEnds(c,d) (c)\n" } }
+/// For a sky, behind [[apart]] and the common part of its biome: `bEnds` lets it sink into the haze that all share. And its sun or
+/// moon stands where the mixed light comes from, so that two biomes show one disc between them and not two. Only what a sky paints
+/// anew for every picture follows: clouds and glows that a biome has painted once stay where they are.
+pub fn ends(biome: u32) -> str { if OPEN { "${light()}$ENDS${disc(biome)}" } else { "#define bEnds(c,d) (c)\n" } }
+
+/// The same for a sky whose look stands in a part of its own before [[ends]]: it goes before that part.
+pub fn disc(biome: u32) -> str {
+    if !OPEN { return "" }
+    let way = LOOKS[(biome - 1).to_u64()].way
+    "#undef $way\n#define $way B[27].xyz\n"
+}
