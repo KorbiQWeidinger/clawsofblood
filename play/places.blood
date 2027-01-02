@@ -58,10 +58,10 @@ void main(){
   float a=q.x*6.2832, t=age*lasts, puff=step(.3,body[3].y);
   vec3 p=body[0].xyz+vec3(cos(a),0.,sin(a))*sqrt(q.y)*large*.42; p.y+=large*mix(-.28,.22,q.z);
   // What falls goes faster and faster, and what rises spreads. Where he was when it left him it stays behind.
-  p.y+=rises<-1.?rises*t*t*1.8:rises*t; p.xz+=(q.xw-.5)*t*(puff>0.?1.1:.5)*large*.5; p-=body[1].xyz*t*.9;
-  float size=body[3].y*(.6+.8*q.w)*(puff>0.?(.45+1.5*age)*min(1.6,.5+large*.35):1.);
+  p.y+=rises<-1.?rises*t*t*1.8:rises*t; p.xz+=(q.xw-.5)*t*(puff>0.?.6:.5)*large*.5; p-=body[1].xyz*t*(puff>0.?.5:.9);
+  float size=body[3].y*(.6+.8*q.w)*(puff>0.?(.8+1.1*age)*min(1.6,.5+large*.35):1.);
   vec3 ahead=normalize(p), side=normalize(cross(ahead,vec3(0.,1.,0.))), up=cross(side,ahead);
-  p+=side*k.x*size+up*k.y*size*(rises<-1.?1.9:1.);
+  p+=side*k.x*size+up*k.y*size*(rises<-1.?2.8:1.);
   vA=smoothstep(0.,.08,age)*smoothstep(1.,puff>0.?.25:.7,age)*step(n,body[3].w*26.); vK=k; vC=body[2]; vN=puff*(1.+q.w*40.);
   gl_Position=vA<=0.?vec4(2.,2.,2.,1.):lens*vec4(p,1.); vZ=gl_Position.w;
 }
@@ -78,8 +78,8 @@ void main(){
   float r=dot(vK,vK); if(r>1.) discard;
   // NEAR and FAR of biomes/voltwood. A cloud has no edge where it meets something.
   float z=texelFetch(uDepth,ivec2(gl_FragCoord.xy),0).r, back=2.*.12*3000./(3000.+.12-(z*2.-1.)*(3000.-.12)), free=clamp((back-vZ)*(vN>0.?3.:20.)+.3,0.,1.); if(free<=0.) discard;
-  float a=vN>0.?(1.-r)*(1.-r)*smoothstep(.15,.8,noise(vK*2.2+vN)+.35*(1.-r))*.42:smoothstep(1.,.6,r)*(vC.a>0.?1.:.35+.6*r);
-  a*=vA*free; vec3 c=vC.rgb*(vC.a>0.?2.2:vN>0.?.20:.30+.5*smoothstep(.5,0.,length(vK-vec2(-.3,.4))));
+  float a=vN>0.?(1.-r)*(1.-r)*smoothstep(.15,.8,noise(vK*2.2+vN)+.35*(1.-r))*.42:smoothstep(1.,.6,r)*(vC.a>0.?1.:.14+.5*r);
+  a*=vA*free; vec3 c=vC.rgb*(vC.a>0.?2.2:vN>0.?.22:.16+.5*smoothstep(.3,0.,length(vK-vec2(-.3,.4))));
   c/=1.+max(c.r,max(c.g,c.b)); o=vec4(c*a,vC.a>0.?0.:a);
 }
 """
