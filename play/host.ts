@@ -129,6 +129,8 @@ interface Window {
     for (const [id, l] of labels) if (!near.some(p => p.id === id)) { l.e.remove(); labels.delete(id); }
     for (const p of near) { const s = shown!.get(p.id); if (!s) continue; let l = labels.get(p.id); if (!l) { labels.set(p.id, l = Rings.person()); document.body.append(l.e); } l.set(s.level, s.name, p.health, p); l.e.style.transform = over(p.numbers, .7 * Forms.of(p.form).large); }
   };
+  /** Nobody else is seen any more. */
+  const alone = () => { friends = []; rivals = []; leaps = []; name(); };
   /** How brightly somebody crackles: before a strike of the computer, and when he is hit. */
   const charged = (glow: number, since: number) => Math.max(glow, since < .35 ? 1 - since / .35 : 0);
   const meet = (dt: number, high: number) => {
@@ -465,8 +467,8 @@ interface Window {
       },
       wait(dt) { clock += dt; see(canvas.height); meet(dt, canvas.height); },
       // As if he had closed the page: a fight waits for him, and with others the computer plays on for him.
-      leaves() { evolution?.stop(); keep(); way = 'new'; Menu.close(); Fights.on = false; Together.enter(false); if (Collection.side) { Together.stop(); void Together.join(); } },
-      home() { start(...HOME); state = new Float32Array(STATE); state[2] = -1; down = false; see(canvas.height); },
+      leaves() { evolution?.stop(); keep(); alone(); way = 'new'; Menu.close(); Fights.on = false; Together.enter(false); if (Collection.side) { Together.stop(); void Together.join(); } },
+      home() { alone(); start(...HOME); state = new Float32Array(STATE); state[2] = -1; down = false; see(canvas.height); },
       parting(seed, t, dt, calm) {
         if (!farewell) { farewell = x.play_start(0, 400, 0, 0, aspect()); if (farewell) x.play_become(farewell, leftAs(seed)); } const part = farewell ? x.play_parting(farewell, t, dt, aspect(), calm) : -1;
         if (part < 0) { if (farewell) x.play_end(farewell); farewell = 0n; return -1; }
@@ -493,7 +495,7 @@ interface Window {
       for (let left = gone; left > .001; left -= .1) { const d = Math.min(.1, left); clock += d; if (!evolves(d, clock)) move(REST, d, clock); }
     }, 250);
     // Between offline and online he is somebody else with a world of his own. Whoever has just been beaten has lost first.
-    Collection.turn({ from() { evolution?.stop(); if (WILD && Title.over && !down && state[2] >= 0 && state[1] > 0) { lose(); Left.over(Collection.side); } else keep(); Fights.on = false; }, to() { leave(false); }, owed: lose }); Collection.settle();
+    Collection.turn({ from() { evolution?.stop(); if (WILD && Title.over && !down && state[2] >= 0 && state[1] > 0) { lose(); Left.over(Collection.side); } else if (Title.over) keep(); Fights.on = false; }, to() { leave(false); }, owed: lose }); Collection.settle();
     setInterval(keep, 500); addEventListener('pagehide', keep); document.addEventListener('visibilitychange', () => { if (document.hidden) keep(); });
 
     // What flock.ts needs of him: his feet stand further back in the view.

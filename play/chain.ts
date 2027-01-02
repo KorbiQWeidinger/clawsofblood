@@ -116,7 +116,7 @@ const Chain = (() => {
     },
     /** Goes on as the player whose twelve words these bits are, or as somebody new who has not seen his words yet. */
     become(bits: Uint8Array | null) {
-      Player.become(bits ?? crypto.getRandomValues(new Uint8Array(16))); if (!bits) Player.name = ''; Saved.set(KEEP, ''); Saved.set(LOGIN, ''); Collection.forget(!bits); Account.known(!!bits); Left.become();
+      Player.become(bits ?? crypto.getRandomValues(new Uint8Array(16))); Player.name = ''; Saved.set(KEEP, ''); Saved.set(LOGIN, ''); Collection.forget(!bits); Account.known(!!bits); Left.become();
     },
   };
 })();
