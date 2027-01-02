@@ -111,7 +111,7 @@ flowchart LR
 - You start at level 1.
 - **You always start close to other players, but at least about 500 metres away.** With a friend's link it is about 50 metres, in a friendly game about 10.
 - The title screen shows in its upper left corner how many players are online in total. In the game you see only how many are close, and how many metres it is to the closest.
-- People have a name they choose and a yellow level above them, Hoozaps of the computer only a grey level.
+- People have a name they choose and a yellow number above them, the computer's creatures a white one: the health that is left.
 
 **Proposed**
 

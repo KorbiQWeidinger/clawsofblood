@@ -22,6 +22,8 @@ pub const PEOPLE: u32 = 0x80000000
 const WALKS_OUT: f32 = 15.0
 /// How long what I think I did to him counts, in seconds: news of it need that long at most.
 const GUESS: f32 = 0.6
+/// And so many seconds after a hit his health can't have come back by itself, so what he says puts right what I thought.
+const CORRECTS: f32 = 2.0
 /// Whoever says that he is paralyzed is shown so for this long, until the next news of him, in seconds.
 const LINGERS: f32 = 0.6
 /// Somebody who struck at me so many seconds ago still goes for me.
@@ -83,25 +85,33 @@ priv fn heard_attack(who: u32, form: u32, level: u32, w: [u32; 7]) -> Option<hoo
 
 // ---- One of the others ----
 
-/// What he says of himself. A blow of mine that he can't have told of yet still counts for a moment.
-fn Other.stands(mut o: Other, s: Stand) {
+/// What he says of himself, for the first time if he is `new`. A blow of mine that he can't have told of yet still counts for a moment.
+fn Other.stands(mut o: Other, s: Stand, new: bool = false) {
     o.calm = s.calm
     o.me.level = s.level
+    // Another form has another full health. That is no hit, and neither is what he had lost before I saw him.
+    let same = !new && s.most == o.me.most
     o.me.most = s.most
     if s.stunned {
         o.me.stunned = std.f32.max(o.me.stunned, LINGERS)
         o.me.proof = PROOF
     } else if o.guess <= 0.0 { o.me.stunned = 0.0 }
-    let health = std.f32.ceil(s.part * s.most.to_f32()).to_i32()
+    let health = std.num.max(if s.part > 0.0 { 1 } else { 0 }, std.f32.round(s.part * s.most.to_f32()).to_i32())
     if o.guess <= 0.0 || health < o.me.health {
         // Blows of others are seen too.
-        if health < o.me.health - 1 && o.guess <= 0.0 && fares(o.bird).hurts <= 0.0 {
+        if same && health < o.me.health - 1 && o.guess <= 0.0 && fares(o.bird).hurts <= 0.0 {
+            // The parts of one attack come shortly after each other.
+            let parts = if o.me.since < GUESS { o.me.lost } else { 0 }
             o.me.loses(0, health)
+            o.me.lost += parts
             o.me.met = o.meets
             o.meets = 1.0
             // It was used up by somebody I don't see, such as a wild one of his.
             if o.me.shield.stands() { o.me.shield.burst() }
             o.me.lasting.shows()
+        } else if same && o.me.since < CORRECTS && health > o.me.health + 1 {
+            // I thought wrong: he lost less than it looked, or nothing when he jumped aside.
+            o.me.lost = std.num.max(0, o.me.lost - (health - o.me.health))
         }
         o.me.health = health
     }

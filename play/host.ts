@@ -124,7 +124,7 @@ interface Window {
   // The other players, from the network to the picture.
   const OTHERS = 24, OTHER = DRAWN + 18, FLASHES = 24; let others = 0n, newsAt: At<Float64Array>, bodyAt: At<Float32Array>, flashAt: At<Float32Array>, looksAt: At<Uint32Array>, birthsAt: At<Float64Array>;
   let friends: InFlock[] = [], rivals: Rival[] = [], duels: ReturnType<typeof Duels>, comer: (who: number) => Comer = () => { throw Error('not open yet'); }, leaps: { seed: number; shown: Float32Array }[] = []; const coming = new Map<string, ReturnType<typeof Births.begin>>();
-  // Above every person near stand the name and the level.
+  // Above every person near stand the name and the health that is left.
   const NAMED = 60, labels = new Map<string, ReturnType<typeof Rings.person>>(), over = (n: Float32Array, size: number) => {
     const w = n[15], up = 1.15 * size / (n[23] * w); return `translate(${((n[12] / w * .5 + .5) * innerWidth).toFixed(1)}px,${((.5 - (n[13] / w + up) * .5) * innerHeight).toFixed(1)}px) translate(-50%,-100%)`;
   }, inView = (n: Float32Array) => { const w = n[15]; return w > 1 && Math.abs(n[12]) < w * .95 && Math.abs(n[13]) < w * .9; };
