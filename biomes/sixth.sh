@@ -1,7 +1,7 @@
 #!/bin/sh
 # Proves the list "To add a biome" in docs/worlds.md: copies the code into a folder of its own, adds a sixth biome there with exactly
 # those lines and nothing else, a copy of Coralmere by another name, and builds and tests the game with it. Nothing here is changed.
-#   biomes/sixth.sh [FOLDER]   about four minutes; the folder is kept if it is named, to look at the game in its dist/
+#   biomes/sixth.sh [FOLDER]   about two minutes; the folder is kept if it is named, to look at the game in its dist/
 set -eu
 cd "$(dirname "$0")/.."
 here=$(pwd) to=${1:-}

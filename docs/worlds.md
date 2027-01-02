@@ -110,7 +110,7 @@ Besides its own folder `biomes/<name>/`, these are ALL the places, and each is o
 7. `biomes/sums.js`: its line in `BIOMES`.
 8. `site/pages.txt`: its three lines, see "Folders".
 
-Whoever forgets one is told: the compiler misses 1 and 4, the tests "every biome has its look" and "every biome of the world has a complete row in the one list" miss 3 and 5, and `lands` in `check.sh` misses 6, 7 and 8.
+Whoever forgets one is told: the compiler misses 1 and 4, the tests "every biome has its look" and "every biome of the world has a complete row in the one list" miss 3 and 5, and `lands` in `check.sh` misses 6, 7 and 8. What nobody is told: a row in 5 that leaves out its heat, its pillars or its rising air is a mild biome with nothing in the way and still air, and the `/3d` and `/parts` lines of 8 are not looked for.
 
 A new entry in `ALL` also changes **which biome lies where**, for everybody. So two numbers have to follow: `VERSION` in `net/words.blood`, which nothing checks, and `PINNED` in `play/world_tests.blood`, whose test prints the new ones. About ten tests of the one world look at places that were picked on today's map (a bridge at -1100, 0) and need new places then.
 
