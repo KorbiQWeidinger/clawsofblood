@@ -22,15 +22,18 @@ pub const WORKS: u32 = 0
 pub const CHANGED: u32 = 1
 pub const FAILS: u32 = 2
 
-/// What an attack is judged by when it begins. Today that is the place. What a later rule asks about, such as the level of its
-/// owner, how deep he is or how warm the water, is added here, and every attack carries it along.
+/// What rules are asked about: the place, what lies on the ground there, and how warm it is, see fare.blood. An attack is judged by
+/// it when it begins. What a later rule asks about, such as the level of its owner, is added here.
 @derive(Copy)
-pub struct Scene { pub site: u32 = ON_LAND }
+pub struct Scene { pub site: u32 = ON_LAND, pub ground: u32 = FIRM, pub heat: u32 = MILD }
 
-/// The kinds of rules: `NEVER` is an empty line, `AT` holds in the places added up in `what`. A new kind of rule is a number
-/// here and a line in `Rule.holds`.
+/// The kinds of rules: `NEVER` is an empty line, `AT` holds in the places added up in `what`, `ON` on those kinds of ground and
+/// `HEAT` where it is so warm. Other players are only told the place of an attack, so its rules may ask for nothing else yet. A new
+/// kind of rule is a number here and a line in `Rule.holds`.
 pub const NEVER: u32 = 0
 pub const AT: u32 = 1
+pub const ON: u32 = 2
+pub const HEAT: u32 = 3
 /// One rule of an attack: when it holds, and what becomes of the attack `then`. Rules can be put together: with `unless` it
 /// holds when its condition does not, and with `also` the next rule has to hold as well, whose `then` counts. Rules below each
 /// other are tried in turn, and the first that holds says what happens.
@@ -41,7 +44,10 @@ pub const NO_RULES: [Rule; 4] = [Rule {}; 4]
 /// A set to share: what needs ground or the top of the water close below.
 pub const NEEDS_SURFACE: [Rule; 4] = [Rule { when: AT, what: OFF_SURFACE, then: FAILS }, Rule {}, Rule {}, Rule {}]
 
-priv fn Rule.holds(r: Rule, s: Scene) -> bool { (r.when == AT && r.what & at(s.site) != 0) != r.unless }
+fn Rule.holds(r: Rule, s: Scene) -> bool {
+    let is = match r.when { AT => s.site, ON => s.ground, HEAT => s.heat, _ => 31 }
+    (r.what & at(is) != 0) != r.unless
+}
 priv fn said(all: [Rule; 4], s: Scene) -> Option<u32> {
     let held = true
     for r in all {

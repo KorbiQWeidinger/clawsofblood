@@ -1,0 +1,46 @@
+/// The floor deep in the mist (Korbi, 2 January 2027: "Make it such that there is always a floor (deep floor in fog)"). The cliffs
+/// of the islands go on below it, so whoever gets down there can climb up again.
+namespace voltwood
+
+/// The lowest it is anywhere, and how high it is at a place.
+pub const DEPTHS: f32 = -19.5
+pub fn depths(x: f64, z: f64) -> f32 {
+    let a = std.f64.sin(x * 0.071 + 1.7 * std.f64.sin(z * 0.043))
+    let b = std.f64.sin(z * 0.088 - 1.3 * std.f64.sin(x * 0.051 + 2.0))
+    let c = std.f64.sin(x * 0.31 + z * 0.17) * std.f64.sin(z * 0.27 - x * 0.11)
+    -18.0 + (0.7 * a + 0.55 * b + 0.2 * c).to_f32()
+}
+
+/// Its picture is a grid of so many squares to a side, each so wide, in metres, around the camera.
+const SQUARES: i64 = 48
+const SQUARE: f64 = 4.0
+/// The picture stays as it is until the camera has gone so many squares on.
+const STEADY: i64 = 4
+
+/// Writes the corners of its triangles around `(x, z)`, three numbers each, seen from the place written into `from`, which has height
+/// 0. Returns how many, 0 if the grid has not moved since `from`. It ends with the forest.
+@export("voltwood_depths")
+pub fn depths_at(mut out: [f32], mut from: [f64], x: f64, z: f64) -> u32 {
+    if from.len() < 2 { return 0 }
+    let wide = SQUARE * STEADY.to_f64()
+    let (x0, z0) = (std.f64.round(x / wide) * wide, std.f64.round(z / wide) * wide)
+    if x0 == from[0] && z0 == from[1] { return 0 }
+    from[0] = x0
+    from[1] = z0
+    let half = SQUARES / 2
+    let n: u64 = 0
+    for j in -half..half {
+        for i in -half..half {
+            if border.OPEN && border.here(x0 + (i.to_f64() + 0.5) * SQUARE, z0 + (j.to_f64() + 0.5) * SQUARE) != border.VOLTWOOD { continue }
+            if n + 18 > out.len() { return (n / 3).to_u32() }
+            let (a, b, c, d) = (point(x0, z0, i, j), point(x0, z0, i + 1, j), point(x0, z0, i, j + 1), point(x0, z0, i + 1, j + 1))
+            for p in [a, c, b, b, c, d] { for q in p { out[n] = q; n += 1 } }
+        }
+    }
+    (n / 3).to_u32()
+}
+
+priv fn point(x0: f64, z0: f64, i: i64, j: i64) -> [f32; 3] {
+    let (x, z) = (i.to_f64() * SQUARE, j.to_f64() * SQUARE)
+    [x.to_f32(), depths(x0 + x, z0 + z), z.to_f32()]
+}

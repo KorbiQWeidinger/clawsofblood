@@ -1,5 +1,5 @@
 /// How a ram walks, gallops and climbs. He knows nothing of the world: `Near` says how the ground lies and how far the way is free.
-/// He climbs what no other can, he can't fly, and he can't go into water. Where the ground ends he jumps down.
+/// He climbs what no other can, and he can't fly. Where the ground ends he jumps down.
 namespace pebbleat_moves
 
 /// How far ahead he feels, in metres.
@@ -38,7 +38,7 @@ pub struct Ram {
     pub rise: f32 = 0.0
     pub tilt: f32 = 0.0
     pub feet: [f32; 4] = [0.0; 4]
-    /// How much he shrinks back from water, from 0 to 1.
+    /// How much he shrinks back from what stops him, from 0 to 1.
     pub recoil: f32 = 0.0
     /// How far he goes aside from where he is sent, because something is in his way, and for how long yet.
     pub veer: f32 = 0.0
@@ -92,7 +92,7 @@ priv fn ways(m: Ram, aim: f32, left: f32, skip: f32, far: f32, ask: (f64, f64) -
         let next = std.f32.min(d + step, far)
         let p = place([m.x, 0.0, m.z], aim, left, 0.0, next)
         let spot = ask(p[0], p[2])
-        if !f.may_enter(spot.kind, spot.depth) || spot.height - before > STEEP * (next - d) + 0.03 || within(p[0], (spot.height + 0.5 * f.large).to_f64(), p[2]) { return d }
+        if spot.solid || spot.height - before > STEEP * (next - d) + 0.03 || within(p[0], (spot.height + 0.5 * f.large).to_f64(), p[2]) { return d }
         before = spot.height
         d = next
     }

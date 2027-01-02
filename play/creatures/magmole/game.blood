@@ -1,6 +1,5 @@
 /// How Magmole moves in the game, and what its attacks do. Its own rules are in creatures/magmole/moves; feet.blood tells it what
-/// the world is like and makes it leap, dash and come back, as all who stay on the ground. It walks on the top of lava and
-/// never goes into water.
+/// the world is like and makes it leap, dash and come back, as all who stay on the ground. It walks on the top of lava.
 ///
 /// Its attacks are the four types by numbers, see [[mole_facts]]: nothing here hurts anybody. Heat Wave and Eruption are the
 /// fire snakes' own, and their plug plans and draws them; here is only what the mole's body does for them.
@@ -74,11 +73,9 @@ fn reaches_mole(kind: u32, _b: hoozap_moves.Bird, low: bool) -> bool { kind != m
 fn mole_turn(yaw: f32) -> f32 { magmole_moves.round_turn(std.f32.PI - yaw) }
 
 /// What the land is like at a place, for a mole of form `of` whose feet are at height `y`.
-priv fn mole_felt(mut floor: Floor, wood: Wood, x: f64, y: f32, z: f64, of: rules.Form) -> rules.Spot {
+priv fn Limbs.mole_felt(m: Limbs, mut floor: Floor, wood: Wood, x: f64, y: f32, z: f64, of: rules.Form) -> rules.Spot {
     let l = floor.lies(wood.above, x, y + 0.2, z, of)
-    if !l.some { return rules.Spot { height: y, solid: true } }
-    let wet = l.water > l.ground
-    rules.Spot { height: l.ground, kind: l.kind, depth: if wet { l.water - l.ground } else { 0.0 }, solid: wood.taken(x, std.f32.max(l.top(), y) + 0.35, z, 0.6, 0.35) }
+    rules.Spot { height: l.ground, kind: l.kind, solid: m.shuns(l, y, of) || wood.shuts(x, std.f32.max(l.top(), y) + 0.35, z, 0.6, 0.35) }
 }
 
 /// The body of form `which`, as it is before it has moved.
@@ -103,7 +100,7 @@ priv fn Limbs.mole_on(mut m: Limbs) {
 priv fn Limbs.mole_rides(mut m: Limbs, a: hoozap_moves.Attack) -> bool {
     let y = m.feet.y
     if !m.rides(a) { return false }
-    if leaps_with(a) { m.feet.y = if a.time < a.of.windup { y } else { std.f64.max(m.feet.y - STANDS.to_f64(), under(m.feet.x, m.feet.y, m.feet.z).to_f64()) } }
+    if leaps_with(a) { m.feet.y = if a.time < a.of.windup { y } else { std.f64.max(m.feet.y - STANDS.to_f64(), bears(form_of(m.form), m.feet.x, m.feet.y, m.feet.z).to_f64()) } }
     true
 }
 
@@ -155,8 +152,8 @@ fn Limbs.step_mole(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attac
     }
     // The ground makes its leaps cheap again.
     if !m.feet.leaps && !m.rides(a) { m.leaps = 0 }
-    m.arrives(mut b, here, mut floor, wood, dt)
-    // It may have been thrown out of something, or pushed.
+    m.arrives(mut b, mut floor, wood, dt)
+    // It may have been pushed.
     m.mole_on()
     let body = m.own.magmole.body
     b.bank = 0.0
@@ -169,8 +166,8 @@ fn Limbs.step_mole(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attac
 
 /// Over the ground and the lava, by its own book.
 priv fn Limbs.mole_walks(mut m: Limbs, w: rules.Wish, here: Lie, of: rules.Form, mut floor: Floor, wood: Wood, dt: f32) {
-    // Pushed over an edge, or over the mist: he falls.
-    if !here.some || m.feet.y.to_f32() - here.ground > MOLE_EDGE {
+    // Pushed over an edge he falls.
+    if m.feet.y.to_f32() - here.ground > MOLE_EDGE {
         m.feet.leaps = true
         m.feet.rise = 0.0
         return
@@ -179,7 +176,7 @@ priv fn Limbs.mole_walks(mut m: Limbs, w: rules.Wish, here: Lie, of: rules.Form,
     let y = s.y.to_f32()
     m.own.magmole.felt -= dt
     if m.own.magmole.felt <= 0.0 {
-        m.own.magmole.near = magmole_moves.Near.of(s, { x, z => mole_felt(mut floor, wood, x, y, z, of) })
+        m.own.magmole.near = magmole_moves.Near.of(s, { x, z => m.mole_felt(mut floor, wood, x, y, z, of) })
         m.own.magmole.felt = MOLE_FEELS
     }
     let near = m.own.magmole.near
@@ -198,7 +195,7 @@ priv fn Limbs.mole_flies(mut m: Limbs, mut b: hoozap_moves.Bird, mut floor: Floo
     let f = m.feet
     let (s, c) = std.f32.sin_cos(f.yaw)
     let (x, z) = (f.x + (s * f.speed * dt).to_f64(), f.z - (c * f.speed * dt).to_f64())
-    if !wood.taken(x, f.y.to_f32() + 0.35, z, 0.6, 0.35) {
+    if !wood.shuts(x, f.y.to_f32() + 0.35, z, 0.6, 0.35) {
         f.x = x
         f.z = z
     }
@@ -207,7 +204,7 @@ priv fn Limbs.mole_flies(mut m: Limbs, mut b: hoozap_moves.Bird, mut floor: Floo
     f.rise = std.f32.max(f.rise - MOLE_FALLS * dt, -26.0)
     if f.rise <= 0.0 {
         let l = floor.lies(wood.above, f.x, was + 0.2, f.z, form_of(b.form))
-        if l.some && f.y.to_f32() <= l.top() && was >= l.top() - MOLE_EDGE {
+        if f.y.to_f32() <= l.top() && was >= l.top() - MOLE_EDGE {
             b.fell = -f.rise
             f.y = l.top().to_f64()
             f.leaps = false

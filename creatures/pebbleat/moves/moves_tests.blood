@@ -1,4 +1,4 @@
-/// Checks what the ram's moves have to hold: he climbs what no other can, he never goes into water, he jumps down and lands, no
+/// Checks what the ram's moves have to hold: he climbs what no other can, he never goes into what is solid, he jumps down and lands, no
 /// hoof slides, and every attack does what the book says.
 namespace pebbleat_moves
 
@@ -7,7 +7,7 @@ const DT: f32 = 1.0 / 60.0
 priv fn rock(_x: f64, _z: f64) -> rules.Spot { rules.Spot {} }
 /// Rises by `steep` metres a metre from 4 metres on along +z, 3 metres high.
 priv fn cliff(z: f64, steep: f32) -> rules.Spot { rules.Spot { height: std.f32.clamp((z.to_f32() - 4.0) * steep, 0.0, 3.0) } }
-priv fn shore(z: f64, deep: f32) -> rules.Spot { if z > 6.0 { rules.Spot { kind: rules.WATERY, depth: deep } } else { rules.Spot {} } }
+priv fn shore(z: f64, deep: f32) -> rules.Spot { if z > 6.0 { rules.Spot { kind: rules.WATERY, depth: deep, solid: deep > 1.0 } } else { rules.Spot {} } }
 
 /// He goes along +z for `n` steps in a land that `ask` answers for.
 priv fn went(stage: u64, n: u64, ask: (f64, f64) -> rules.Spot, within: (f64, f64, f64) -> bool) -> Ram {
@@ -102,7 +102,7 @@ test "he climbs what is steep, but not a wall, and jumps down where the ground e
     }
 }
 
-test "he never goes into water or into what is solid, but he wades" {
+test "he never goes into what is solid, but he wades" {
     for stage in 0..FORMS {
         assert went(stage, 600, { _x, z => shore(z, 2.0) }, { x, y, z => open(x, y, z) }).z < 6.0
         assert went(stage, 600, { x, z => rock(x, z) }, { _x, _y, z => z > 6.0 && z < 7.0 }).z < 6.0

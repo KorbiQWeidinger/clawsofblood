@@ -334,6 +334,7 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
                 f.bird.swift *= f.me.lasting.pace(f.bird)
                 f.limbs.step(mut f.bird, f.strikes.now, f.wish, near, mut f.floor, f.wood, fly)
                 f.bird.swift = quick
+                f.me.fare = f.limbs.fare
             }
             for i in 0..f.crystals.len() {
                 f.crystals[i].step(d)
@@ -615,10 +616,11 @@ pub fn body(id: u64, which: u32, metre: f32, tall: f32, high: f32, mut out: [f32
 /// How the player stands in his fights. Writes his health and his full health; the seconds since he was beaten, below zero
 /// until then, and since he was hit; how far the glow before a strike of the computer has come, from 0 to 1; the level of
 /// whoever hit him last, 0 when nobody did; 1 while he is in a fight, with wild ones or with players;
-/// how brightly static runs over him; and how the last hit met his element.
+/// how brightly static runs over him; how the last hit met his element; the seconds since an attack at him hit nobody; and 1 while
+/// his health can't come back where he is.
 @export("play_state")
 pub fn state(id: u64, flock: u64, people: u64, mut out: [f32]) -> u32 {
-    if out.len() < 10 { return 0 }
+    if out.len() < 11 { return 0 }
     let .Some(g) = guest(id) else { return 0 }
     let .Some((level, quiet)) = std.hot.try_with_box<Flock, (u32, f32)>(flock) { f =>
         let level: u32 = 0
@@ -635,6 +637,7 @@ pub fn state(id: u64, flock: u64, people: u64, mut out: [f32]) -> u32 {
     out[7] = g.me.crackles()
     out[8] = g.me.met
     out[9] = g.me.slipped
+    out[10] = if g.me.fare.heals <= 0.0 { 1.0 } else { 0.0 }
     1
 }
 
@@ -661,7 +664,7 @@ fn keep_clear(mut f: Flight, dt: f32) {
     let over = 0.55 * c.foot.to_f64()
     let head = seat.y + over
     // Behind a diver the camera goes under water with him, and comes up again softly.
-    f.wet += ((if f.limbs.dived { 1.0 } else { 0.0 }) - f.wet) * hoozap_moves.ease(4.0, dt)
+    f.wet += ((if f.limbs.dived || f.limbs.sunk { 1.0 } else { 0.0 }) - f.wet) * hoozap_moves.ease(4.0, dt)
     let wet = f.wet > 0.02
     let room = f.wood.sight(seat, over, c.x, c.y, c.z, wet)
     f.room += (room - f.room) * hoozap_moves.ease(if room < f.room { 16.0 } else { 2.0 }, dt)
@@ -675,8 +678,8 @@ fn keep_clear(mut f: Flight, dt: f32) {
     // The camera stays above the ground and the water, and behind a diver above the bottom of the water.
     let top = under(f.camera.x, f.camera.y, f.camera.z)
     let bed = f.floor.lies_there(f.wood.above, f.camera.x, f.camera.y.to_f32(), f.camera.z)
-    let bottom = if wet && bed.some { hoozap_moves.mix(top, std.f32.min(top, bed.ground), f.wet) } else { top }
-    let low = (std.f32.max(SEA + 0.6, bottom) + 0.6).to_f64()
+    let bottom = if wet { hoozap_moves.mix(top, std.f32.min(top, bed.ground), f.wet) } else { top }
+    let low = (bottom + 0.6).to_f64()
     if f.camera.y < low { f.camera.y = low }
     f.lowest += ((if f.limbs.swims() { DIVES_LOW } else { hoozap_moves.LOWEST }) - f.lowest) * hoozap_moves.ease(3.0, dt)
     f.camera.keeps(seat.x, seat.y, seat.z, before, std.f32.max(0.0, 1.0 - f.turned), f.lowest)
@@ -766,7 +769,9 @@ pub fn drawn(b: hoozap_moves.Bird, p: hoozap_moves.Pose, c: hoozap_moves.Camera,
 }
 /// The same with `unit` metres to a unit of his mesh, and `tall` times as tall.
 priv fn stretched(b: hoozap_moves.Bird, p: hoozap_moves.Pose, c: hoozap_moves.Camera, lens: math.Mat4, aspect: f32, high: f32, unit: f32, tall: f32, mut out: [f32], o: u64) {
-    let from = math.Vec3.new((b.x - c.x).to_f32(), (b.y - c.y).to_f32() + (if walks(b) { p.heave } else { p.heave * unit / b.body().unit }), (b.z - c.z).to_f32())
+    let from = math.Vec3.new((b.x - c.x).to_f32(), (b.y - c.y).to_f32() + (if walks(b) { 0.0 } else { p.heave * unit / b.body().unit }), (b.z - c.z).to_f32())
+    // However somebody on feet is turned, his soles are below his own middle.
+    if walks(b) { from = from.add((if long_of(b.form) is .Some(_) { math.Vec3.new(0.0, 1.0, 0.0) } else { p.crown }).scale(p.heave)) }
     put(mut out, o, lens.mul(math.Mat4.from_cols(v4(p.left.scale(unit), 0.0), v4(p.crown.scale(unit * tall), 0.0), v4(p.chest.scale(unit), 0.0), v4(from, 1.0))))
     row(mut out, o + 16, p.inside(from.neg()).scale(1.0 / unit), c.wide * aspect)
     out[o + 17] /= tall
@@ -796,7 +801,7 @@ pub fn see(id: u64, high: f32, mut out: [f32], mut at: [f64]) -> u32 {
     let above = std.f32.max(b.y.to_f32() - ground[0] - b.body().stand(), 0.0)
     let open = hoozap_moves.smooth(0.05, 0.8, above)
     row(mut out, 144, math.Vec3.new((b.x - c.x).to_f32(), (ground[0].to_f64() - c.y).to_f32(), (b.z - c.z).to_f32()), b.body().large * hoozap_moves.mix(0.46, 0.95, open) + 0.05 * above)
-    row(mut out, 148, math.Vec3.new(ground[1], ground[2], if ground[0] > SEA + 0.5 { hoozap_moves.mix(0.86, 0.66, open) * hoozap_moves.smooth(9.0, 1.0, above) } else { 0.0 }), b.fails.to_f32() + (if b.fizzled { 0.5 } else { 0.0 }))
+    row(mut out, 148, math.Vec3.new(ground[1], ground[2], hoozap_moves.mix(0.86, 0.66, open) * hoozap_moves.smooth(9.0, 1.0, above)), b.fails.to_f32() + (if b.fizzled { 0.5 } else { 0.0 }))
     row(mut out, 80, c.right, c.wide * aspect)
     row(mut out, 84, c.up, c.wide)
     row(mut out, 88, c.back, high / (2.0 * c.wide))
@@ -804,7 +809,7 @@ pub fn see(id: u64, high: f32, mut out: [f32], mut at: [f64]) -> u32 {
     a.show(b, mut out, 104)
     row(mut out, 128, p.inside(a.way), crystals.len().to_f32())
     for i in 0..crystals.len() { crystals[i].show(b.x, b.y, b.z, mut out, 152 + i * hoozap_moves.TARGET) }
-    let below = std.f32.max(SEA - 3.0, under(b.x, b.y, b.z))
+    let below = under(b.x, b.y, b.z)
     row(mut out, 92, math.Vec3.new(b.speed, b.way().y * b.speed + b.air.y, b.air.y), b.stamina)
     row(mut out, 96, math.Vec3.new(if b.worn { 1.0 } else { 0.0 }, b.effort, if b.stalled { 1.0 } else { 0.0 }), b.y.to_f32() - below)
     row(mut out, 100, math.Vec3.new(b.beat, if touched { 1.0 } else { 0.0 }, swerve), if b.beating { 1.0 } else { 0.0 })

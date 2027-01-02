@@ -61,6 +61,7 @@ The world obeys rules, and the rules are tests. They run over a fixed list of pl
 | The ground is neither crowded nor bare: 55 to 78% has nothing growing within two metres. Korbi found more than that too empty. | test |
 | Hanging plants have roots. | `plants.blood` |
 | A shape keeps its outline at every distance. | test |
+| There is always a floor: deep in the mist lies one, and the cliffs go on below it. It is drawn and walked on by the same numbers. | `depths.blood` |
 | The camera and the creature stop exactly at the rock that is drawn. | `shore`, used by `within` and `floor_under` |
 | One wind moves everything. | `wind` in the shaders |
 
@@ -89,7 +90,7 @@ In the game the biomes lie beside each other, and one flies from one to the next
 - **Light, sky and haze follow the camera, not the ground**: they go over within 150 m on either side, in the brightness of Voltwood. So do the sounds.
 - **At the horizon everything sinks into one haze** (`bEnd` in `border/shaders.blood`): land and water of every biome fade into it, and every sky goes over to it (`bEnds`). If a sky ends in a colour of its own there, it seems to hang over the land in a band. The mountains and table lands painted on a sky rise out of the same haze.
 - **`biomes/lands.ts` draws.** Voltwood's `host.ts` owns the picture. The other biomes are guests: their `host.ts` or `draw.ts` gets a `host` and gives back `prepare` (pictures of its own: the sun's shadows, the northern lights), `solid`, `sky`, `clear` (what one sees through without a copy of the picture), `smoke`, `over`, `glow`, `hear` and `stop`. A guest is loaded 700 m before its border and sent away beyond 780 m; if it cannot be had, it is tried again after 5 s. It comes out of the haze: within the last part of the 560 m up to which it is drawn it fades into the haze of the biome one is in (`bAir`).
-- **The game asks each biome** for `spot(x, z)` (the ground and its kind: firm, water, lava, snow or ice, see `engine/rules/form.blood`; creatures move by that kind alone, so a biome never needs rules of its own for them), `SUMMIT`, `rising` and `pillars_in` (what nobody flies through). `play/land.blood` picks the biome. Nobody walks into lava or deep water. Bridges and floating rocks hang over other ground, so they are not in `spot`: `play/land.blood` keeps those of Echospire near him in `Wood.above`, one square of 32 m per step, and one lands and walks on them.
+- **The game asks each biome** for `spot(x, z)` (the ground and its kind: firm, water, lava, snow or ice, see `engine/rules/form.blood`; creatures move by that kind and the heat alone, so a biome never needs rules of its own for them), `HEAT` (cold, mild or hot), `SUMMIT`, `rising` and `pillars_in` (what nobody flies through). `play/land.blood` picks the biome. Everybody can go into water and lava, and how he fares there follows from his element, see `docs/creatures.md`. Bridges and floating rocks hang over other ground, so they are not in `spot`: `play/land.blood` keeps those of Echospire near him in `Wood.above`, one square of 32 m per step, and one lands and walks on them.
 - **Its tests** are in `play/world_tests.blood`; `check.sh` runs them in the copy.
 
 To add a biome: a number in `border.blood` (at the end of `ALL`), its hooks, its light in `border/shaders.blood` and `lands.ts`, a line in `biomes/world.sh`'s callers (`play/build.sh`), and its answers in `play/land.blood`. A new entry in `ALL` changes which biome lies where, so raise `VERSION` in `net/words.blood`.
@@ -143,7 +144,7 @@ The second biome, the home of the water dragon: `biomes/coralmere/`. Its picture
 | Rule | Where it lives |
 |---|---|
 | The sea stands at height 0, the ground has one height everywhere, and what stands over open space is a thing, not ground. | `land.blood` |
-| Four ways over the sand lead away from the start, and most islands are linked. They are dry, never steep, and nothing solid stands on them, so that somebody who can't enter water gets around. | `bar`, `groves`, tests |
+| Four ways over the sand lead away from the start, and most islands are linked. They are dry, never steep, and nothing solid stands on them, so that somebody who can't swim gets around. | `bar`, `groves`, tests |
 | A pool is closed in by its rim, because rims follow lines of equal height. Water runs over it only as a fall. | `Rise.cut`, test |
 | A tree gets dry ground around it, between the ways. | `groves` |
 | Corals need rock, water and light; sponges live deeper; sea fans stand at the edge of blue holes; antler coral also grows where a pool splashes. | `wants`, test |

@@ -108,7 +108,7 @@ priv fn Limbs.mantis_darts(mut m: Limbs, a: hoozap_moves.Attack) -> bool {
     f.z = a.from[2] + (a.way.z * far).to_f64()
     f.yaw = std.f32.atan2(a.way.x, -a.way.z)
     f.speed = 0.0
-    let high = under(f.x, std.f64.max(y, f.y) + 1.0, f.z)
+    let high = bears(form_of(m.form), f.x, std.f64.max(y, f.y) + 1.0, f.z)
     if a.way.y.abs() < 0.01 && !f.leaps && (high.to_f64() - y).abs() < STAIR.to_f64() { f.y = high.to_f64() } else {
         f.leaps = true
         f.rise = 0.0
@@ -149,8 +149,8 @@ fn Limbs.step_mantis(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Att
     m.mantis_feet()
     // The ground makes its leaps cheap again.
     if !m.feet.leaps && !moved { m.leaps = 0 }
-    m.arrives(mut b, here, mut floor, wood, dt)
-    // It may have been thrown out of something, or pushed.
+    m.arrives(mut b, mut floor, wood, dt)
+    // It may have been pushed.
     m.mantis_on()
     let body = m.own.preysicle.body
     b.bank = body.bank
@@ -216,7 +216,7 @@ fn Limbs.way_of_mantis(m: Limbs, mut p: hoozap_moves.Plan, b: hoozap_moves.Bird,
     let yaw = std.f32.atan2(p.ways[0].x, -p.ways[0].z)
     if p.kind == preysicle_moves.TWIN_SCYTHES {
         // The dart stops before what stands in its way.
-        p.far = if p.ways[0].y.abs() < 0.01 && !up { std.f32.min(p.far, std.f32.max(m.open_way(f, mut floor, wood, yaw, p.far + 0.5, form_of(b.form), false) - 0.5, 0.0)) } else { open([b.x, f.y, b.z], wood, p.ways[0], p.far) }
+        p.far = if p.ways[0].y.abs() < 0.01 && !up { std.f32.min(p.far, std.f32.max(m.open_way(f, mut floor, wood, yaw, p.far + 0.5, form_of(b.form), false) - 0.5, 0.0)) } else { open([b.x, f.y, b.z], wood, p.ways[0], p.far, m.sunk) }
     }
     if !lunges(p.kind) { return .Some((0, p.far)) }
     m.lunge(mut p, b, if up { .None } else { .Some(m.open_way(f, mut floor, wood, yaw, p.far, form_of(b.form), false)) }, wood)

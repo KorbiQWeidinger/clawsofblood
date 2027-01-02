@@ -1,12 +1,12 @@
 /// How Magmole walks. He knows nothing of the world: `Near` says how the ground lies and how far the way is free. He is slow
-/// and heavy, he can't fly, and he can't go into water: `Near.of` counts it as the end of the way.
+/// and heavy, and he can't fly.
 ///
 /// What the world answers for a place, `Spot`, and what the player wants, `Wish`, are the same as for the fire snakes.
 namespace magmole_moves
 
 /// How far ahead he feels, in metres.
 pub const FEEL: f32 = 4.0
-/// The middle of his body stops this far before water, a wall or an edge.
+/// The middle of his body stops this far before a wall or an edge.
 pub const SHY: f32 = 1.35
 /// He gets over what rises or falls no steeper than this, in metres a metre.
 pub const STEEP: f32 = 1.1
@@ -35,7 +35,7 @@ pub struct Mole {
     /// How the ground lies under him, followed softly.
     pub rise: f32 = 0.0
     pub tilt: f32 = 0.0
-    /// How much he shrinks back from water, from 0 to 1, and how long he has stood still, in seconds.
+    /// How much he shrinks back from what stops him, from 0 to 1, and how long he has stood still, in seconds.
     pub recoil: f32 = 0.0
     pub still: f32 = 9.0
     /// How far he goes aside from where he is sent, because something is in his way, and for how long yet.
@@ -81,7 +81,7 @@ priv fn ways(m: Mole, aim: f32, from: f32, far: f32, ask: (f64, f64) -> rules.Sp
         let next = std.f32.min(d + step, far)
         let p = place([m.x, m.y, m.z], aim, 0.0, 0.0, next)
         let spot = ask(p[0], p[2])
-        if spot.solid || !MAGMOLE.may_enter(spot.kind, spot.depth) || (spot.height - before).abs() > STEEP * (next - d) + 0.02 { return d }
+        if spot.solid || (spot.height - before).abs() > STEEP * (next - d) + 0.02 { return d }
         before = spot.height
         d = next
     }

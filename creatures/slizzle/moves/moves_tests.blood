@@ -1,4 +1,4 @@
-/// Checks what Korbi asked of the fire snake: it slithers, it can't fly, it can't go into water, and from its second form on
+/// Checks what Korbi asked of the fire snake: it slithers, it can't fly, it stops before what is solid, and from its second form on
 /// a fire portal takes it 25 metres. And what the rules of every attack have to hold.
 namespace slizzle_moves
 
@@ -7,7 +7,7 @@ const DT: f32 = 1.0 / 60.0
 /// Flat rock without an end.
 priv fn rock(_x: f64, _z: f64) -> rules.Spot { rules.Spot {} }
 /// Water from 6 metres on, along +z.
-priv fn shore(_x: f64, z: f64) -> rules.Spot { rules.Spot { depth: 1.0, kind: if z > 6.0 { rules.WATERY } else { rules.FIRM } } }
+priv fn shore(_x: f64, z: f64) -> rules.Spot { rules.Spot { solid: z > 6.0 } }
 
 test "from standing it uncoils, gathers its full speed and goes where it is sent" {
     for stage in 0..FORMS {
@@ -20,11 +20,7 @@ test "from standing it uncoils, gathers its full speed and goes where it is sent
     }
 }
 
-test "no form can fly, and none may enter water" {
-    for stage in 0..FORMS { assert form(stage).ceiling == 0.0 && !form(stage).may_enter(rules.WATERY, 1.0) && form(stage).may_enter(rules.MOLTEN, 1.0) && form(stage).may_enter(rules.FIRM, 0.0) }
-}
-
-test "it never touches water, however it is sent into it" {
+test "it stops where it is told that it can't go on, however it is sent there" {
     for stage in 0..FORMS {
         for k in 0..9 {
             let s = Snake.at(stage, 0.0, 0.0, 0.0, 0.0)

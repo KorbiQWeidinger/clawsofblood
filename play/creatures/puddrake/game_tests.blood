@@ -52,51 +52,6 @@ test "with wings it takes off, and the second form stays below its ceiling" {
     }
 }
 
-test "the mist throws a dragon back to firm ground" {
-    for form in 3..6u32 {
-        let (b, m, floor) = dragon_at(form)
-        wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 0.5)
-        let (x, y, z) = (b.x, b.y, b.z)
-        // Out over open mist.
-        let far: f64 = 0.0
-        while far < 400.0 {
-            far += 4.0
-            floor.near(x + far, z)
-            if !floor.at(echospire.Above {}, x + far, 60.0, z).some { break }
-        }
-        b.x = x + far
-        b.y = SEA.to_f64() + 1.0
-        // Whoever has wings glides over it first.
-        for _ in 0..2400 {
-            if m.thrown && m.own.puddrake.body.on == .Ground { break }
-            wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 0.017)
-        }
-        assert b.on == .Ground && (b.x - x).abs() < 4.0 && (b.z - z).abs() < 4.0 && (b.y - y).abs() < 3.0
-    }
-}
-
-test "a dragon that runs over an edge is back on its feet soon, whatever the player does" {
-    let falls: u32 = 0
-    for k in 0..12u32 {
-        let (b, m, floor) = dragon_at(3 + k % 3)
-        let aim = k.to_f32() * 0.5
-        let since: f32 = 0.0
-        let was = false
-        for i in 0..2400u32 {
-            let w = if !was { hoozap_moves.Wish { go: 1.0, aim } } else if k % 2 == 0 { hoozap_moves.Wish {} } else { hoozap_moves.Wish { go: 1.0, aim: aim + std.f32.PI, flap: if i % 20 < 5 { 1.0 } else { 0.0 } } }
-            m.step(mut b, hoozap_moves.Attack {}, w, hoozap_moves.Around { air: math.Vec3.new(0.0, 0.0, 0.0), ground: 0.0, ahead: [0.0; 6] }, mut floor, Wood {}, 1.0 / 60.0)
-            let _ = Wood {}.hold(mut b)
-            if m.thrown && !was {
-                was = true
-                falls += 1
-            }
-            since = if m.thrown { since + 1.0 / 60.0 } else { 0.0 }
-            assert since < 8.0
-        }
-    }
-    assert falls >= 6
-}
-
 test "each attack of the dragons hurts whom it is aimed at, once and as much as its facts say" {
     for kind in puddrake_moves.FIRST..=puddrake_moves.LAST {
         for up in [false, true] {

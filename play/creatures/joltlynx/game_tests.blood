@@ -69,25 +69,6 @@ test "a lynx climbs the trunk it runs against, the land does not push it off, an
     assert !hangs(b) && b.y - ground < 1.5
 }
 
-test "the mist throws a lynx back to firm ground" {
-    let (b, m, floor) = lynx_at()
-    wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 0.5)
-    let (x, y, z) = (b.x, b.y, b.z)
-    let far: f64 = 0.0
-    while far < 400.0 {
-        far += 4.0
-        floor.near(x + far, z)
-        if !floor.at(echospire.Above {}, x + far, 60.0, z).some { break }
-    }
-    b.x = x + far
-    b.y = SEA.to_f64() + 1.0
-    for _ in 0..2400 {
-        if m.thrown && !m.feet.leaps { break }
-        wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 0.017)
-    }
-    assert b.on == .Ground && (b.x - x).abs() < 4.0 && (b.z - z).abs() < 4.0 && (b.y - y).abs() < 3.0
-}
-
 test "each attack of the lynx hurts whom it is aimed at, as much as its facts say, also somebody higher" {
     for kind in [joltlynx_moves.SPARK_CLAWS, joltlynx_moves.BRANCH_POUNCE, joltlynx_moves.TAIL_ORB] {
         for up in [0.0f64, 3.5] {
