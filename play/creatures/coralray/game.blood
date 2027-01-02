@@ -1,0 +1,397 @@
+/// How Coralray moves in the game, and what its attacks do. Its own rules are in creatures/coralray/moves: a [[coralray_moves.Ray]]
+/// says where it goes in the water, through the air after a leap and on land. Here it is told what the world is like where it
+/// is, and what comes of it is written into its body.
+///
+/// Its attacks are the four types by numbers, in its own book and in that of the water dragon, whose Drop Shot, Ring Wave and
+/// Whirlpool it borrows: nothing here hurts anybody. What is seen of its own three follows from [[ripple]] in every step.
+namespace play
+
+/// How long a Breach is in the air in its own book, which the drawing goes by. Mirrored in creatures/coralray/moves/breach.blood.
+const BREACHES: f32 = 0.72
+/// How far the stick turns it while it dives, in radians ahead of where it looks.
+const DIVE_TURNS: f32 = 1.2
+
+/// Its own state in the limbs of the game: its body and how it holds itself.
+@derive(Copy)
+pub struct Coralray { body: coralray_moves.Ray = coralray_moves.Ray {}, pose: coralray_moves.Pose = coralray_moves.Pose {} }
+
+/// Its row in the one list, see kin.blood.
+pub fn coralray() -> Kin {
+    Kin {
+        facts: coralray_moves.facts, frame: on_legs, plan: plan_ripple, way_of: Limbs.way_of_ray, leaves: leaves_ray, shader: ray_shader
+        gait: .Some(Gait { mirror: Limbs.mirror_ray, hover: Limbs.hover_ray, step: Limbs.step_ray, follow: Limbs.follow_ray, joints: ray_joints })
+        ..plain(RAYS)
+    }
+}
+
+/// Its shaders: the two halves its water is drawn with, then the two it comes into the world with and the one it leaves it with,
+/// which are the owls'.
+fn ray_shader(n: u32) -> str { if n < 2 { coralray_moves.surf_shader(n) } else if n < 4 { hoozap_moves.birth_shader(n - 2) } else if n == 4 { hoozap_moves.death_shader() } else { "" } }
+
+/// Its feet, for what it has in common with all who have some, and back again. In the air it leaps, as all who have no wings.
+priv fn coralray_moves.Ray.feet(r: coralray_moves.Ray) -> Feet { Feet { x: r.x, y: r.y, z: r.z, yaw: r.yaw, speed: r.speed, leaps: r.on == .Air, rise: r.rise, floats: r.on == .Water } }
+priv fn coralray_moves.Ray.put(mut r: coralray_moves.Ray, f: Feet) {
+    r.x = f.x
+    r.y = f.y
+    r.z = f.z
+    r.yaw = f.yaw
+    r.speed = f.speed
+    r.rise = f.rise
+    if f.leaps && r.on != .Air {
+        r.on = .Air
+        r.up = 0.0
+    }
+}
+
+/// Every change of its body goes through here, so that its feet always say the same.
+priv fn Limbs.ray_is(mut m: Limbs, r: coralray_moves.Ray) {
+    m.own.coralray.body = r
+    m.feet = r.feet()
+}
+
+/// Takes over from the body where it is and what has happened to it.
+priv fn Limbs.ray_on(mut m: Limbs, b: hoozap_moves.Bird) {
+    let r = m.own.coralray.body
+    if m.form != b.form {
+        r = coralray_moves.Ray { form: stage_of(b.form), on: .Land }
+        m = Limbs { form: b.form, climbs: m.climbs }
+    }
+    r.x = b.x
+    r.y = b.y - b.body().stand().to_f64()
+    r.z = b.z
+    r.yaw = b.yaw
+    r.speed = b.speed / m.quick(b)
+    r.stamina = b.stamina
+    r.worn = b.worn
+    if b.on == .Air { r.on = .Air }
+    m.ray_is(r)
+}
+
+/// Writes where it is and how it moves into its body. A leap is still a leap on the ground for everybody else.
+priv fn Limbs.ray_tells(mut m: Limbs, mut b: hoozap_moves.Bird) {
+    let r = m.own.coralray.body
+    b.on = .Ground
+    b.x = r.x
+    b.y = r.y + b.body().stand().to_f64()
+    b.z = r.z
+    b.yaw = r.yaw
+    b.speed = r.speed * m.quick(b)
+    b.climb = match r.on { .Air => std.f32.clamp(std.f32.atan2(r.rise, std.f32.max(b.speed, 3.0)), -1.2, 1.2), .Water => r.climb, .Land => 0.0 }
+    b.bank = r.bank
+    b.lean = r.lean
+    b.spin = r.spin
+    b.slope = 0.0
+    b.beat = r.beat
+    b.beating = false
+    b.effort = r.effort
+    b.tuck = r.tuck
+    b.load = 1.0
+    b.launch = 0.0
+    b.stalled = false
+    b.low = b.body().stand()
+}
+
+/// Moves it by `dt` seconds, see [[Limbs.step]].
+fn Limbs.step_ray(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack, wish: hoozap_moves.Wish, mut floor: Floor, wood: Wood, dt: f32) {
+    m.ray_on(b)
+    b.failed += dt
+    floor.near(b.x, b.z)
+    let r = m.own.coralray.body
+    let f = coralray_moves.form(r.form)
+    let here = floor.lies(wood.above, r.x, r.y.to_f32(), r.z, f)
+    if r.on != .Air { m.feel(m.feet, here, f, mut floor, wood, dt) }
+    let (go, aim) = m.treads(f, here, r.on == .Air, wish.go, wish.aim, dt)
+    let w = rules.Wish { turn: wish.turn, climb: wish.climb, flap: wish.flap, dive: wish.dive, go, aim }
+    let under = here.water - coralray_moves.draft(f) - r.y.to_f32()
+    w = m.dive(w, wish.free, r.on == .Water, under, r.yaw)
+    if m.dived {
+        // Its own swimming goes where the wish points, so the stick turns that.
+        w.climb = wish.climb
+        w.aim = r.yaw + std.f32.clamp(wish.turn, -1.0, 1.0) * DIVE_TURNS
+    } else if r.on == .Water && under > 0.4 && wish.dive < 0.5 {
+        w.climb = std.f32.max(w.climb, 0.6)
+    }
+    // A leap costs as everybody's; who is too tired for it is told once for each press.
+    if wish.flap <= 0.05 { m.ready = true }
+    if wish.flap > 0.05 && (r.on == .Land || r.on == .Water && under < 0.45) && b.too_tired(SPRING_COST * b.toll) {
+        if m.ready { b.fail(false) }
+        m.ready = false
+        w.flap = 0.0
+    }
+    let feet = r.feet()
+    m.homeward(mut feet, mut w)
+    r.put(feet)
+    m.ray_is(r)
+    if a.mark != m.mark && dash_of(a.kind) is .Some(_) && a.time < a.of.busy {
+        m.mark = a.mark
+        m.leapt(a)
+    }
+    let spent = false
+    if !m.breaches(a, true, mut floor, wood.above) {
+        r = m.own.coralray.body
+        let was = r
+        r.step(w, coralray_moves.Around { ground: here.ground, water: here.water }, dt * m.quick(b))
+        // Beating hard under water costs, as its own book says.
+        if r.on == .Water && r.stamina < was.stamina {
+            spent = true
+            b.rest = 0.0
+            b.stamina = std.f32.max(0.0, b.stamina - (was.stamina - r.stamina) * b.toll / b.reserve)
+            if b.stamina <= 0.0 { b.worn = true }
+        }
+        if r.on == .Air && was.on != .Air && w.flap > 0.05 {
+            b.spend(SPRING_COST * b.toll)
+            let up = r.feet()
+            up.tossed(SPRINGS)
+            r.rise = up.rise
+        }
+        if was.on == .Air && r.on != .Air { b.fell = r.fell }
+        // A wall and a trunk stop it.
+        if r.on != .Air {
+            let l = floor.lies(wood.above, r.x, was.y.to_f32() + 0.2, r.z, f)
+            let high = std.f32.max(l.top(), was.y.to_f32()) + 0.35
+            if l.some && l.ground > was.y.to_f32() + 0.8 || wood.taken(r.x, high, r.z, 0.6, 0.35) && !wood.taken(was.x, high, was.z, 0.6, 0.35) {
+                r.x = was.x
+                r.y = was.y
+                r.z = was.z
+                r.speed = 0.0
+            }
+        }
+        m.ray_is(r)
+        // The ground and the water make its leaps cheap again.
+        if r.on != .Air { m.leaps = 0 }
+    }
+    if !spent { b.breathe(dt) }
+    let moved = m.feet
+    m.saved(mut moved, here)
+    m.driven(mut moved, mut b, false, mut floor, wood, dt)
+    r = m.own.coralray.body
+    r.put(moved)
+    m.ray_is(r)
+    m.ray_tells(mut b)
+    m.own.coralray.pose.follow(r, shown(a), dt)
+}
+
+/// The ground at a place and the top of the water there, for somebody whose soles are at height `y`. Only where `known` it is asked
+/// of `floor`, which also knows bridges and hanging rocks: nobody tells where those stand around another player.
+priv fn seabed(known: bool, mut floor: Floor, above: echospire.Above, x: f64, y: f32, z: f64) -> (f32, f32) {
+    if known {
+        let l = floor.lies(above, x, y + 0.2, z, coralray_moves.form(0))
+        return if l.some { (l.ground, l.water) } else { (-1000.0, -1000.0) }
+    }
+    let biome = border.here(x, z)
+    if biome == border.VOLTWOOD { return (under(x, (y + 1.0).to_f64(), z), -1000.0) }
+    let s = spot(biome, x, z)
+    if s.kind == rules.WATERY && s.depth > 0.0 { (s.height, s.top()) } else { (s.top(), -1000.0) }
+}
+
+/// Lets its dash carry it, here and for other players, as [[Limbs.rides]] does, but over the water and not over the ground
+/// below it. Returns whether one does.
+priv fn Limbs.breaches(mut m: Limbs, a: hoozap_moves.Attack, known: bool, mut floor: Floor, above: echospire.Above) -> bool {
+    let .Some(dash) = dash_of(a.kind) else { return false }
+    let was = m.own.coralray.body
+    m.feet = was.feet()
+    if !m.rides(a) { return false }
+    let f = coralray_moves.form(was.form)
+    let r = was
+    let done = a.time >= dash.ends(a)
+    let dt = std.f32.max(a.time - a.before, 1.0e-4)
+    r.x = m.feet.x
+    r.z = m.feet.z
+    r.speed = m.feet.speed
+    r.bank += (0.0 - r.bank) * hoozap_moves.ease(9.0, dt)
+    // It turns while it gathers itself.
+    r.veer(around(r.yaw, m.feet.yaw) * hoozap_moves.sat(dt / std.f32.max(dash.starts - a.before, dt)))
+    if a.time < dash.starts {
+        // While it gathers itself it drifts on to where the way begins.
+        let on = hoozap_moves.sat(dt / (dash.starts - a.before))
+        r.x = was.x + (a.from[0] - was.x) * on.to_f64()
+        r.z = was.z + (a.from[2] - was.z) * on.to_f64()
+        r.speed = was.speed
+        m.ray_is(r)
+        return true
+    }
+    let arc = dash.over(a, a.time)
+    let base = if leaps_with(a) { a.from[1].to_f32() - f.unit * f.soles + dash.at(a, a.time).y } else { was.y.to_f32() - dash.over(a, a.before) }
+    let (ground, water) = seabed(known, mut floor, above, r.x, base, r.z)
+    let deep = water - ground > coralray_moves.draft(f)
+    let floats = water - coralray_moves.draft(f)
+    if leaps_with(a) {
+        r.on = .Air
+        // Into the water it goes, but not into the ground below.
+        if deep && base < floats - 0.1 { r.on = .Water }
+        r.y = std.f32.max(base, ground).to_f64()
+        r.rise = m.feet.rise
+        r.up = 0.0
+        r.climb = std.f32.asin(std.f32.clamp(a.way.y, -0.9, 0.9))
+    } else {
+        r.rise = 0.0
+        r.climb = 0.0
+        if deep {
+            base = if base > floats { base + (floats - base) * hoozap_moves.ease(14.0, dt) } else { std.f32.max(base, ground) }
+            r.on = if !done && base + arc > floats + 0.1 { .Air } else { .Water }
+        } else {
+            if (ground - base).abs() < STAIR { base = ground }
+            r.on = if !done && arc > 0.3 { .Air } else { .Land }
+        }
+        if done && r.on == .Air { r.on = .Land }
+        r.y = (base + arc).to_f64()
+    }
+    m.ray_is(r)
+    true
+}
+
+/// Lets its body go on moving while something else says where it is: another player's device, the title, its birth. Whether it
+/// swims or leaps follows from where it is.
+fn Limbs.mirror_ray(mut m: Limbs, b: hoozap_moves.Bird, a: hoozap_moves.Attack, dt: f32) {
+    m.ray_on(b)
+    let r = m.own.coralray.body
+    let f = coralray_moves.form(r.form)
+    let biome = border.here(r.x, r.z)
+    let s = if biome == border.VOLTWOOD { rules.Spot {} } else { spot(biome, r.x, r.z) }
+    let wet = s.kind == rules.WATERY && s.depth > coralray_moves.draft(f) && r.y.to_f32() < s.top() - coralray_moves.draft(f) * 0.5
+    r.on = if wet { .Water } else if b.climb.abs() > 0.05 { .Air } else { .Land }
+    r.climb = if r.on == .Land { 0.0 } else { b.climb }
+    r.rise = if r.on == .Air { std.f32.tan(b.climb) * std.f32.max(b.speed, 3.0) } else { 0.0 }
+    r.bank = b.bank
+    r.lean = b.lean
+    let fast = hoozap_moves.sat(r.speed / f.swim)
+    let beats = if r.on == .Water { coralray_moves.body(r.form).beats * hoozap_moves.mix(0.30, 1.0, fast) } else if r.on == .Air { 0.55 } else { 1.2 * hoozap_moves.sat(r.speed / f.run) }
+    r.effort = if r.on == .Water { hoozap_moves.mix(0.22, 0.62, fast) } else if r.on == .Air { 0.16 } else { 0.55 * hoozap_moves.sat(r.speed / f.run) }
+    r.beat += beats * dt
+    r.beat -= std.f32.floor(r.beat)
+    m.ray_is(r)
+    m.own.coralray.pose.follow(r, shown(a), dt)
+}
+
+/// Somebody else's, see [[Limbs.follow]].
+fn Limbs.follow_ray(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack, dt: f32) -> bool {
+    let was = m
+    m.ray_on(b)
+    let none = Floor {}
+    if !m.breaches(a, false, mut none, echospire.Above {}) {
+        m = was
+        m.mirror_ray(b, a, dt)
+        return false
+    }
+    m.ray_tells(mut b)
+    m.own.coralray.pose.follow(m.own.coralray.body, shown(a), dt)
+    true
+}
+
+/// It swims on the spot, see [[Limbs.hover]].
+fn Limbs.hover_ray(mut m: Limbs, b: hoozap_moves.Bird, go: f32, dt: f32) {
+    m.mirror_ray(hoozap_moves.Bird { on: .Ground, climb: 0.0, swift: SWIFT, speed: form_of(b.form).run * go, ..b }, hoozap_moves.Attack {}, dt)
+}
+
+fn ray_joints(m: Limbs) -> [f32; 36] { m.own.coralray.pose.joints }
+
+// ---- Its attacks ----
+
+/// Which way a dash of its takes and how far, or which part of a shot's way is free, see [[Limbs.way_of]].
+fn Limbs.way_of_ray(m: Limbs, mut p: hoozap_moves.Plan, b: hoozap_moves.Bird, mut floor: Floor, wood: Wood, lives: [hoozap_moves.Life]) -> Option<(u64, f32)> {
+    if p.of.place == hoozap_moves.SHOT { return .Some(low_way(p, b, wood, lives)) }
+    if p.of.place != hoozap_moves.DASH { return .Some((0, p.far)) }
+    let here = m
+    here.ray_on(b)
+    let free: Option<f32> = if here.own.coralray.body.on == .Air { .None } else { .Some(here.open_way(here.feet, mut floor, wood, std.f32.atan2(p.ways[0].x, -p.ways[0].z), p.far, form_of(b.form), false)) }
+    m.lunge(mut p, b, free, wood)
+}
+
+/// Plans one of its own attacks, see [[plan]]. Those it borrows are planned by their lender.
+fn plan_ripple(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hoozap_moves.Wish, lives: [hoozap_moves.Life], kept: u32) -> hoozap_moves.Plan {
+    let of = facts(kind)
+    if of.place == hoozap_moves.DASH { return dash_over(a, kind, b, wish, lives, kept) }
+    a.find(kind, of, b, lives, kept)
+}
+
+/// Its mouth.
+fn leaves_ray(a: hoozap_moves.Attack) -> [f64; 3] { ripple(a).from }
+
+/// Seconds since a Breach began, as its own book counts them: there it is always the same time in the air.
+priv fn breach_time(a: hoozap_moves.Attack) -> f32 {
+    let .Some(d) = dash_of(a.kind) else { return a.time }
+    if a.time <= d.starts { return a.time }
+    d.starts + BREACHES * hoozap_moves.sat((a.time - d.starts) / d.takes(a)) + std.f32.max(0.0, a.time - d.ends(a))
+}
+
+/// One of its own attacks as its book knows it, for how it looks. It follows from `a` alone, on every device and in every step.
+pub fn ripple(a: hoozap_moves.Attack) -> puddrake_moves.Attack {
+    if rules.family_of_attack(a.kind) != RAYS { return puddrake_moves.Attack {} }
+    let k = coralray_moves.facts(a.kind)
+    let stage = stage_of(a.form)
+    let f = coralray_moves.form(stage)
+    let soles = a.from[1] - (f.unit * f.soles).to_f64()
+    let from = coralray_moves.Ray { form: stage, x: a.from[0], y: soles, z: a.from[2], yaw: std.f32.atan2(a.way.x, -a.way.z) }.mouth()
+    let out = puddrake_moves.Attack {
+        kind: a.kind, facts: puddrake_moves.Course { hurt: k.hurt, parts: k.parts, reach: k.reach, windup: k.windup, busy: k.busy, lasts: k.lasts }, mark: a.mark
+        time: a.time, before: a.before, from, ground: soles, way: a.way, far: a.far, aimed: a.aimed, finds: if a.aimed != 0 && !a.missed { 1 } else { 0 }, unit: f.unit
+    }
+    if a.kind == coralray_moves.BREACH {
+        // Its book tells the way over the ground, and how much it rises on each metre of that.
+        let flat = std.f32.max(level(a.way), 0.001)
+        out.from = a.from
+        out.time = breach_time(a)
+        out.way = math.Vec3.new(a.way.x / flat, a.way.y / flat, a.way.z / flat)
+        out.far = a.far * flat
+        out.high = k.arc * out.far
+        // It comes out of the water and goes back into it.
+        out.ground = std.f64.max(std.f32.max(under(a.from[0], a.from[1], a.from[2]), SEA).to_f64(), soles)
+        return out
+    }
+    let at = if a.kind == coralray_moves.UNDERTOW { struck_at(a) } else { a.now }
+    let to = math.Vec3.new((at[0] - from[0]).to_f32(), (at[1] - from[1]).to_f32(), (at[2] - from[2]).to_f32())
+    out.far = std.f32.max(to.length(), 0.1)
+    out.way = to.scale(1.0 / out.far)
+    if a.kind == coralray_moves.UNDERTOW {
+        // Nobody is dragged in the game, so the current reaches all the way to him as long as it runs.
+        out.high = 1.0
+    } else {
+        // The disc skips at the height of what it is sent to.
+        out.ground = std.f64.max(std.f32.max(under(at[0], at[1] + 0.5, at[2]), SEA).to_f64(), at[1] - 1.0)
+    }
+    out
+}
+
+/// Any attack it makes, for how its body shows it.
+priv fn shown(a: hoozap_moves.Attack) -> puddrake_moves.Attack { if rules.family_of_attack(a.kind) == RAYS { ripple(a) } else { wave(a) } }
+
+// ---- What the page draws ----
+
+/// Numbers of one attack in [[surfs_of_rays]]: what `Attack.show` in creatures/puddrake/moves writes, then where its owner's soles are, seen from the camera, and his form.
+pub const SURFS: u64 = 20
+
+priv fn surging(a: hoozap_moves.Attack, b: hoozap_moves.Bird, c: hoozap_moves.Camera, who: u32, mut all: Vec<f32>, mut whose: Vec<u32>) {
+    if rules.family_of_attack(a.kind) != RAYS || a.time > a.of.lasts { return }
+    let y = b.y - b.body().stand().to_f64()
+    let one: [f32; 16] = [0.0; 16]
+    ripple(a).show(b.x, y, b.z, mut one, 0)
+    if one[0] == 0.0 { return }
+    for v in one { all.push(v) }
+    all.push((b.x - c.x).to_f32())
+    all.push((y - c.y).to_f32())
+    all.push((b.z - c.z).to_f32())
+    all.push(a.form.to_f32())
+    whose.push(who)
+}
+
+/// Writes the water of every Coralray's own attacks, as [[waters]] does with the dragons' water; what it borrows of theirs is
+/// among those. `plug.ts` draws it.
+@export("play_surfs")
+pub fn surfs_of_rays(id: u64, flock: u64, people: u64, mine: u32, mut out: [f32], mut whose: [u32]) -> u32 {
+    let .Some((c, b, s)) = std.hot.try_with_box<Flight, (hoozap_moves.Camera, hoozap_moves.Bird, hoozap_moves.Strikes)>(id) { f => (f.camera, f.bird, f.strikes) } else { return 0 }
+    let all: Vec<f32> = []
+    let looks: Vec<u32> = []
+    for a in [s.now, s.past[0], s.past[1]] { surging(a, b, c, mine, mut all, mut looks) }
+    let _ = std.hot.try_with_box<Others, bool>(people) { q =>
+        for o in q.all { for a in [o.attack, o.past[0], o.past[1]] { surging(a, o.bird, c, o.look, mut all, mut looks) } }
+        true
+    }
+    let _ = std.hot.try_with_box<Flock, bool>(flock) { f =>
+        for w in f.all { surging(w.attack, w.bird, c, w.seed, mut all, mut looks) }
+        true
+    }
+    let n = std.num.min(looks.len(), std.num.min(out.len() / SURFS, whose.len()))
+    for i in 0..n * SURFS { out[i] = all[i] }
+    for i in 0..n { whose[i] = looks[i] }
+    n.to_u32()
+}
