@@ -1,0 +1,124 @@
+/// Checks the four types of attack with numbers made up for these tests: whom each one hits, when, how often and how hard.
+namespace fight
+
+const PLAIN: rules.Facts = rules.Facts { number: 1, key: "test", name: "Test", place: rules.SHOT, element: rules.NO_ELEMENT, cost: 0.2, hurt: 30, reach: 20.0, windup: 0.2, busy: 0.8, lasts: 4.0 }
+const SHOT: rules.Facts = rules.Facts { fast: 20.0, parts: 3, gap: 0.1, ..PLAIN }
+const DASH: rules.Facts = rules.Facts { place: rules.DASH, wide: 0.8, push: 5.0, ..PLAIN }
+const RING: rules.Facts = rules.Facts { place: rules.BURST, wide: 6.0, fast: 12.0, tall: 1.5, push: 4.0, stun: 0.5, ..PLAIN }
+const POOL: rules.Facts = rules.Facts { place: rules.BURST, wide: 3.0, parts: 3, gap: 0.3, thrown: true, ..PLAIN }
+const BLOW: rules.Facts = rules.Facts { place: rules.BLOW, wide: 1.5, ..PLAIN }
+const CHAIN: rules.Facts = rules.Facts { place: rules.BLOW, wide: 0.5, jumps: 2, share: 0.5, gap: 0.1, ..PLAIN }
+const WAVE: rules.Facts = rules.Facts { place: rules.BLOW, wide: 4.0, fast: 15.0, tall: 3.0, ..PLAIN }
+const RATES: [f32; 4] = [20.0, 30.0, 60.0, 144.0]
+
+/// What `f` takes from everybody at `places` when it is aimed at the first one. A dash goes ten metres ahead. One that `misses` goes past.
+priv fn taken(f: rules.Facts, places: [[f64; 3]], misses: bool, fps: f32) -> [i32; 4] {
+    let all: [Dummy; 4] = [Dummy {}; 4]
+    for i in 0..places.len() { all[i] = Dummy { who: i.to_u32() + 1, at: places[i], high: 0.0 } }
+    let s = begin_at(f, [0.0, 0.5, 0.0], 0.5, [0.0, 0.5, 0.0], 0.0, mut all)
+    s.missed = misses
+    if misses { s.lots = 0 }
+    let was = s.from
+    while s.time < f.lasts {
+        let gone = std.f32.clamp((s.time + 1.0 / fps - f.windup) / 0.5, 0.0, 1.0)
+        let now = if f.place == rules.DASH { [0.0f64, 0.5, (10.0 * gone).to_f64()] } else { was }
+        s.pass(1.0 / fps, was, now, mut all)
+        was = now
+    }
+    let out: [i32; 4] = [0; 4]
+    for i in 0..4 { out[i] = all[i].took }
+    out
+}
+
+test "a shot takes all it can from whom it is aimed at, at any frame rate, and nothing from anybody else" {
+    for fps in RATES {
+        assert taken(SHOT, [[0.0, 0.5, 8.0], [0.0, 0.5, 4.0], [0.3, 0.5, 8.0]], false, fps) == [30, 0, 0, 0]
+        assert taken(SHOT, [[0.0, 0.5, 8.0]], true, fps) == [0; 4]
+        assert taken(SHOT, [[0.0, 0.5, 21.0]], false, fps) == [0; 4]
+    }
+}
+
+test "each part of a shot has a lot of its own, unless all go together" {
+    for (together, took) in [(false, 20i32), (true, 30)] {
+        let all = [Dummy { who: 1, at: [0.0, 0.0, 8.0] }]
+        let s = begin_at(rules.Facts { together, ..SHOT }, [0.0; 3], 0.5, [0.0; 3], 0.0, mut all)
+        // The second one goes past. Those that go together ask only the lot of the whole attack.
+        s.lots = 0b101
+        for _ in 0..240 { s.pass(1.0 / 60.0, s.from, s.from, mut all) }
+        assert all[0].took == took
+    }
+}
+
+test "a dash hits everybody it comes by, each once, and nobody beside its way or high above it" {
+    for fps in RATES { assert taken(DASH, [[0.0, 0.5, 8.0], [0.9, 0.5, 4.0], [2.5, 0.5, 4.0], [0.0, 3.5, 4.0]], false, fps) == [30, 30, 0, 0] }
+    // Whom it misses it passes, the others it still hits.
+    assert taken(DASH, [[0.0, 0.5, 8.0], [0.0, 0.5, 4.0]], true, 60.0) == [0, 30, 0, 0]
+}
+
+test "a dash does not hit before it sets off" {
+    let all = [Dummy { who: 1, at: [0.0, 0.0, 1.0] }]
+    let s = begin_at(DASH, [0.0, 0.5, 0.0], 0.5, [0.0; 3], 0.0, mut all)
+    while s.time + 0.02 < DASH.windup { assert s.pass(0.02, [0.0, 0.5, 0.0], [0.0, 0.5, 2.0], mut all) == 0 }
+}
+
+test "a burst hits everybody its edge reaches, each once, and not who is above it or too far away" {
+    for fps in RATES { assert taken(RING, [[0.0, 0.5, 5.0], [-2.0, 0.5, 0.0], [0.0, 3.0, 2.0], [0.0, 0.5, 7.0]], false, fps) == [30, 30, 0, 0] }
+    // It pushes away from its middle.
+    let all = [Dummy { who: 1, at: [3.0, 0.0, 0.0] }]
+    let s = begin_at(RING, [0.0, 0.5, 0.0], 0.5, [0.0; 3], 0.0, mut all)
+    for _ in 0..60 { s.pass(1.0 / 60.0, s.from, s.from, mut all) }
+    assert all[0].pushed.x > 3.9 && all[0].pushed.z.abs() < 0.1
+}
+
+test "behind the edge of a burst nothing is left of it" {
+    let all = [Dummy { who: 1, at: [0.0, 0.0, 12.0] }]
+    let s = begin_at(RING, [0.0, 0.5, 0.0], 0.5, [0.0; 3], 0.0, mut all)
+    for _ in 0..90 { s.pass(1.0 / 60.0, s.from, s.from, mut all) }
+    all[0].at[2] = 1.0
+    for _ in 0..60 { s.pass(1.0 / 60.0, s.from, s.from, mut all) }
+    assert all[0].took == 0
+}
+
+test "one that is thrown strikes where its target is, and beside him when it misses" {
+    for fps in RATES { assert taken(POOL, [[0.0, 0.5, 9.0], [1.0, 0.5, 9.0], [0.0, 0.5, 2.0]], false, fps) == [30, 30, 0, 0] }
+    assert taken(POOL, [[0.0, 0.5, 9.0]], true, 60.0) == [0; 4]
+}
+
+test "a blow hits everybody near whom it is aimed at, and whoever stands where it goes when it misses" {
+    for fps in RATES { assert taken(BLOW, [[0.0, 0.5, 6.0], [1.2, 0.5, 6.0], [0.0, 0.5, 2.0]], false, fps) == [30, 30, 0, 0] }
+    let s = begin(BLOW, [0.0; 3], 0.5, [0.0; 3], math.Vec3.Z, .Some(Target { who: 1, at: [0.0, 0.5, 6.0], wide: 0.4 }))
+    s.missed = true
+    let at = s.place()
+    assert (at[0].abs().to_f32() - aside(s.of)).abs() < 0.01
+    assert taken(BLOW, [[0.0, 0.5, 6.0], at], true, 60.0) == [0, 30, 0, 0]
+}
+
+test "a blow that jumps goes on to the next ones in its reach and takes less from each" {
+    for fps in RATES {
+        assert taken(CHAIN, [[0.0, 0.5, 6.0], [4.0, 0.5, 6.0], [8.0, 0.5, 6.0], [-4.0, 0.5, 6.0]], false, fps) == [30, 15, 8, 0]
+        assert taken(CHAIN, [[0.0, 0.5, 6.0], [0.0, 0.5, 40.0]], false, fps) == [30, 0, 0, 0]
+    }
+}
+
+test "a wave takes along whoever it comes by, as far as it reaches, and passes below who is high above it" {
+    for fps in RATES { assert taken(WAVE, [[0.0, 0.5, 12.0], [3.0, 0.5, 5.0], [0.0, 5.0, 8.0], [6.0, 0.5, 8.0]], false, fps) == [30, 30, 0, 0] }
+}
+
+test "what shields somebody takes its part, and nothing hits who is not there" {
+    let t = Target { who: 1, at: [0.0, 0.5, 6.0], wide: 0.4, force: 0.5 }
+    for (safe, hurt) in [(false, 15i32), (true, 0)] {
+        let mine = Target { safe, ..t }
+        let s = begin(BLOW, [0.0; 3], 0.5, [0.0; 3], math.Vec3.Z, .Some(mine))
+        let took: i32 = 0
+        let past = false
+        for _ in 0..30 {
+            s.step(0.02)
+            match s.meet(mut mine) {
+                .Hit { hurt, push: _, stun: _ } => { took += hurt }
+                .Missed => { past = true }
+                .Nothing => {}
+            }
+        }
+        assert took == hurt && past == safe
+    }
+}

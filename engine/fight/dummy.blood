@@ -13,10 +13,11 @@ pub struct Dummy {
     pub force: f32 = 1.0
     pub turn: u32 = 0
     pub met: bool = false
-    /// How much it has taken, the seconds since it was last hit, and how much of the whole hurt that was.
+    /// How much it has taken, the seconds since it was last hit, how much of the whole hurt that was, and how that pushed it.
     pub took: i32 = 0
     pub since: f32 = 99.0
     pub part: f32 = 0.0
+    pub pushed: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }
 }
 
 pub fn Dummy.middle(d: Dummy) -> [f64; 3] { [d.at[0], d.at[1] + d.high, d.at[2]] }
@@ -51,10 +52,11 @@ pub fn Strike.pass(mut s: Strike, dt: f32, was: [f64; 3], now: [f64; 3], mut all
     for i in 0..all.len() {
         if all[i].who == 0 { continue }
         let t = all[i].target()
-        if s.meet(mut t) is .Hit { hurt, push: _, stun: _ } {
+        if s.meet(mut t) is .Hit { hurt, push, stun: _ } {
             all[i].took += hurt
             all[i].since = 0.0
             all[i].part = hurt.to_f32() / s.of.hurt.to_f32()
+            all[i].pushed = push
             sum += hurt
         }
         all[i].met = t.met
