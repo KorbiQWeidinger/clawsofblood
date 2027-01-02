@@ -11,7 +11,7 @@ declare namespace Rime {
     key: string; ask: number[];
     /** 0 is ordered, 1 is being made, 2 is ready, 3 could not be made. */
     state: number; rank: number; seen: number;
-    va?: WebGLVertexArrayObject; buffers?: WebGLBuffer[]; solid: number; ice: number; lo: number; hi: number; reach: number; bytes: number;
+    va?: WebGLVertexArrayObject; buffers?: WebGLBuffer[]; solid: number; ice: number; lo: number; hi: number; reach: number; /** From where to where it goes: x and z, x and z. */ box: number[]; bytes: number;
     x: number; z: number; d: number; shown: number; split?: boolean;
   }
   /** What is in a picture. Without `only` it is the endless world around the camera. */
@@ -158,7 +158,7 @@ const Rimefall = async (canvas: HTMLCanvasElement, base: string, mark: string, c
 
   const order = (key: string, ask: number[], rank: number): Form => {
     let f = forms.get(key);
-    if (!f) { forms.set(key, f = { key, ask, state: 0, rank, seen: frame, solid: 0, ice: 0, lo: 0, hi: 0, reach: 1, bytes: 0, x: 0, z: 0, d: 0, shown: 0 }); errands.push(f); wanted++; }
+    if (!f) { forms.set(key, f = { key, ask, state: 0, rank, seen: frame, solid: 0, ice: 0, lo: 0, hi: 0, reach: 1, box: [0, 0, 0, 0], bytes: 0, x: 0, z: 0, d: 0, shown: 0 }); errands.push(f); wanted++; }
     f.seen = frame; return f;
   };
   const spots = gl.createBuffer();
@@ -178,9 +178,10 @@ const Rimefall = async (canvas: HTMLCanvasElement, base: string, mark: string, c
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, list); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW);
     if (f.ask.length === 2) for (const i of [5, 6]) { gl.enableVertexAttribArray(i); gl.vertexAttribDivisor(i, 1); }
     gl.bindVertexArray(null);
-    const v = new Float32Array(m.dots); let far = 0; for (let i = 0; i < v.length; i += 6) far = Math.max(far, v[i] * v[i] + v[i + 2] * v[i + 2]);
+    const v = new Float32Array(m.dots); let far = 0; const box = [0, 0, 0, 0];
+    for (let i = 0; i < v.length; i += 6) { const a = v[i], c = v[i + 2]; far = Math.max(far, a * a + c * c); box[0] = Math.min(box[0], a); box[1] = Math.min(box[1], c); box[2] = Math.max(box[2], a); box[3] = Math.max(box[3], c); }
     f.bytes = m.dots.byteLength + m.list.byteLength / 2; bytes += f.bytes;
-    Object.assign(f, { state: 2, va, buffers: [dots, list], solid: m.n[1], ice: m.n[2], lo: m.lo, hi: m.hi, reach: Math.sqrt(far) });
+    Object.assign(f, { state: 2, va, buffers: [dots, list], solid: m.n[1], ice: m.n[2], lo: m.lo, hi: m.hi, reach: Math.sqrt(far), box });
   };
   const discard = (f: Form) => { if (f.va) { gl.deleteVertexArray(f.va); f.buffers!.forEach(b => gl.deleteBuffer(b)); bytes -= f.bytes; } forms.delete(f.key); wanted--; have--; };
   const plant = (k: string, v: Float64Array, w: Float64Array) => {
@@ -263,8 +264,9 @@ const Rimefall = async (canvas: HTMLCanvasElement, base: string, mark: string, c
       for (const f of chosen) live.add(f);
       for (const f of live) {
         f.shown = chosen.has(f) ? Math.min(1, f.shown + step) : f.shown - step; if (f.shown <= 0 || f.state !== 2) { live.delete(f); f.shown = 0; continue; }
-        const w = TILE * 2 ** f.ask[2], X = f.x - cam.x, Z = f.z - cam.z; f.seen = frame;
-        if (visible(X, f.lo - cam.y, Z, X + w, f.hi - cam.y, Z + w)) ground.push({ f, fade: f.shown >= 1 ? 1 : chosen.has(f) ? f.shown : -(1 - f.shown) || -.001 });
+        const X = f.x - cam.x, Z = f.z - cam.z; f.seen = frame;
+        // Plates of ice reach beyond the square they belong to, so what counts is how far it really goes.
+        if (visible(X + f.box[0], f.lo - cam.y, Z + f.box[1], X + f.box[2], f.hi - cam.y, Z + f.box[3])) ground.push({ f, fade: f.shown >= 1 ? 1 : chosen.has(f) ? f.shown : -(1 - f.shown) || -.001 });
       }
     }
     // Nothing is shown before the ground it stands on is there.
