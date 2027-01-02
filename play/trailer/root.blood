@@ -37,6 +37,16 @@ pub fn shader(id: u32, mut out: [u8]) -> u32 {
     text.len().to_u32()
 }
 
+/// What the plugged creatures of a family ask the game for to draw their attacks, see `attacks` in play/plugs.ts, for a picture `aspect` times as wide
+/// as it is high.
+@export("trailer_fight")
+pub fn fight(id: u64, family: u32, aspect: f32, mut out: [f32], mut whose: [u32]) -> u32 {
+    let .Some((t, all)) = std.hot.try_with_box<Stage, (f32, Vec<play.Stunt>)>(id) { s => (story(s.t), s.stunts()) } else { return 0 }
+    if t < WATER { return 0 }
+    for one in all { return one.shown(family, camera(t, aspect), mut out, mut whose) }
+    0
+}
+
 /// Writes one picture and the place of the camera in the world, and returns how many are in it.
 @export("trailer_see")
 pub fn see(id: u64, aspect: f32, high: f32, mut out: [f32], mut from: [f64]) -> u32 {
@@ -107,7 +117,15 @@ fn Stage.show(s: Stage, aspect: f32, high: f32) -> (u32, Vec<f32>, [f64; 3]) {
     row(mut out, 40, seen(c, me.x, me.y, me.z), 0.0)
     // While he changes: where that is, how far the red has gathered in him, how wildly it goes round him, and how long ago it burst.
     // On the journey every new body comes in the same way, at once.
-    let since = if t >= WATER && t < HERD { t - stage_of(t).1 } else { 9.0 }
+    let passed = if t >= WATER && t < HERD { t - stage_of(t).1 - MEETS } else { 9.0 }
+    let fighting = passed < 0.0
+    let since = if fighting { 9.0 } else { passed }
+    if fighting {
+        let w = BLOWS[stage_of(t).0]
+        let (l, b) = (s.cast[w.to].bird, s.cast[w.by].bird)
+        row(mut out, 36, seen(c, l.x, l.y + 0.2, l.z), if t >= w.hits { t - w.hits } else { -1.0 })
+        row(mut out, 40, seen(c, b.x, b.y, b.z), 0.0)
+    }
     let it = if since < 1.4 { s.cast[TRAVELLERS + stage_of(t).2].bird } else if t < FORMED { me } else { worn }
     let changes = t >= CHANGE && t < PAWS
     row(mut out, 44, seen(c, it.x, it.y, it.z), if changes { hoozap_moves.sat((t - CHANGE - 0.2) / 2.8) } else if since < 1.4 { 1.0 } else { -1.0 })
@@ -137,7 +155,7 @@ fn Stage.show(s: Stage, aspect: f32, high: f32) -> (u32, Vec<f32>, [f64; 3]) {
         let pose = a.pose
         if play.walks(a.bird) { pose.heave *= a.size }
         play.drawn(a.bird, pose, c, lens, aspect, high, a.size, mut out, o)
-        let whole = if i == HUNTER { 1.0 - hoozap_moves.smooth(BREAKS, 20.9, t) } else if i >= TRAVELLERS && i < TRAVELLERS + LEADS { hoozap_moves.smooth(-0.1, 0.7, since) } else { 1.0 }
+        let whole = if i == HUNTER { 1.0 - hoozap_moves.smooth(BREAKS, 20.9, t) } else if fighting && i == BLOWS[stage_of(t).0].to { 1.0 - hoozap_moves.smooth(0.0, 0.85, t - BLOWS[stage_of(t).0].hits) } else if i >= TRAVELLERS && i < TRAVELLERS + LEADS && !fighting { hoozap_moves.smooth(-0.1, 0.7, since) } else { 1.0 }
         // How much of him is there while he becomes somebody else, how far he is light, and whether he is the old one.
         let (old, new) = (i == PARENT && t >= CHANGE, i == WORN && t < PAWS)
         let over = hoozap_moves.smooth(MELTS, FORMED - 0.1, t)
@@ -177,7 +195,7 @@ test "a picture has everybody who is there, in numbers that can be drawn" {
     let id = open()
     let out: Vec<f32> = Vec.filled(VIEW, 0.0)
     let from: [f64; 3] = [0.0; 3]
-    assert go(id, 5.0) > 4.9
+    assert go(id, 5.0 + LATE) > 4.9
     assert see(id, 1.6, 720.0, mut out, mut from) == 4
     let _ = go(id, 7.0)
     assert see(id, 1.6, 720.0, mut out, mut from) > 10
@@ -187,5 +205,10 @@ test "a picture has everybody who is there, in numbers that can be drawn" {
     let _ = go(id, 9.2)
     assert see(id, 1.6, 720.0, mut out, mut from) == 2
     for v in out { assert v == v && v.abs() < 1.0e6 }
+    // And in every land he strikes somebody.
+    let water: [f32; 1000] = [0.0; 1000]
+    let whose: [u32; 1] = [0]
+    let _ = go(id, FIRE + 0.7 - 38.2)
+    assert fight(id, play.DRAGONS, 1.6, mut water, mut whose) == 1 && fight(id, play.SNAKES, 1.6, mut water, mut whose) == 0
     end(id)
 }

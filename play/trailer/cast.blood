@@ -170,11 +170,12 @@ test "nobody jumps, except where the film is cut" {
     let seen: u32 = 0
     for i in 0..ALL {
         let was = cue(i, 0.0)
-        for k in 1..(ENDS * 30.0).to_u64() {
+        for k in 1..(FILM * 30.0).to_u64() {
             let t = story(k.to_f32() / 30.0)
             let now = cue(i, t)
             let cut = false
-            for c in [SHADOW, DRY, FLIGHT, LOOKS_UP, LEAPS, STRIKES - 0.2, CHANGE, PAWS, WATER, FIRE, ICE, STONE, HERD, GIANT] { if (t - c).abs() < 0.06 { cut = true } }
+            for c in [SHADOW, DRY, FLIGHT, LOOKS_UP, LEAPS, STRIKES - 0.2, CHANGE, PAWS, WATER, FIRE, ICE, STONE, HERD, GIANT] { if (t - c).abs() < 0.06 || (t - c - MEETS).abs() < 0.06 { cut = true } }
+            if k.to_f32() / 30.0 < LATE + 0.05 { cut = true }
             if was.here && now.here && !cut && was.ground == now.ground && was.air == now.air {
                 if now.place.sub(was.place).length() >= 1.0 { jumps += 1 }
                 seen += 1

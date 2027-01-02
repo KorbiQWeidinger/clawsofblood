@@ -51,14 +51,33 @@ const PACES: [f32; 5] = [3.4, 4.2, 4.6, 3.0, 2.6]
 fn stage_of(t: f32) -> (u64, f32, u64) {
     if t < FIRE { (0, WATER, 0) } else if t < ICE { (1, FIRE, 1) } else if t < STONE { (2, ICE, 2) } else if t < HERD { (3, STONE, 3) } else { (4, HERD, 3) }
 }
+/// In each of the first four lands he first meets whoever lives there, and beats him in the body he has. So many seconds later he goes on in the new one.
+pub const MEETS: f32 = 2.0
 /// How far along the way the leader is.
 pub fn walked(t: f32) -> f32 { let (land, since, _) = stage_of(t)
-    4.0 + PACES[land] * (t - since) }
+    4.0 + PACES[land] * (t - since - if land < 4 { MEETS } else { 0.0 }) }
+
+/// One attack of the journey: who strikes whom with what, when it begins, how much of it has passed by then, and when it hits.
+@derive(Copy)
+pub struct Blow { pub at: f32, pub by: u64, pub to: u64, pub kind: u32, pub gone: f32 = 0.0, pub hits: f32 }
+/// Spark against water, water against fire, fire against ice, ice against stone. The last one is thrown at what stands in their way.
+pub const BLOWS: [Blow; 5] = [
+    Blow { at: WATER + 0.10, by: WORN, to: TRAVELLERS, kind: 50, hits: WATER + 0.85 }, Blow { at: FIRE + 0.02, by: TRAVELLERS, to: TRAVELLERS + 1, kind: 19, gone: 0.10, hits: FIRE + 0.85 },
+    Blow { at: ICE + 0.02, by: TRAVELLERS + 1, to: TRAVELLERS + 2, kind: 38, gone: 0.60, hits: ICE + 0.95 }, Blow { at: STONE + 0.02, by: TRAVELLERS + 2, to: TRAVELLERS + 3, kind: 99, hits: STONE + 0.75 },
+    Blow { at: GIANT + 2.6, by: TRAVELLERS + 3, to: TRAVELLERS + GREAT, kind: 132, hits: GIANT + 3.6 },
+]
+/// Where the two stand: he at the beginning of the way, the other one that far before him.
+const APART: [f32; 4] = [5.6, 7.4, 8.4, 6.0]
 
 fn travels(i: u64, t: f32) -> Cue {
     if t < WATER || t > TITLE + 0.2 { return AWAY }
-    let (land, _, lead) = stage_of(t)
+    let (land, since, lead) = stage_of(t)
     let w = WAYS[land]
+    if land < 4 && t < since + MEETS {
+        if i == BLOWS[land].by { return Cue { place: w.over(0.0, 0.0, 4.0), ground: true, turn: w.yaw, keeps: true } }
+        if i == BLOWS[land].to { return Cue { here: t < BLOWS[land].hits + 0.9, place: w.over(0.0, 0.0, 4.0 + APART[land] - 0.5 * (t - since)), ground: true, turn: w.yaw + 3.0, keeps: true } }
+        return AWAY
+    }
     let on = walked(t)
     if i == BRAVE || i == HUNGRY || i == SMALLEST {
         // The smallest sits in front.
@@ -68,7 +87,7 @@ fn travels(i: u64, t: f32) -> Cue {
     if i < TRAVELLERS { return AWAY }
     let k = i - TRAVELLERS
     if k < LEADS { return Cue { here: k == lead, place: w.over(0.0, 0.0, on), ground: true, turn: w.yaw } }
-    if k == GREAT { return Cue { here: t >= GIANT, place: w.over(0.0, -11.0 * (1.0 - hoozap_moves.smooth(GIANT + 0.4, GIANT + 3.0, t)), walked(GIANT) + 36.0), ground: true, turn: w.yaw + 3.0, keeps: true } }
+    if k == GREAT { return Cue { here: t >= GIANT, place: w.over(0.0, -11.0 * (1.0 - hoozap_moves.smooth(GIANT + 0.4, GIANT + 2.4, t)), walked(GIANT) + 36.0), ground: true, turn: w.yaw + 3.0, keeps: true } }
     let b = BEHIND[k - LEADS]
     let sway = 0.35 * std.f32.sin(t * 0.7 + 2.0 * i.to_f32())
     Cue { here: land.to_f32() >= b[2], place: w.over(b[1] + sway, 0.0, on - b[0]), ground: true, turn: w.yaw }

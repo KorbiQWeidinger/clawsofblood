@@ -20,6 +20,9 @@ pub struct Stage {
     cast: Vec<Actor>
     jump: hoozap_moves.Attack = hoozap_moves.Attack {}
     bolt: hoozap_moves.Attack = hoozap_moves.Attack {}
+    /// The one of [[BLOWS]] that is under way.
+    blow: hoozap_moves.Attack = hoozap_moves.Attack {}
+    by: u64 = 0
 }
 
 const STEP: f32 = 1.0 / 60.0
@@ -44,7 +47,7 @@ pub fn Stage.new() -> Stage {
 }
 
 pub fn Stage.go(mut s: Stage, dt: f32) {
-    let whole = std.f32.clamp(dt, 0.0, ENDS)
+    let whole = std.f32.clamp(dt, 0.0, FILM)
     if whole < 1.0e-4 { return }
     // Even steps: speeds come from the way of the last one, and a tiny rest would make him seem slow.
     let many = std.f32.max(1.0, std.f32.ceil(whole / STEP - 0.05))
@@ -55,16 +58,17 @@ priv fn Stage.step(mut s: Stage, dt: f32) {
     let was = story(s.t)
     s.t += dt
     let t = story(s.t)
-    // Where one act follows the other, its clock leaps.
-    let passed = if t - was > 1.0 { dt } else { t - was }
+    // Where one scene is cut to another, its clock leaps.
+    let leaps = t < was || t - was > 0.3
+    let passed = if leaps { dt } else { t - was }
     for i in 0..ALL {
         // Whoever carries somebody comes after the chicks in the list, but where he goes does not depend on them.
         let under: Option<f64> = if cue(i, t).on is .Some(k) { .Some(s.carrier(k, t)) } else { .None }
-        s.cast[i].step(i, t, passed, under)
+        s.cast[i].step(i, t, passed, under, if i == s.by { s.blow } else { hoozap_moves.Attack {} })
     }
     let me = s.cast[PARENT].bird
-    if was < BURSTS && t >= BURSTS { s.jump = attack(hoozap_moves.THUNDER, me, [HOME[0] + 1.10, HOME[1] + 2.15, HOME[2] + 11.6]) }
-    if was < CALLS && t >= CALLS {
+    if !leaps && was < BURSTS && t >= BURSTS { s.jump = attack(hoozap_moves.THUNDER, me, [HOME[0] + 1.10, HOME[1] + 2.15, HOME[2] + 11.6]) }
+    if !leaps && was < CALLS && t >= CALLS {
         let l = s.cast[HUNTER].bird
         s.bolt = attack(hoozap_moves.STRIKE, me, [l.x, l.y + 0.2, l.z])
     }
@@ -73,6 +77,21 @@ priv fn Stage.step(mut s: Stage, dt: f32) {
     if s.jump.kind != 0 && s.jump.time < hoozap_moves.APART + hoozap_moves.GONE { s.cast[PARENT].bird = me }
     let _ = s.bolt.step(mut me, passed)
     s.cast[PARENT].pose.act(hoozap_moves.Strikes { now: s.bolt })
+    for w in BLOWS { if !leaps && was < w.at && t >= w.at {
+        let (me, l) = (s.cast[w.by].bird, s.cast[w.to].bird)
+        s.blow = attack(w.kind, me, [l.x, l.y + if w.to == TRAVELLERS + GREAT { 2.0 } else { 0.1 }, l.z])
+        s.by = w.by
+        let _ = s.blow.step(mut me, w.gone)
+    } }
+    let him = s.cast[s.by].bird
+    if s.blow.kind != 0 { let _ = s.blow.step(mut him, passed) }
+}
+
+/// Who is in the middle of a blow on the journey.
+fn Stage.stunts(s: Stage) -> Vec<play.Stunt> {
+    if s.blow.kind == 0 { return [] }
+    let a = s.cast[s.by]
+    [play.Stunt { seed: a.seed, bird: a.bird, limbs: a.limbs, attack: s.blow }]
 }
 
 /// How high the middle of somebody is who carries others: that of his body, and the ground below him.
@@ -86,14 +105,14 @@ priv fn Stage.carrier(s: Stage, k: u64, t: f32) -> f64 {
 priv fn attack(kind: u32, b: hoozap_moves.Bird, to: [f64; 3]) -> hoozap_moves.Attack {
     let way = math.Vec3.new((to[0] - b.x).to_f32(), (to[1] - b.y).to_f32(), (to[2] - b.z).to_f32())
     let far = way.length()
-    hoozap_moves.Attack.heard(b, hoozap_moves.Heard { kind, mark: 3, way: way.scale(1.0 / far), far, speed: 0.0, aimed: 1 })
+    hoozap_moves.Attack.heard(b, hoozap_moves.Heard { kind, of: play.facts(kind), finds: 63, mark: 3, way: way.scale(1.0 / far), far, speed: 0.0, aimed: 1 })
 }
 
 /// How far `yaw` has to turn to look along `to`.
 priv fn round(yaw: f32, to: f32) -> f32 { let d = to - yaw
     d - std.f32.round(d / std.f32.TAU) * std.f32.TAU }
 
-priv fn Actor.step(mut a: Actor, i: u64, t: f32, dt: f32, under: Option<f64>) {
+priv fn Actor.step(mut a: Actor, i: u64, t: f32, dt: f32, under: Option<f64>, does: hoozap_moves.Attack) {
     let c = cue(i, t)
     if !c.here { a.here = false
         return }
@@ -156,7 +175,7 @@ priv fn Actor.step(mut a: Actor, i: u64, t: f32, dt: f32, under: Option<f64>) {
         let d = if cut { STEP } else { dt }
         if play.walks(b) {
             if cut && play.long_of(b.form) is .Some(l) { a.limbs = (l.lays)(b) }
-            let _ = a.limbs.follow(mut b, hoozap_moves.Attack {}, d)
+            let _ = a.limbs.follow(mut b, does, d)
             a.limbs.pose(mut a.pose, b)
         } else { a.pose.follow(b, hoozap_moves.Wish {}, d) }
     }
@@ -234,8 +253,8 @@ pub const TAPS: [f32; 2] = [45.0, 45.5]
 
 test "the trailer runs to its end, and two runs are the same" {
     let (a, b) = (Stage.new(), Stage.new())
-    a.go(30.0)
-    for _ in 0..60 { b.go(0.5) }
+    a.go(30.0 + LATE)
+    for _ in 0..68 { b.go(0.5) }
     assert (a.t - b.t).abs() < 0.01
     assert (a.cast[PARENT].bird.x - b.cast[PARENT].bird.x).abs() < 0.05
     assert a.jump.kind == hoozap_moves.THUNDER && a.bolt.kind == hoozap_moves.STRIKE

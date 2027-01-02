@@ -1,12 +1,14 @@
 /// The sound of the trailer in one piece, 120 beats a minute in D minor, like the music of the forest. It follows the seconds of the
-/// film in play/trailer/clock.blood: what is seen there at a second is heard here at the same one.
+/// film in play/trailer/clock.blood: what is seen there at a second is heard here at the same one. Everything is written in the seconds that count after
+/// what it shows first, so [[LATE]] seconds are added to all of them.
 ///
 /// Two taps of a claw on wood are its theme. At first three small voices answer them, later they answer somebody they do not know, and
 /// at the end nobody does. What the narrator says is laid over it afterwards, see [[speak]].
 namespace sounds
 
-/// Longer than the film, which ends at 83: the last part of every sound fades, see `Desk.finish`, and the last taps may not.
-pub const FILM: f32 = 88.0
+/// Longer than the film, which ends at 90: the last part of every sound fades, see `Desk.finish`, and the last taps may not.
+pub const FILM: f32 = 95.0
+priv const LATE: f32 = 4.0
 
 /// Adds a finished sound that begins at `at`.
 priv fn lay(mut d: Desk, other: Desk, at: f32, gain: f32, pan: f32) {
@@ -89,16 +91,43 @@ priv fn boom(mut d: Desk, at: f32, gain: f32) {
 }
 
 pub fn film(rate: f32) -> Desk {
-    let d = Desk.new(FILM, rate, false)
+    let d = Desk.new(FILM - LATE, rate, false)
     nest(mut d)
     leaves_them(mut d, rate)
     fight(mut d, rate)
     change(mut d)
     knows(mut d)
     journey(mut d, rate)
-    waits(mut d)
-    d.hall(2.6, 1.3, 3400.0)
-    d
+    waits(mut d, rate)
+    let all = Desk.new(FILM, rate, false)
+    first(mut all, rate)
+    let from = all.count(LATE)
+    for i in 0..d.n {
+        if from + i >= all.n { break }
+        all.left[from + i] = all.left[from + i] + d.left[i]
+        all.right[from + i] = all.right[from + i] + d.right[i]
+        all.hall_left[from + i] = all.hall_left[from + i] + d.hall_left[i]
+        all.hall_right[from + i] = all.hall_right[from + i] + d.hall_right[i]
+    }
+    all.hall(2.6, 1.3, 3400.0)
+    all
+}
+
+/// Before all that, in the seconds of the film: jaws, lightning, a body that becomes another one, and then nothing.
+priv fn first(mut d: Desk, rate: f32) {
+    drone(mut d, 0.0, 1.3, -12.0, 0.22, 0.02)
+    drone(mut d, 0.0, 1.3, -11.0, 0.12, 0.02)
+    boom(mut d, 0.02, 0.5)
+    lay(mut d, lynx_attack(1, 1.0, 2.0, 7, rate), 0.55, 0.6, 0.0)
+    rush(mut d, 0.3, 1.2, 200.0, 2600.0, 0.96, 0.6, -0.3, 0.1)
+    boom(mut d, 1.5, 1.0)
+    lay(mut d, attack(6, 1.0, 4.0, 5, rate), 1.45, 0.6, 0.2)
+    for (at, n) in [(1.5f32, 0.0f32), (2.0, 3.0), (2.5, -4.0)] { bass(mut d, at, 0.45, n, 0.26)
+        horn(mut d, at, 0.42, n + 24.0, 0.18)
+        horn(mut d, at, 0.42, n + 12.0, 0.14) }
+    rush(mut d, 2.3, 1.1, 200.0, 3600.0, 0.97, 0.7, 0.4, 0.0)
+    boom(mut d, 3.42, 1.0)
+    for v in 0..4 { d.bell(3.42 + 0.02 * v.to_f32(), note([24.0f32, 36.0, 43.0, 46.0][v]), 0.12, (v.to_f32() - 1.5) * 0.4, 1.0, 2.0) }
 }
 
 /// 0 to 10. Two taps, three answers, each in a voice of its own, and a cradle song under the wing.
@@ -222,7 +251,8 @@ priv fn knows(mut d: Desk) {
     for q in 0..8 { d.drum(49.0 + q.to_f32() * 0.125, 150.0, 60.0, 0.3, 0.12 + 0.07 * q.to_f32(), 0.5, 0.0, 0.3) }
 }
 
-/// 50 to 70. They walk: four seconds and one chord for each land, and a tune that goes on over all of them.
+/// 50 to 70.5. One chord for each land, each shorter than the one before, and a tune that goes on over all of them. Each begins with a fight, and
+/// two seconds later somebody new walks on.
 priv fn journey(mut d: Desk, rate: f32) {
     // D minor, B flat, F, C, and D minor again.
     let root: [f32; 5] = [0.0, -4.0, 3.0, -2.0, 0.0]
@@ -236,13 +266,14 @@ priv fn journey(mut d: Desk, rate: f32) {
         [(0.0, 0.95, 36.0), (1.0, 0.95, 31.0), (2.0, 0.7, 39.0), (2.75, 0.2, 38.0), (3.0, 0.9, 36.0)],
     ]
     for k in 0..5 {
-        let at = 50.0 + 4.0 * k.to_f32()
+        let at = [50.0f32, 55.0, 59.5, 63.5, 67.0][k]
+        let long = [5.0f32, 4.5, 4.0, 3.5, 3.5][k]
         let more = 1.05 + 0.08 * k.to_f32()
         boom(mut d, at, 0.62 + 0.06 * k.to_f32())
         bass(mut d, at, 1.95, root[k], 0.28)
-        bass(mut d, at + 2.0, 1.95, root[k], 0.26)
-        for v in 0..3 { pad(mut d, at, 3.8, root[k] + 12.0 + [0.0f32, third[k], fifth][v], 0.07 * more, 0.7, (v.to_f32() - 1.0) * 0.7) }
-        for q in 0..32 {
+        bass(mut d, at + 2.0, long - 2.05, root[k], 0.26)
+        for v in 0..3 { pad(mut d, at, long - 0.2, root[k] + 12.0 + [0.0f32, third[k], fifth][v], 0.07 * more, 0.7, (v.to_f32() - 1.0) * 0.7) }
+        for q in 0..(long * 8.0).to_u64() {
             let t = at + q.to_f32() * 0.125
             let n = root[k] + 12.0 + [0.0f32, 0.0, fifth, 0.0, third[k], 0.0, fifth, 12.0][q % 8]
             strings(mut d, t, n, (if q % 4 == 0 { 0.17 } else { 0.11 }) * more, 4200.0, q.to_u32())
@@ -250,16 +281,21 @@ priv fn journey(mut d: Desk, rate: f32) {
             if s > 0.0 { d.drum(t, 160.0, 58.0, 0.5, 0.50 * s * more, 0.55, if q % 3 == 0 { -0.3 } else { 0.3 }, 0.35) }
             if q % 2 == 0 { d.spark(t, 5200.0, 0.012, (if q % 4 == 2 { 0.34 } else { 0.18 }) * more, 0.5, 0.2, 300 + q.to_u32()) }
         }
-        for (from, hold, n) in tune[k] { horn(mut d, at + from, hold, n, 0.19 * more)
+        for (from, hold, n) in tune[k] {
+            if from >= long - 0.1 { continue }
+            horn(mut d, at + from, hold, n, 0.19 * more)
             horn(mut d, at + from, hold, n - 12.0, 0.15 * more)
             if k > 1 { peal(mut d, at + from, hold, n + 12.0, 0.06 * more) } }
     }
-    // What each land sounds like, as they come into it.
-    lay(mut d, tide(4, 1.0, 5.0, 5, rate), 50.0, 0.30, -0.2)
-    lay(mut d, snake_fire(1, 1.0, 5.0, 5, rate), 54.0, 0.34, 0.2)
-    lay(mut d, wolf_attack(2, 1.0, 5.0, 5, rate), 58.0, 0.40, -0.1)
-    lay(mut d, ram_attack(2, 1.0, 5.0, 5, rate), 62.0, 0.34, 0.1)
-    silence(mut d, 69.97, 70.0)
+    // What they strike each other with, by BLOWS in play/trailer/journey.blood, who is beaten each time, and who comes of it.
+    lay(mut d, lynx_attack(3, 1.0, 4.0, 5, rate), 50.10, 0.55, -0.2)
+    lay(mut d, tide(3, 1.0, 4.0, 5, rate), 54.92, 0.50, 0.2)
+    lay(mut d, snake_fire(2, 1.0, 4.0, 5, rate), 58.92, 0.50, -0.1)
+    lay(mut d, wolf_attack(3, 1.0, 4.0, 5, rate), 63.52, 0.55, 0.1)
+    for hit in [50.85f32, 55.85, 60.45, 64.25] { boom(mut d, hit, 0.8)
+        rush(mut d, hit + 0.1, 1.05, 300.0, 3000.0, 0.95, 0.4, 0.4, 0.0) }
+    for new in [52.0f32, 57.0, 61.5, 65.5] { for v in 0..3 { d.bell(new + 0.02 * v.to_f32(), note([24.0f32, 36.0, 43.0][v]), 0.10, (v.to_f32() - 1.0) * 0.4, 0.9, 2.0) } }
+    silence(mut d, 70.47, 70.5)
 }
 /// High strings over the horns.
 priv fn peal(mut d: Desk, at: f32, hold: f32, semitones: f32, gain: f32) {
@@ -267,21 +303,24 @@ priv fn peal(mut d: Desk, at: f32, hold: f32, semitones: f32, gain: f32) {
     d.play(Tone { attack: 0.06, release: 0.3, slope: 1.1, cutoff: 5200.0, vibrato: 0.004, players: 4, hall: 0.6, seed: 52, ..t })
 }
 
-/// 70 to the end. Something stands in their way. Then the name, and two taps that nobody has answered yet.
-priv fn waits(mut d: Desk) {
-    boom(mut d, 70.0, 0.9)
-    for v in 0..4 { drone(mut d, 70.0, 3.7, [-12.0f32, 0.0, 1.0, 6.0][v], [0.20f32, 0.14, 0.09, 0.05][v], 1.2) }
-    for (at, gain) in [(71.0f32, 0.8f32), (72.5, 1.0)] { d.drum(at, 80.0, 29.0, 2.2, gain, 0.25, 0.0, 0.6) }
-    rush(mut d, 70.6, 3.35, 60.0, 900.0, 0.96, 0.9, 0.3, -0.1)
-    for q in 0..22 { strings(mut d, 72.3 + q.to_f32() * 0.075, 12.0 + q.to_f32() * 0.14, 0.02 + 0.010 * q.to_f32(), 2600.0, 120 + q.to_u32()) }
-    silence(mut d, 73.95, 74.98)
+/// 70.5 to the end. Something stands in their way, and the hardest blow there is does nothing to it. Then the name, and two taps that nobody has
+/// answered yet.
+priv fn waits(mut d: Desk, rate: f32) {
+    boom(mut d, 70.5, 0.9)
+    for v in 0..4 { drone(mut d, 70.5, 6.1, [-12.0f32, 0.0, 1.0, 6.0][v], [0.20f32, 0.14, 0.09, 0.05][v], 1.2) }
+    for (at, gain) in [(71.4f32, 0.8f32), (72.5, 1.0), (75.5, 1.0)] { d.drum(at, 80.0, 29.0, 2.2, gain, 0.25, 0.0, 0.6) }
+    lay(mut d, ram_attack(4, 1.0, 5.0, 5, rate), 73.1, 0.6, 0.0)
+    boom(mut d, 74.1, 0.9)
+    rush(mut d, 73.5, 3.35, 60.0, 900.0, 0.96, 0.9, 0.3, -0.1)
+    for q in 0..28 { strings(mut d, 74.8 + q.to_f32() * 0.075, 12.0 + q.to_f32() * 0.14, 0.02 + 0.009 * q.to_f32(), 2600.0, 120 + q.to_u32()) }
+    silence(mut d, 76.95, 77.98)
     // Two strokes of a claw.
-    for (at, pan) in [(75.0f32, -0.3f32), (75.5, 0.3)] { rush(mut d, at - 0.03, 0.34, 900.0, 5200.0, 0.25, 0.9, pan, -pan)
+    for (at, pan) in [(78.0f32, -0.3f32), (78.5, 0.3)] { rush(mut d, at - 0.03, 0.34, 900.0, 5200.0, 0.25, 0.9, pan, -pan)
         boom(mut d, at, 0.95) }
-    for v in 0..4 { pad(mut d, 75.5, 5.2, [0.0f32, 12.0, 19.0, 27.0][v], 0.09, 0.8, (v.to_f32() - 1.5) * 0.45) }
-    for (at, hold, n) in [(75.5f32, 1.4f32, 24.0f32), (77.0, 0.9, 31.0), (78.0, 2.0, 27.0)] { horn(mut d, at, hold, n, 0.16)
+    for v in 0..4 { pad(mut d, 78.5, 5.2, [0.0f32, 12.0, 19.0, 27.0][v], 0.09, 0.8, (v.to_f32() - 1.5) * 0.45) }
+    for (at, hold, n) in [(78.5f32, 1.4f32, 24.0f32), (80.0, 0.9, 31.0), (81.0, 2.0, 27.0)] { horn(mut d, at, hold, n, 0.16)
         horn(mut d, at, hold, n - 12.0, 0.12) }
-    for at in [81.5f32, 82.0] { tap(mut d, at, 1.0) }
+    for at in [84.5f32, 85.0] { tap(mut d, at, 1.0) }
 }
 
 /// Lays what somebody says over a finished piece of `n` samples a side at `rate`, from second `at` on: the piece makes room, and he
