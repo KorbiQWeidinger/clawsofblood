@@ -820,3 +820,26 @@ test "every family of the game has a complete row in the one list" {
     }
     assert said == ""
 }
+
+test "what an attack took is told in the points the player sees, all its parts together" {
+    let f = Fighter { who: PLAYER }
+    assert f.points() == 20 && f.took() == 0
+    let _ = f.suffer(7, 1, 18)
+    assert f.points() == 17 && f.took() == 3
+    // A second part of the same attack counts with the first, another attack begins anew.
+    let _ = f.suffer(7, 1, 18)
+    assert f.points() == 13 && f.took() == 7
+    let _ = f.suffer(7, 2, 10)
+    assert f.points() == 11 && f.took() == 2
+    // A small hit is never nothing.
+    let _ = f.suffer(7, 3, 1)
+    assert f.points() == 11 && f.took() == 1
+    // What a shell throws back is a hit of its own, and a miss changes nothing.
+    let b = hoozap_moves.Bird {}
+    thrown_back(mut f, mut b, 7, 20, math.Vec3.new(0.0, 0.0, 1.0))
+    assert f.took() == 4
+    let _ = f.suffer(7, 4, 0)
+    assert f.took() == 4
+    let _ = f.suffer(7, 5, 1000)
+    assert f.points() == 0 && f.took() == 7
+}
