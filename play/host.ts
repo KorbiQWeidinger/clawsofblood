@@ -139,7 +139,7 @@ interface Window {
     const born = Title.birth, age = born && born.phase < 1 ? Math.max(0, Births.clock - born.at) : -1;
     x.play_where(id, camAt, 5); const [a, b, c] = new Float64Array(x.memory.buffer, camAt, 5);
     if (x.play_form(id, age, born?.seed ?? 0, looksAt, 4)) Together.fly({ x: a, y: b, z: c }, seedOf(me), new Uint32Array(x.memory.buffer, looksAt, 4));
-    duels.talk(id, rivals); const news = Together.news(); new Float64Array(x.memory.buffer, newsAt, news.length).set(news); x.play_others_step(others, id, newsAt, news.length, dt);
+    duels.talk(id, rivals); const news = Together.news(); new Float64Array(x.memory.buffer, newsAt, news.length).set(news); x.play_others_friendly(others, Together.friendly ? 1 : 0); x.play_others_step(others, id, newsAt, news.length, dt);
     const n = x.play_others_see(others, id, high, bodyAt, OTHERS * OTHER, looksAt, OTHERS * 4, birthsAt, OTHERS * 7), all = new Float32Array(x.memory.buffer as ArrayBuffer, bodyAt, n * OTHER).slice(), looks = new Uint32Array(x.memory.buffer, looksAt, n * 4).slice(), births = new Float64Array(x.memory.buffer, birthsAt, n * 7).slice();
     const now = new Set<string>(); friends = []; rivals = [];
     for (let i = 0; i < n; i++) {
@@ -429,6 +429,7 @@ interface Window {
     Births.open(gl, x, paint, space); for (const name of [...Object.values(Plugs.cries), 'hit.strong', 'hit.weak']) window.Sound?.prepare(name);
     await Title.open(gl, x, paint, space, {
       start, land(at) { const place = room<Float64Array>(x, 32); new Float64Array(x.memory.buffer, place, 4).set(at); x.play_land(Forms.wants(Collection.worn()), place, 4, Math.floor(Math.random() * 1e6)); const found = [...new Float64Array(x.memory.buffer, place, 4)]; x.blood_free(place, 32); return found; },
+      beside(at, close) { const place = room<Float64Array>(x, 32); x.play_beside(place, 4, Forms.wants(Collection.worn()), at.x, at.y, at.z, close ? 1 : 0, Math.floor(Math.random() * 1e6)); const found = [...new Float64Array(x.memory.buffer, place, 4)]; x.blood_free(place, 32); return found; },
       title(t, dt, calm) { x.play_title(id, t, dt, aspect(), calm); see(canvas.height); },
       born(phase, swing, dt) {
         x.play_swing(id, swing); if (!phase) { x.play_hang(id, dt, aspect()); if (WILD) hunt(dt, clock); see(canvas.height); meet(dt, canvas.height); return; }
@@ -467,7 +468,7 @@ interface Window {
       },
       wait(dt) { clock += dt; see(canvas.height); meet(dt, canvas.height); },
       // As if he had closed the page: a fight waits for him, and with others the computer plays on for him.
-      leaves() { evolution?.stop(); keep(); alone(); way = 'new'; Menu.close(); Fights.on = false; Together.enter(false); if (Collection.side) { Together.stop(); void Together.join(); } },
+      leaves() { evolution?.stop(); keep(); alone(); way = 'new'; Menu.close(); Fights.on = false; Together.enter(false); Together.meet(''); if (Collection.side) { Together.stop(); void Together.join(); } },
       home() { alone(); start(...HOME); state = new Float32Array(STATE); state[2] = -1; down = false; see(canvas.height); },
       parting(seed, t, dt, calm) {
         if (!farewell) { farewell = x.play_start(0, 400, 0, 0, aspect()); if (farewell) x.play_become(farewell, leftAs(seed)); } const part = farewell ? x.play_parting(farewell, t, dt, aspect(), calm) : -1;

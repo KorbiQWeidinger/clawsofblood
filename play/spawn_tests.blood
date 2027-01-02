@@ -38,9 +38,29 @@ test "a dense crowd still keeps its distance" {
 
 test "a friend is close" {
     let out: [f64; 4] = [0.0, 0.0, 0.0, 0.0]
-    assert beside(mut out, 5200.0, 20.0, -3100.0, 4) == 1
+    assert beside(mut out, 0, 5200.0, 20.0, -3100.0, 0, 4) == 1
     let d = nearest([(5200.0, -3100.0)], out[0], out[2])
     assert d >= FRIEND[0] && d < 140.0
+}
+
+test "in a friendly game he is about ten metres away, in free air or on the ground" {
+    for which in [0u32, 6, 9] {
+        let good: u32 = 0
+        for seed in 0..12u32 {
+            // Wherever somebody else may be: a place found for him, a little further on, and high above it.
+            let friend = place([], border.ALL[seed.to_u64() % border.ALL.len()], seed)
+            let high = friend.y + (seed % 3).to_f64() * 12.0
+            let out: [f64; 4] = [0.0, 0.0, 0.0, 0.0]
+            assert beside(mut out, which, friend.x, high, friend.z, 1, seed) == 1
+            let d = nearest([(friend.x, friend.z)], out[0], out[2])
+            if d >= 2.0 && d < 20.0 { good += 1 }
+            if soars(family_of(which)) && d < 20.0 {
+                assert (out[1] - high).abs() < 12.0
+                assert flies(Spot { x: out[0], y: out[1], z: out[2], yaw: out[3].to_f32() })
+            }
+        }
+        assert good >= 11
+    }
 }
 
 test "a birth hands over to the game without a jump" {
