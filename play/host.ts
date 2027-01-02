@@ -49,9 +49,9 @@ interface Window {
   const room = <A>(m: BloodModule, bytes: number) => { const p = m.blood_alloc(bytes, 16) >>> 0; if (!p) throw Error('out of memory'); return p as At<A>; };
   const /** Whose eggs lie in the nests. The page is not ready without him, so that nobody waits for what hatches. */ NESTS = Plugs.nests, YOUNG = (NESTS?.family ?? 0) * 3, modules = Promise.all([load<PlayModule>('play.wasm'), ...(NESTS ? [load(`${NESTS.forms[0].from}.wasm`)] : [])]), blood = load<DropsModule>('drops.wasm');
 
-  // Nothing on the screen explains the controls. They stand in the menu.
+  // Besides the cards nothing on the screen explains the controls. They stand in the menu.
   let started = false, clock = 0;
-  const controls = Controls(canvas); Menu.begin(controls);
+  const controls = Controls(canvas); Menu.begin(controls); Cards.begin(controls);
 
   // The page for trying his moves is this one too, but without the title.
   const TRY = ROOT !== './', shown = () => { started = true; $('hud').hidden = false; };
@@ -325,7 +325,7 @@ interface Window {
   const move = (w: Asked | null, dt: number, now: number, front: ReturnType<typeof Menu.front> = null) => {
     const d = cam.still ? 0 : dt; x.play_where(id, camAt, 5); const [bx, by, bz] = new Float64Array(x.memory.buffer, camAt, 5);
     around(bx, bz);
-    if (w?.attack) x.play_attack(id, w.attack);
+    if (w?.attack) x.play_attack(id, w.attack); if (w?.next) Cards.turn(w.next - 1);
     // While the menu is open the camera is at his front, and in multiplayer the computer flies him.
     x.play_front(id, front?.k ?? 0, front?.x ?? 0, front?.y ?? 0, front?.wide ?? 2, front?.high ?? 2, cam.still ? dt : 0); x.play_alone(id, flock, others, cam.still ? 0 : document.hidden ? 1 : front?.k ?? 0);
     if (w && w.zoom !== 1) near(far * w.zoom);
@@ -334,10 +334,11 @@ interface Window {
     if (w && WILD && !cam.still) hunt(d, now);
     see(canvas.height); meet(d, canvas.height); if (w && WILD) { fight(d); greet(dt); point(); } controls.afoot = v[140] > 1.5;
     // The number of the attack counts up with each one.
-    if (v[116] !== jump) { jump = v[116]; if (v[113] < .3) Plugs.cry(v[120]); }
+    if (v[116] !== jump) { jump = v[116]; if (v[113] < .3) { Plugs.cry(v[120]); Cards.cast(v[120]); } }
     // Each wing beat is a gust for whatever hangs around him.
     if (v[103] > .5 && !beating && !cam.still) forest.push(bx, by - 1, bz, 1.6); beating = v[103] > .5 && v[100] < .9;
     const most = Collection.strength().values[1]; Rings.set('stamina', { part: v[95], of: [v[95] * most, most], worn: v[96] > .5 });
+    Cards.step(place => x.play_price(id, place) * most, v[95] * most);
     // He was too tired for a move; for an attack he begins to come apart and falls back together. Behind the menu the computer flies him.
     if (v[151] !== fails) { const more = v[151] > fails; fails = v[151]; if (more && w && !Menu.isOpen) { spent = fails % 1 ? now : -9; Rings.deny('stamina'); window.Sound?.play('hoozap.tired'); } }
     sputter = now - spent < .5 ? .42 * Math.abs(Math.sin((now - spent) * 6 * Math.PI)) * (1 - (now - spent) / .5) : 0;

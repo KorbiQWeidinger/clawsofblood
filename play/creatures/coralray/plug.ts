@@ -8,7 +8,11 @@ Plugs.add({
   element: 2,
   way: { sparks: Plugs.shader(4, 2), count: 1300, threads: Plugs.shader(4, 3), many: 44, call: 'coralray.disc', gone: Plugs.shader(4, 4), dust: 500 },
   // Drop Shot, Ring Wave and Whirlpool are the water dragon's.
-  moves: [{ kind: 66, name: 'Skip Disc', place: 0, level: 10 }, { kind: 64, name: 'Breach', place: 1, level: 1 }, { kind: 65, name: 'Undertow', place: 3, level: 1 }],
+  moves: [
+    { kind: 66, name: 'Skip Disc', place: 0, level: 10, sign: Sign.shape('M8 26a24 9 0 0 0 48 0 24 9 0 0 0-48 0z') + Sign.line('M20 25a12 3.5 0 0 0 24 0', 1.6) + Sign.line('M6 52q8-10 16 0 8-10 16 0 8-10 20 0', 2.5) },
+    { kind: 64, name: 'Breach', place: 1, level: 1, sign: Sign.shape('M32 6C38 16 48 20 60 20 50 30 40 30 36 42H28C24 30 14 30 4 20 16 20 26 16 32 6z') + Sign.line('M14 56q9-8 18 0t18 0M30 42c0 4 1 6 4 8', 2.5) },
+    { kind: 65, name: 'Undertow', place: 3, level: 1, sign: Sign.line('M6 14c26-6 44 2 44 16S34 46 30 38s8-10 10-4', 4, true) + Sign.line('M6 26c16-3 24 2 24 8M10 54q11-7 22 0t22 0', 2) },
+  ],
   borrows: [16, 18, 20],
   cries: { 64: 'coralray.breach', 65: 'coralray.undertow', 66: 'coralray.disc' },
   breaks: 'dragon.ring-wave',

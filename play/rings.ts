@@ -111,5 +111,7 @@ const Rings = (() => {
   const me = (e: HTMLElement) => fill(e, own, .1);
   /** A small drop in the blood of something, such as a type: full, or as full as `part` says. */
   const full = (e: HTMLElement, blood: Kind, part = 1) => fill(e, blood, part);
-  return { set, step, draw, deny, struck, all, foe, person, me, full };
+  /** What an attack costs, on its card: as full as there is stamina for it. */
+  const cost = (e: HTMLElement, part: number) => fill(e, GREEN, part);
+  return { set, step, draw, deny, struck, all, foe, person, me, full, cost };
 })();

@@ -143,8 +143,8 @@ const Menu = (() => {
   const moves = () => {
     const box = document.createElement('div'); box.className = 'turns'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Attacks');
     box.append(...Attacks.TYPES.map((type, place) => {
-      const all = Attacks.of(place), open = all.filter(m => Attacks.open(m)), now = Attacks.now(place), i = open.indexOf(now), later = all.find(m => !Attacks.open(m));
-      return turn(type, now.name, open.length, i, () => Attacks.choose(open[(i + 1) % open.length]), later ? later.form && later.level <= Collection.strength().level ? `more as ${Forms.of(later.form).name}` : `more at level ${later.level}` : '');
+      const all = Attacks.of(place), open = Attacks.opened(place), now = Attacks.now(place), i = open.indexOf(now), later = all.find(m => !Attacks.open(m));
+      return turn(type, now.name, open.length, i, () => Attacks.turn(place), later ? later.form && later.level <= Collection.strength().level ? `more as ${Forms.of(later.form).name}` : `more at level ${later.level}` : '');
     }));
     return box;
   };
@@ -166,6 +166,7 @@ const Menu = (() => {
   const GESTURES: Record<string, string> = {
     tap: '<circle cx="14" cy="14" r="3.5" fill="currentColor"/><circle cx="14" cy="14" r="9"/>', hold: '<circle cx="14" cy="14" r="6.5" fill="currentColor"/><circle cx="14" cy="14" r="11"/>',
     down: '<circle cx="14" cy="6.5" r="3" fill="currentColor"/><path d="M14 10v14M8.5 18.5 14 24l5.5-5.5"/>', up: '<circle cx="14" cy="21.5" r="3" fill="currentColor"/><path d="M14 18V4M8.5 9.5 14 4l5.5 5.5"/>', side: '<circle cx="14" cy="14" r="3" fill="currentColor"/><path d="M8 9.5 3.5 14 8 18.5M20 9.5l4.5 4.5-4.5 4.5"/>',
+    ...Object.fromEntries(['north', 'east', 'south', 'west'].map((k, i) => [k, `<path d="M10.5 3h7v7.5H25v7h-7.5V25h-7v-7.5H3v-7h7.5z"/><path transform="rotate(${i * 90} 14 14)" fill="currentColor" d="M10.5 3h7v7.5h-7z"/>`])),
     slide: '<circle cx="14" cy="14" r="3" fill="currentColor"/><path d="M14 3v5M14 20v5M3 14h5M20 14h5"/>',
   };
   const how = (text: string, d: Device) => text.split(/(\{\w+\})/).filter(s => s.trim()).map(s => {
@@ -181,7 +182,7 @@ const Menu = (() => {
     build(page) {
       const d = shown = controls.now(), list = document.createElement('div'); list.className = 'glass pane moves';
       const { walks = false, swims = false } = Forms.of(Collection.form), moves = MOVES.filter(m => m.walks === undefined || m.walks === walks || m.swims && swims), first = walks ? 2 : 3;
-      for (const m of [...moves.slice(0, first), ...COMBOS.map(c => ({ ...c, name: Attacks.now(c.place).name })), ...moves.slice(first)]) { if (!m[d]) continue; const l = document.createElement('div'), b = document.createElement('b'), s = document.createElement('span'); l.className = 'line'; b.textContent = m.name; s.append(...how(m[d], d)); l.append(b, s); list.append(l); }
+      for (const m of [...moves.slice(0, first), ...COMBOS.map(c => ({ ...c, name: Attacks.now(c.place).name, touch: Cards.on ? 'Press its card' : c.touch })), { name: 'Next attack', pad: 'D-pad', keys: '{1} {2} {3} {4}', touch: Cards.on ? 'Swipe over its card' : '' }, ...moves.slice(first)]) { if (!m[d]) continue; const l = document.createElement('div'), b = document.createElement('b'), s = document.createElement('span'); l.className = 'line'; b.textContent = m.name; s.append(...how(m[d], d)); l.append(b, s); list.append(l); }
       page.append(list);
     },
   };
@@ -195,6 +196,7 @@ const Menu = (() => {
       page.append(pane(...pages.filter(p => p.under === 'settings' && p.says?.() !== '').map(p => { const b = row(p.says?.() ?? p.name, p.go ?? (() => go(p.key))); b.classList.add('on-to'); b.dataset.key = p.key; return b; }),
         link('What beats what', 'assets/types/'), link('Assets', `assets/${WILD ? '' : `creatures/${Forms.of(Beast.species(Collection.worn()) * 3).key}/`}`)), pane(
         toggle('Sound', () => !window.Sound?.muted, on => window.Sound?.mute(!on)),
+        toggle('Attack cards', () => Cards.on, on => Cards.want(on)),
         toggle('Show fps', () => fps, on => { fps = on; keep('wildbeat.fps', on); $('stats').hidden = !on; }),
         ...Together.on ? [toggle('Closest player', () => closest, on => { closest = on; keep('wildbeat.noclosest', !on); })] : [],
         toggle('Invert up and down', () => controls.inverted, on => controls.invert(on)),
@@ -244,6 +246,8 @@ const Menu = (() => {
     /** Adds a page, at load time. */
     add(p: MenuPage) { pages.push(p); },
     open, close, redraw,
+    /** A text from controls.ts with its keys and gestures drawn. */
+    how,
     get isOpen() { return menu.open; },
     /** Where the dark behind the menu begins, from the left or from the top, 0 to 1. */
     get edge() { return edge; },

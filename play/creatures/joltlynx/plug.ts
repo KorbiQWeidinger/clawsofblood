@@ -7,7 +7,11 @@ Plugs.add({
   looks: [['Gold', 0], ['Silver', 1], ['Ember', 1], ['Night', 2], ['Snow', 3]].map(([name, rarity]) => ({ name: String(name), rarity: Number(rarity) })),
   element: 1,
   way: { sparks: Plugs.shader(3, 2), count: 1300, threads: Plugs.shader(3, 3), many: 40, call: 'lynx.pounce', sky: false, strike: 'lynx.landing', lead: 0, gone: Plugs.shader(3, 4), dust: 500 },
-  moves: [{ kind: 48, name: 'Spark Claws', place: 0, level: 1 }, { kind: 50, name: 'Tail Orb', place: 0, level: 5 }, { kind: 49, name: 'Branch Pounce', place: 1, level: 1 }],
+  moves: [
+    { kind: 48, name: 'Spark Claws', place: 0, level: 1, sign: Sign.at(18, 32, 20, 1.05, Sign.claw) + Sign.at(33, 32, 20, 1.2, Sign.claw) + Sign.at(48, 32, 20, 1.05, Sign.claw) },
+    { kind: 50, name: 'Tail Orb', place: 0, level: 5, sign: Sign.dot(38, 26, 11) + Sign.ring(16, 1.8, '8 5', 38, 26) + Sign.line('M6 58c12 0 8-14 18-22', 4, true) + Sign.line('M52 42l6 6M56 18l5-3M30 8l-2-5', 2) },
+    { kind: 49, name: 'Branch Pounce', place: 1, level: 1, sign: Sign.line('M8 50C14 22 34 10 50 26', 3, true) + Sign.shape('M56 36 40 31 52 19z') + Sign.line('M4 57h30', 4) + Sign.line('M20 57l6-7', 2) },
+  ],
   borrows: [3, 4, 7, 8],
   cries: { 48: 'lynx.claws', 49: 'lynx.pounce', 50: 'lynx.orb' },
   breaks: 'lynx.orb-burst',

@@ -11,9 +11,11 @@ Plugs.add({
   // The Hoozap's sparks, ribbons and departure: the scorpion has none of its own.
   way: { sparks: Plugs.shader(9, 4), count: 1300, threads: Plugs.shader(9, 5), many: 44, call: 'scorpyst.burst', gone: Plugs.shader(9, 6), dust: 500 },
   moves: [
-    { kind: 144, name: 'Prism Beam', place: 0, level: 1 }, { kind: 145, name: 'Wall Dart', place: 1, level: 1 },
-    { kind: 146, name: 'Geode Burst', place: 2, level: 1 }, { kind: 148, name: 'Geode Guard', place: 2, level: 10, form: 27 },
-    { kind: 147, name: 'Tail Spike', place: 3, level: 1 },
+    { kind: 144, name: 'Prism Beam', place: 0, level: 1, sign: Sign.shape('M18 14 32 38H4z') + Sign.line('M26 27 60 12M27 31 62 28M28 35l33 9', 3) + Sign.line('M4 14l9 10', 2, true) },
+    { kind: 145, name: 'Wall Dart', place: 1, level: 1, sign: Sign.line('M8 4v56', 5) + Sign.shape('M60 32 38 20V27H16V37H38V44z') + Sign.line('M14 20l8-5M14 44l8 5', 2) },
+    { kind: 146, name: 'Geode Burst', place: 2, level: 1, sign: Sign.round(8, 17, Sign.shard, .62) + Sign.star(6, 5, 9) },
+    { kind: 148, name: 'Geode Guard', place: 2, level: 10, form: 27, sign: Sign.shape('M32 6 54 16 50 44 32 58 14 44 10 16z', 1) + Sign.line('M32 6 54 16 50 44 32 58 14 44 10 16z', 2) + Sign.at(32, 34, 0, .9, Sign.shard) },
+    { kind: 147, name: 'Tail Spike', place: 3, level: 1, sign: Sign.line('M8 56C30 60 44 48 42 30 41 20 32 14 24 18', 6, true) + Sign.shape('M26 10 6 30 30 26z') + Sign.line('M20 52l4 8M34 46l7 6M42 32l8 2', 2) },
   ],
   cries: { 144: 'scorpyst.beam', 145: 'scorpyst.dart', 146: 'scorpyst.burst', 147: 'scorpyst.spike', 148: 'scorpyst.guard' },
   breaks: 'scorpyst.burst',

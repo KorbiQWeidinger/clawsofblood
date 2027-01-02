@@ -12,9 +12,12 @@ Plugs.add({
   // The Hoozap's lightning, sparks and ribbons: the wolf has no shaders of its own for coming into the world yet.
   way: { sparks: Plugs.shader(6, 6), count: 1300, threads: Plugs.shader(6, 7), many: 44, call: 'wolf.frost-howl', gone: Plugs.shader(6, 8), dust: 500 },
   moves: [
-    { kind: 96, name: 'Shard Volley', place: 0, level: 1 }, { kind: 97, name: 'Frost Lunge', place: 1, level: 1 }, { kind: 101, name: 'Whiteout', place: 1, level: 40, form: 20 },
-    { kind: 98, name: 'Frost Howl', place: 2, level: 1 }, { kind: 100, name: 'Shard Ring', place: 2, level: 15, form: 19 },
-    { kind: 99, name: 'Glacier Bite', place: 3, level: 1 },
+    { kind: 96, name: 'Shard Volley', place: 0, level: 1, sign: Sign.at(17, 38, 30, .8, Sign.shard) + Sign.at(32, 30, 40, 1.1, Sign.shard) + Sign.at(50, 44, 45, .8, Sign.shard) },
+    { kind: 97, name: 'Frost Lunge', place: 1, level: 1, sign: Sign.at(42, 28, 60, 1.15, Sign.shard) + Sign.line('M4 30h14M6 42h18M12 54h16', 2.5) },
+    { kind: 101, name: 'Whiteout', place: 1, level: 40, form: 20, sign: Sign.round(6, 12, Sign.line('M0 10V-10M0-4l5-5M0-4l-5-5', 2.5, true)) + Sign.ring(28, 1.8, '3 6') },
+    { kind: 98, name: 'Frost Howl', place: 2, level: 1, sign: Sign.shape('M10 50 24 18 30 26 40 10 42 24 34 32 46 34 38 42 26 42z') + Sign.line('M48 16a10 10 0 0 1 0 14M54 10a19 19 0 0 1 0 26', 2.5) },
+    { kind: 100, name: 'Shard Ring', place: 2, level: 15, form: 19, sign: Sign.round(8, 19, Sign.shard, .5) + Sign.ring(10, 2) },
+    { kind: 99, name: 'Glacier Bite', place: 3, level: 1, sign: Sign.shape('M6 10H58L50 16 46 32 40 17H36L32 26 28 17H24L18 32 14 16z') + Sign.shape('M10 56H54L48 50 44 38 38 50H26L20 38 16 50z') },
   ],
   cries: { 96: 'wolf.shard-volley', 97: 'wolf.frost-lunge', 98: 'wolf.frost-howl', 99: 'wolf.glacier-bite', 100: 'wolf.shard-ring', 101: 'wolf.whiteout' },
   breaks: 'wolf.glacier-bite',

@@ -8,10 +8,10 @@ Plugs.add({
   // The owls' sparks, ribbons and departure: the mole has none of its own.
   way: { sparks: Plugs.shader(5, 6), count: 1300, threads: Plugs.shader(5, 7), many: 44, call: 'magmole.quake', gone: Plugs.shader(5, 8), dust: 500 },
   moves: [
-    { kind: 80, name: 'Rock Toss', place: 0, level: 1 },
-    { kind: 81, name: 'Burrow', place: 1, level: 1 },
-    { kind: 82, name: 'Basalt Shell', place: 2, level: 10 },
-    { kind: 83, name: 'Quake', place: 3, level: 25 },
+    { kind: 80, name: 'Rock Toss', place: 0, level: 1, sign: Sign.at(38, 26, 10, 1.15, Sign.rock) + Sign.line('M6 50l12-9M14 58l12-10', 2.5) },
+    { kind: 81, name: 'Burrow', place: 1, level: 1, sign: Sign.shape('M10 46C12 30 22 24 32 24s20 6 22 22z') + Sign.line('M4 46h56', 2.5) + Sign.line('M14 54h10M30 56h8M44 54h8', 2) + Sign.dot(14, 24, 3) + Sign.dot(50, 22, 2.5) + Sign.dot(32, 12, 2.5) },
+    { kind: 82, name: 'Basalt Shell', place: 2, level: 10, sign: Sign.shape('M8 48C8 24 18 12 32 12s24 12 24 36z') + Sign.line('M32 12v36M20 17l-2 31M44 17l2 31M10 34h44', 1.8) + Sign.line('M6 54h52', 3) },
+    { kind: 83, name: 'Quake', place: 3, level: 25, sign: Sign.shape('M4 36 22 32 28 38 34 30 42 36 60 32V44L46 48 38 44 30 52 20 46 4 50z') + Sign.line('M32 6v16M18 10l4 10M46 10l-4 10', 3) },
   ],
   borrows: [34, 35],
   cries: { 34: 'snake.wave', 35: 'snake.eruption', 80: 'magmole.toss', 81: 'magmole.burrow', 82: 'magmole.shell', 83: 'magmole.quake' },
