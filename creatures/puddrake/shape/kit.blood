@@ -53,7 +53,7 @@ pub struct Vertex {
 
 /// `index` holds the dragon itself, `halo` the light that is added on top. Both take three to a triangle.
 /// `detail` is how simply it is built: 0 for close up, 1 for a few steps away, 2 for the distance.
-pub struct Mesh { pub verts: Vec<Vertex>, pub index: Vec<u32>, pub halo: Vec<u32>, pub detail: u64 = 0 }
+pub struct Mesh { pub verts: Vec<Vertex>, pub index: Vec<u32>, pub halo: Vec<u32>, pub detail: u64 = 0, pub showcase: bool = false }
 
 pub fn Mesh.new(detail: u64) -> Mesh { Mesh { verts: Vec.new(), index: Vec.new(), halo: Vec.new(), detail } }
 /// One of three numbers, by the detail.
@@ -87,8 +87,8 @@ pub fn Mesh.net(mut c: Mesh, first: u32, rows: u64, wide: u64) {
 
 /// A round limb through the points `way`, each with its thickness. It hangs on one joint.
 pub fn Mesh.tube(mut c: Mesh, part: u8, kind: u8, way: [[f32; 4]], m: f32, seed: f32, pull: Pull) {
-    let rows = (way.len() - 1) * c.pick(5, 3, 2)
-    let wide = c.pick(10, 6, 4)
+    let rows = (way.len() - 1) * (if c.showcase { c.pick(2, 1, 1) } else { c.pick(5, 3, 2) })
+    let wide = if c.showcase { c.pick(6, 5, 4) } else { c.pick(10, 6, 4) }
     let first = c.verts.len().to_u32()
     let last = (way.len() - 1).to_f32()
     for i in 0..=rows {
