@@ -1,0 +1,23 @@
+/// The plain numbers of an attack: what a fight needs of its facts, without its names, so that an attack under way can be copied.
+namespace rules
+
+/// The numbers of an attack without its names: what an attack under way takes along. Whichever family it is from, the rules
+/// in attack.blood ask these.
+@derive(Copy)
+pub struct Numbers { pub place: u32, pub level: u32, pub cost: f32, pub hurt: i32, pub element: u32, pub reach: f32, pub windup: f32, pub busy: f32, pub lasts: f32, pub thrown: bool = false, pub follows: bool = false, pub parts: u32 = 1, pub weak: i32 = 0, pub rules: [Rule; 4] = NO_RULES, pub shared: [Rule; 4] = NO_RULES, pub fizzles: bool = false, pub fast: f32 = 0.0, pub wide: f32 = 0.0, pub tall: f32 = 0.0, pub gap: f32 = 0.0, pub together: bool = false, pub push: f32 = 0.0, pub stun: f32 = 0.0, pub arc: f32 = 0.0, pub jumps: u32 = 0, pub share: f32 = 0.65, pub skims: bool = false, pub vanishes: bool = false, pub after: After = After {} }
+
+/// Whether it is a burst around its owner. Everything else goes somewhere.
+pub fn Numbers.stays(n: Numbers) -> bool { n.place == BURST && !n.thrown }
+/// What becomes of it in scene `s`, see `judge`.
+pub fn Numbers.how(n: Numbers, s: Scene) -> u32 { judge(n.rules, n.shared, s) }
+/// The same numbers there: what fails is over soon.
+pub fn Numbers.there(n: Numbers, s: Scene) -> Numbers { if n.how(s) == FAILS { Numbers { busy: std.f32.min(n.busy, n.windup + 0.45), lasts: std.f32.min(n.lasts, n.windup + 2.1), ..n } } else { n } }
+/// Whether it fails there without a look of its own for that, so that its owner only shakes it off. A dash that fails never
+/// carries him, so it is always shaken off.
+pub fn Numbers.shrugged(n: Numbers, s: Scene) -> bool { n.how(s) == FAILS && (!n.fizzles || n.place == DASH) }
+/// What it costs there: little where it fails.
+pub fn Numbers.price(n: Numbers, s: Scene) -> f32 { n.cost * (if n.how(s) == FAILS { TRIED } else { 1.0 }) }
+/// Those of no attack at all.
+pub const NO_NUMBERS: Numbers = Numbers { place: SHOT, level: 1, cost: 0.0, hurt: 0, element: NO_ELEMENT, reach: 0.0, windup: 0.0, busy: 0.0, lasts: 0.0 }
+/// Those of `f`.
+pub fn numbers(f: Facts) -> Numbers { Numbers { place: f.place, level: f.level, cost: f.cost, hurt: f.hurt, element: f.element, reach: f.reach, windup: f.windup, busy: f.busy, lasts: f.lasts, thrown: f.thrown, follows: f.follows, parts: f.parts, weak: f.weak, rules: f.rules, shared: f.shared, fizzles: f.fizzles, fast: f.fast, wide: f.wide, tall: f.tall, gap: f.gap, together: f.together, push: f.push, stun: f.stun, arc: f.arc, jumps: f.jumps, share: f.share, skims: f.skims, vanishes: f.vanishes, after: f.after } }

@@ -61,21 +61,6 @@ pub fn Attack.hold_link(mut a: Attack, i: u64, l: Life) {
         a.known[i - 1] = true
     }
 }
-/// Lets it reach `l` in the last step, if it does, see `Attack.strike`. It also keeps the chain at the places of those in it.
-pub fn Attack.strike_chain(mut a: Attack, mut l: Life) -> Struck {
-    let i = a.linked(l.who)
-    if i > 2 { return .Nothing }
-    // Whoever jumps away leaves the end of the lightning behind.
-    if i == 0 { if l.evade < 1.0 { a.now = [l.x, l.y, l.z] } } else if l.evade < 1.0 || !a.known[i - 1] {
-        a.spots[i - 1] = [l.x, l.y, l.z]
-        a.known[i - 1] = true
-    }
-    let t = CHAIN_FACTS.windup + NEXT * i.to_f32()
-    if a.before >= t || a.time < t || l.health <= 0 { return .Nothing }
-    l.struck = a.mark
-    if a.passes(i) || l.evade >= 1.0 { return .Missed }
-    l.lose(a.takes(l, SHARES[i]), STILL, 0.0)
-}
 /// Whether it goes past the one at place `i`.
 priv fn Attack.passes(a: Attack, i: u64) -> bool { if i == 0 { a.missed } else { (a.finds >> (i - 1).to_u32()) & 1 == 0 } }
 

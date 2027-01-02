@@ -51,7 +51,6 @@ const AFTER: f32 = 13.0
 const TOUCH: f32 = 1.5
 /// How much further than that a jump and a dive go past when they miss, and how far away the one they go past still notices it.
 const ASIDE_OF: f32 = 2.4
-const NOTICED: f32 = 4.0
 /// How far to the side and how far up or down a jump can be steered.
 const ASIDE: f32 = 1.25
 const UPWARD: f32 = 0.70
@@ -118,7 +117,7 @@ pub struct Attack {
     /// Which one it is, 0 before the first.
     pub kind: u32 = 0
     /// The facts of an attack of another family, whose numbers this book does not know, and the form of whoever began it.
-    pub of: Numbers = NO_NUMBERS
+    pub of: rules.Numbers = rules.NO_NUMBERS
     pub form: u32 = 0
     /// What it was judged by when it began, such as the place, see `rules.Scene`.
     pub scene: rules.Scene = rules.Scene {}
@@ -173,8 +172,8 @@ pub fn Attack.went(a: Attack) -> Option<([f64; 3], [f64; 3])> {
 /// Whether there is nothing more to see or to feel of it.
 pub fn Attack.over(a: Attack) -> bool { a.kind == 0 || a.time > (if a.kind == VOLLEY { a.lands(FEATHERS) + 0.6 } else { a.facts().lasts }) }
 /// The plain facts of it, whichever family it is from.
-pub fn Attack.facts(a: Attack) -> Numbers { a.plain().there(a.scene) }
-priv fn Attack.plain(a: Attack) -> Numbers { if a.kind <= KINDS { numbers(facts(a.kind)) } else { a.of } }
+pub fn Attack.facts(a: Attack) -> rules.Numbers { a.plain().there(a.scene) }
+priv fn Attack.plain(a: Attack) -> rules.Numbers { if a.kind <= KINDS { rules.numbers(facts(a.kind)) } else { a.of } }
 /// Whether it fails because of where it began, and whether it works there but looks different.
 pub fn Attack.fails(a: Attack) -> bool { a.plain().how(a.scene) == rules.FAILS }
 pub fn Attack.changed(a: Attack) -> bool { a.plain().how(a.scene) == rules.CHANGED }
@@ -215,7 +214,7 @@ pub fn Attack.glow(a: Attack) -> f32 {
 /// target, and the others lead round what is in the way, more and more upward, and are aimed at nobody. The other attacks
 /// have one way, all four the same. `far` is how much of it they need, `meets` how much of it a dive needs to come to its target.
 @derive(Copy)
-pub struct Plan { pub kind: u32 = THUNDER, pub of: Numbers = NO_NUMBERS, pub scene: rules.Scene = rules.Scene {}, pub up: bool = false, pub ways: [math.Vec3; 4], pub far: f32 = JUMP, pub aimed: u32 = 0, pub missed: bool = false, pub chance: f32 = 0.0, pub goal: [f64; 3] = [0.0; 3], pub finds: u32 = 0, pub more: [u32; 2] = [0; 2], pub meets: f32 = 0.0 }
+pub struct Plan { pub kind: u32 = THUNDER, pub of: rules.Numbers = rules.NO_NUMBERS, pub scene: rules.Scene = rules.Scene {}, pub up: bool = false, pub ways: [math.Vec3; 4], pub far: f32 = JUMP, pub aimed: u32 = 0, pub missed: bool = false, pub chance: f32 = 0.0, pub goal: [f64; 3] = [0.0; 3], pub finds: u32 = 0, pub more: [u32; 2] = [0; 2], pub meets: f32 = 0.0 }
 
 /// The chance to hit `l` with attack `kind` from `far` metres away, looking at it along `way`.
 pub fn chance(kind: u32, l: Life, way: math.Vec3, far: f32) -> f32 { chance_within(reach(kind), l, way, far) }
@@ -257,17 +256,17 @@ pub fn Attack.plan_at(a: Attack, kind: u32, b: Bird, wish: Wish, lives: [Life], 
         THUNDER => a.plan_jump(b, wish, lives, kept),
         STORM_DIVE => a.plan_dive(b, wish, lives, kept),
         CHAIN_LIGHTNING => {
-            let p = a.find(kind, numbers(facts(kind)), b, lives, kept)
+            let p = a.find(kind, rules.numbers(facts(kind)), b, lives, kept)
             p.go_on(a, b, lives)
             p
         }
-        _ => a.find(kind, numbers(facts(kind)), b, lives, kept),
+        _ => a.find(kind, rules.numbers(facts(kind)), b, lives, kept),
     }
 }
 
 /// The closest one he sees in his picture, wherever his beak points. When there is nobody, the closest one in front of him.
 /// And what the dice say about it. `of` are the facts of `kind`, so any family can ask.
-pub fn Attack.find(a: Attack, kind: u32, of: Numbers, b: Bird, lives: [Life], kept: u32) -> Plan {
+pub fn Attack.find(a: Attack, kind: u32, of: rules.Numbers, b: Bird, lives: [Life], kept: u32) -> Plan {
     let ahead = b.way()
     // With nobody there it goes where he looks: feathers to the end of their reach, lightning a little ahead of him.
     let far = if of.place == SHOT { of.reach } else { 10.0f32 }
@@ -300,13 +299,10 @@ pub fn Attack.find(a: Attack, kind: u32, of: Numbers, b: Bird, lives: [Life], ke
 /// Among what an attack finds: it goes past its target on the left, seen from whoever strikes, instead of on the right.
 pub const OTHER_SIDE: u32 = 32
 
-/// The right-hand side of `way`, over the ground.
-pub fn beside(way: math.Vec3) -> math.Vec3 { math.Vec3.new(-way.z, 0.0, way.x).scale(1.0 / std.f32.max(std.f32.sqrt(way.x * way.x + way.z * way.z), 0.05)) }
-
 /// On which side something that comes along `way` and misses goes past it: 1 is to the right, -1 to the left. That is the side
 /// it comes from, but never the one where its tail lies.
 pub fn Life.passed(l: Life, way: math.Vec3) -> f32 {
-    let side = beside(way)
+    let side = fight.beside(way)
     let tail = l.back.dot(side)
     let from = if tail.abs() > 0.4 { tail } else { l.go.dot(side) }
     if from > 0.0 { -1.0 } else { 1.0 }
@@ -348,7 +344,7 @@ priv fn Plan.aim(mut p: Plan, a: Attack, b: Bird, asked: math.Vec3, bend: f32, t
         p.missed = dice(a.mark + 1, l.who) >= p.chance
         p.ways[0] = way
         if p.missed {
-            let past = to.add(beside(way).scale(l.passed(way) * (l.wide + TOUCH + ASIDE_OF)))
+            let past = to.add(fight.beside(way).scale(l.passed(way) * (l.wide + TOUCH + ASIDE_OF)))
             p.ways[0] = past.scale(1.0 / past.length())
         }
     }
@@ -370,9 +366,9 @@ pub fn best(room: [f32; 4]) -> u64 {
     k
 }
 
-pub fn Plan.facts(p: Plan) -> Numbers {
-    let n = if p.kind <= KINDS { numbers(facts(p.kind)) } else { p.of }
-    Numbers { cost: n.price(p.scene), ..n.there(p.scene) }
+pub fn Plan.facts(p: Plan) -> rules.Numbers {
+    let n = if p.kind <= KINDS { rules.numbers(facts(p.kind)) } else { p.of }
+    rules.Numbers { cost: n.price(p.scene), ..n.there(p.scene) }
 }
 
 /// Begins the attack of plan `p` along its way `k`, which is free for `room` metres. Returns false when
@@ -406,7 +402,7 @@ pub fn Attack.start(mut a: Attack, mut b: Bird, p: Plan, k: u64, room: f32) -> b
 
 /// What others have to hear of an attack to see the same one.
 @derive(Copy)
-pub struct Heard { pub kind: u32, pub of: Numbers = NO_NUMBERS, pub scene: rules.Scene = rules.Scene {}, pub mark: u64, pub way: math.Vec3, pub far: f32, pub speed: f32, pub aimed: u32 = 0, pub missed: bool = false, pub finds: u32 = 0, pub walled: bool = false, pub might: f32 = 1.0, pub more: [u32; 2] = [0; 2] }
+pub struct Heard { pub kind: u32, pub of: rules.Numbers = rules.NO_NUMBERS, pub scene: rules.Scene = rules.Scene {}, pub mark: u64, pub way: math.Vec3, pub far: f32, pub speed: f32, pub aimed: u32 = 0, pub missed: bool = false, pub finds: u32 = 0, pub walled: bool = false, pub might: f32 = 1.0, pub more: [u32; 2] = [0; 2] }
 
 /// The same attack on the screen of another player, who has heard of it and lets it begin where he sees him.
 pub fn Attack.heard(b: Bird, h: Heard) -> Attack {
@@ -491,101 +487,68 @@ pub fn Life.lose(mut l: Life, most: i32, push: math.Vec3, stun: f32) -> Struck {
     .Hit { hurt, push, stun }
 }
 
-/// Lets it reach `l` in the last step, if it does. Call it for everyone else after each step: it also keeps feathers and
-/// lightning on their way to whom they are aimed at.
-pub fn Attack.strike(mut a: Attack, mut l: Life) -> Struck {
-    let done = match a.kind {
-        THUNDER => a.strike_through(mut l),
-        VOLLEY => a.strike_feathers(mut l),
-        SHOCK => a.strike_around(mut l),
-        STRIKE => a.strike_down(mut l),
-        STATIC_FEATHER => a.strike_static(mut l),
-        STORM_DIVE => a.strike_diving(mut l),
-        STATIC_SHIELD => .Nothing,
-        CHAIN_LIGHTNING => a.strike_chain(mut l),
-        _ => .Nothing,
-    }
-    if done is .Hit { hurt: _, push: _, stun: _ } { l.last = a.mark }
-    done
-}
-
 /// How hard it hits `l`: the strength of whoever began it, how the two elements meet, and what gets through a guard.
 pub fn Attack.force(a: Attack, l: Life) -> f32 { a.might * rules.meets(a.facts().element, l.element) * l.bears(a.from) }
 /// What it takes from `l` when it does `hurt` percent.
 pub fn Attack.takes(a: Attack, l: Life, hurt: i32) -> i32 { std.f32.round(hurt.to_f32() * a.force(l)).to_i32() }
-/// What the first `n` feathers take from `l` together. So all six together come out right, though each takes whole numbers.
-priv fn Attack.pierces(a: Attack, l: Life, n: u32) -> i32 { std.f32.floor((n.to_i32() * FEATHER_HURT).to_f32() * a.force(l) + 0.01).to_i32() }
 
-priv fn Attack.strike_feathers(mut a: Attack, mut l: Life) -> Struck {
-    if l.who != a.aimed || a.aimed == 0 || a.before > a.lands(FEATHERS) { return .Nothing }
-    a.now = [l.x, l.y, l.z]
-    let lost: i32 = 0
-    for i in 0..FEATHERS {
-        let t = a.lands(i)
-        if a.before >= t || a.time < t { continue }
-        // Whoever has turned into lightning, or fell before, lets it pass.
-        if l.evade >= 1.0 || l.health <= lost { a.finds &= ~(1u32 << i) }
-        if (a.finds >> i) & 1 == 1 { lost += a.pierces(l, i + 1) - a.pierces(l, i) }
+/// How much further a jump and a dive reach to whom they are aimed at than to others, and from how much further away than a hit
+/// he notices one that goes past him, in metres.
+const FINDS: f32 = 1.0
+const NOTICED: f32 = 2.5
+
+/// The attack as engine/fight knows it, which says whom it hits. `stand` is how high the middle of its owner is above his soles,
+/// and `leaves` where a shot or a blow leaves him.
+pub fn Attack.under_way(a: Attack, stand: f32, leaves: [f64; 3]) -> fight.Strike {
+    let of = a.facts()
+    fight.Strike {
+        of, time: a.time, before: a.before, from: a.from, stand, leaves, way: a.way, far: a.far, aimed: a.aimed, now: a.now
+        missed: a.missed, left: a.finds & OTHER_SIDE != 0, walled: a.walled, lots: a.finds, landed: a.landed, spent: a.spent
+        went: if of.place == DASH { a.went() } else { .None }, finds: FINDS, notices: NOTICED, steep: a.finds
     }
-    let last = a.lands(FEATHERS - 1)
-    if lost > 0 { return l.lose(lost, STILL, 0.0) }
-    if a.finds == 0 && a.before < last && a.time >= last { .Missed } else { .Nothing }
 }
-
-priv fn Attack.strike_around(a: Attack, mut l: Life) -> Struck {
-    let r = shell(a.time)
-    if r <= 0.0 || a.before > windup(SHOCK) + BURSTS || l.struck == a.mark || l.health <= 0 { return .Nothing }
-    let to = math.Vec3.new((l.x - a.from[0]).to_f32(), (l.y - a.from[1]).to_f32(), (l.z - a.from[2]).to_f32())
+/// Lets it reach `l` in the last step, if it does, as `s` says, which [[Attack.under_way]] made of it.
+pub fn Attack.meets(mut a: Attack, mut s: fight.Strike, mut l: Life) -> Struck {
+    if l.health <= 0 { return .Nothing }
+    let t = fight.Target { who: l.who, at: [l.x, l.y, l.z], wide: l.wide, force: a.force(l), safe: l.evade >= 1.0, met: l.struck == a.mark }
+    if s.of.jumps > 0 {
+        let i = a.linked(l.who)
+        a.hold_link(i, l)
+        t.turn = i.to_u32()
+    }
+    let done = s.meet(mut t)
+    a.now = s.now
+    a.far = s.far
+    a.landed = s.landed
+    a.spent = s.spent
+    if t.met { l.struck = a.mark }
+    match done {
+        .Nothing => .Nothing,
+        .Missed => {
+            // A shot in parts has missed when its last part has. That is told at once and not when all is over.
+            if a.fate == 0 && l.who == a.aimed && (s.of.place != SHOT || s.spent) { a.fate = 2 }
+            .Missed
+        }
+        .Hit { hurt, push, stun } => {
+            a.fate = 1
+            l.last = a.mark
+            l.lose(hurt, push, stun)
+        }
+    }
+}
+/// Until he sets off a jump still turns a little to where whom he is aimed at goes meanwhile.
+pub fn Attack.turns_to(mut a: Attack, l: Life) {
+    if a.kind != THUNDER || a.time >= APART || a.missed || a.aimed == 0 || l.who != a.aimed { return }
+    let to = math.Vec3.new((l.x - a.from[0]).to_f32(), (l.y - a.from[1]).to_f32(), (l.z - a.from[2]).to_f32()).add(l.go.scale(APART - a.time + 0.08))
     let far = to.length()
-    if far - l.wide > r { return .Nothing }
-    l.struck = a.mark
-    let out = if far > 0.01 { to.scale(1.0 / far) } else { a.way }
-    if l.evade >= 1.0 { return .Missed }
-    l.lose(a.takes(l, hurt(SHOCK)), out.scale(SHOVE), 0.0)
+    if far > 0.5 && to.dot(a.way) > far * 0.85 { a.way = to.scale(1.0 / far) }
 }
-
-priv fn Attack.strike_down(mut a: Attack, mut l: Life) -> Struck {
-    let w = windup(STRIKE)
-    let mine = l.who == a.aimed && a.aimed != 0
-    if mine && a.before < w { a.now = [l.x, l.y, l.z] }
-    if a.before >= w || a.time < w || l.health <= 0 { return .Nothing }
-    if !mine {
-        // Nobody was in sight. Whoever has come to that place since then can still be hit.
-        let to = math.Vec3.new((l.x - a.now[0]).to_f32(), (l.y - a.now[1]).to_f32(), (l.z - a.now[2]).to_f32())
-        if a.aimed != 0 || to.length() > l.wide + FALLS { return .Nothing }
-    }
-    if mine && a.missed || l.evade >= 1.0 {
-        a.missed = true
-        return .Missed
-    }
-    l.lose(a.takes(l, hurt(STRIKE)), STILL, 0.0)
-}
-
-/// Hits `l` when he came through it in the last step, or misses it. Each is told once for every attack.
-priv fn Attack.strike_through(mut a: Attack, mut l: Life) -> Struck {
-    let mine = l.who == a.aimed && a.aimed != 0
-    // Until he sets off he can still turn a little to where his target goes meanwhile.
-    if mine && !a.missed && a.time < APART {
-        let to = math.Vec3.new((l.x - a.now[0]).to_f32(), (l.y - a.now[1]).to_f32(), (l.z - a.now[2]).to_f32()).add(l.go.scale(APART - a.time + GONE * 0.4)).sub(a.off.scale(1.0 - a.time / APART))
-        let far = to.length()
-        if far > 0.5 && to.dot(a.way) > far * 0.85 { a.way = to.scale(1.0 / far) }
-    }
-    if a.time <= APART || a.was == a.now || l.struck == a.mark || l.health <= 0 { return .Nothing }
-    // The place on his way that is nearest to it.
-    let wx = a.now[0] - a.was[0]
-    let wy = a.now[1] - a.was[1]
-    let wz = a.now[2] - a.was[2]
-    let px = l.x - a.was[0]
-    let py = l.y - a.was[1]
-    let pz = l.z - a.was[2]
-    let t = std.f64.clamp((px * wx + py * wy + pz * wz) / (wx * wx + wy * wy + wz * wz), 0.0, 1.0)
-    let dx = px - wx * t
-    let dy = py - wy * t
-    let dz = pz - wz * t
-    // Whoever it goes past notices that as well.
-    let r = (l.wide + TOUCH + (if !mine { 0.0 } else if a.missed { NOTICED } else { 1.0 })).to_f64()
-    if dx * dx + dy * dy + dz * dz > r * r { return .Nothing }
-    l.struck = a.mark
-    if mine && a.missed || l.evade >= 1.0 { return .Missed }
-    l.lose(a.takes(l, hurt(THUNDER)), STILL, 0.0)
+/// Lets it reach `l` in the last step, if it does. Call it for everyone else after each step: it also keeps feathers and
+/// lightning on their way to whom they are aimed at.
+pub fn Attack.strike(mut a: Attack, mut l: Life) -> Struck {
+    a.turns_to(l)
+    let s = a.under_way(0.0, a.from)
+    let done = a.meets(mut s, mut l)
+    // One feather that goes past is no miss.
+    if done is .Missed && s.of.place == SHOT && a.fate != 2 { .Nothing } else { done }
 }

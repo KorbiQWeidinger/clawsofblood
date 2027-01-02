@@ -269,15 +269,15 @@ fn Limbs.stands(m: Limbs, mut b: hoozap_moves.Bird) {
 // ---- Their dashes ----
 
 /// How a dash runs whose owner leaps along a way: when it sets off, in seconds, how fast it is, in metres a second, how high its
-/// arc is over the ground for each metre and whether it only has one there (`skims`), how close it has to pass to hit, in metres, and how hard it pushes.
+/// arc is over the ground for each metre and whether it only has one there (`skims`).
 @derive(Copy)
-pub struct Dash { pub starts: f32, pub fast: f32, pub arc: f32 = 0.0, pub skims: bool = false, pub wide: f32, pub push: f32 = 0.0, pub stun: f32 = 0.0 }
+pub struct Dash { pub starts: f32, pub fast: f32, pub arc: f32 = 0.0, pub skims: bool = false }
 
 /// The dash of an attack by the numbers of its type, or nothing when its owner is moved by his own book, as the owls are. All of
 /// these go over the ground, or up when somebody is up there, a wall stands in the way or their owner is in the air.
 pub fn dash_of(kind: u32) -> Option<Dash> {
     let of = facts(kind)
-    if of.place == hoozap_moves.DASH && of.fast > 0.0 { .Some(Dash { starts: of.windup, fast: of.fast, arc: of.arc, skims: of.skims, wide: of.wide, push: of.push, stun: of.stun }) } else { .None }
+    if of.place == hoozap_moves.DASH && of.fast > 0.0 { .Some(Dash { starts: of.windup, fast: of.fast, arc: of.arc, skims: of.skims }) } else { .None }
 }
 /// Whether a dash can leave the ground. Whoever can't fly makes his way up with it, and each one costs twice as much as the last.
 pub fn lunges(kind: u32) -> bool { dash_of(kind) is .Some(_) }
@@ -358,22 +358,11 @@ priv fn Limbs.stand(m: Limbs) -> f32 {
     f.unit * f.soles
 }
 
-/// Whether such a dash comes by `l` in the last step. The dice only say where it goes: whom it is seen to touch it hits.
-fn run_into(a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
-    let .Some(d) = dash_of(a.kind) else { return .Nothing }
-    if l.health <= 0 || l.struck == a.mark || a.time <= d.starts || a.before - DELAY > d.ends(a) { return .Nothing }
-    let was = d.at(a, std.f32.max(a.before - DELAY, d.starts))
-    let went = d.at(a, a.time).sub(was)
-    let to = math.Vec3.new((l.x - a.from[0]).to_f32(), (l.y - a.from[1]).to_f32(), (l.z - a.from[2]).to_f32()).sub(was)
-    // Over the ground it goes up and down with that, so only what is clearly higher or lower is out of its way.
-    if !leaps_with(a) { to.y = std.f32.max(0.0, to.y.abs() - TALL) }
-    let along = hoozap_moves.sat(to.dot(went) / std.f32.max(went.length_sq(), 1.0e-6))
-    let off = to.sub(went.scale(along)).length() - l.wide - d.wide
-    let mine = a.aimed != 0 && l.who == a.aimed
-    if off > (if mine && a.missed { 1.5 } else { 0.0 }) { return .Nothing }
-    l.struck = a.mark
-    if mine && a.missed || l.evade >= 1.0 { return .Missed }
-    l.lose(std.f32.round(a.of.hurt.to_f32() * a.force(l)).to_i32(), a.way.scale(d.push), d.stun)
+/// Where such a dash took its owner in the last step, from where to where, or nothing when it did not. News are late, so it goes back a little further.
+fn Dash.came_by(d: Dash, a: hoozap_moves.Attack) -> Option<([f64; 3], [f64; 3])> {
+    if a.time <= d.starts || a.before - fight.LATE > d.ends(a) { return .None }
+    let (p, q) = (d.at(a, std.f32.max(a.before - fight.LATE, d.starts)), d.at(a, a.time))
+    .Some(([a.from[0] + p.x.to_f64(), a.from[1] + p.y.to_f64(), a.from[2] + p.z.to_f64()], [a.from[0] + q.x.to_f64(), a.from[1] + q.y.to_f64(), a.from[2] + q.z.to_f64()]))
 }
 
 /// Which way of a dash that can leave the ground is taken, see [[Limbs.way_of]]. `y` is how high his soles are, `flat` how far

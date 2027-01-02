@@ -13,19 +13,6 @@ pub const PARALYZES: f32 = 2.0
 /// How fast it flies, in metres a second. Those of the volley fly 40.
 pub const GLIDES: f32 = 26.0
 
-/// Lets it reach `l` in the last step, if it does, see `Attack.strike`.
-pub fn Attack.strike_static(mut a: Attack, mut l: Life) -> Struck {
-    if l.who != a.aimed || a.aimed == 0 { return .Nothing }
-    let t = windup(STATIC_FEATHER) + a.flies()
-    // It follows him, and so do the arcs around him afterwards. One that has gone past flies straight on.
-    if a.before < t || !a.missed { a.now = [l.x, l.y, l.z] }
-    if a.before >= t || a.time < t { return .Nothing }
-    // Whoever has turned into lightning, or fell before, lets it pass.
-    if l.evade >= 1.0 || l.health <= 0 { a.missed = true }
-    if a.missed { return .Missed }
-    l.lose(a.takes(l, hurt(STATIC_FEATHER)), STILL, PARALYZES)
-}
-
 /// Whether it ends at its goal, and does not go past or on into the distance.
 pub fn Attack.sticks(a: Attack) -> bool { a.walled || a.aimed != 0 && !a.missed }
 

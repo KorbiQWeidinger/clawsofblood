@@ -59,7 +59,7 @@ pub fn afoot(b: hoozap_moves.Bird) -> bool { walks(b) && b.on != .Air }
 
 /// The facts of an attack from the book it stands in.
 priv fn book(kind: u32) -> rules.Facts { (kin(rules.family_of_attack(kind)).facts)(kind) }
-pub fn facts(kind: u32) -> hoozap_moves.Numbers { hoozap_moves.numbers(book(kind)) }
+pub fn facts(kind: u32) -> rules.Numbers { rules.numbers(book(kind)) }
 
 /// Whether the attack stands in a book at all, so that nothing invented comes in from another device.
 pub fn exists(kind: u32) -> bool { book(kind).number == kind }
@@ -91,11 +91,7 @@ const TALL: f32 = 1.2
 /// that. And how steeply down when he wants to.
 const STEEP: [f32; 3] = [0.60, 1.31, 1.50]
 const DOWN: f32 = -0.95
-/// How late fire still counts as just arrived, in seconds.
-const DELAY: f32 = 0.1
-/// How far beside its target each goes when it misses: so far that nothing of what is seen touches him. A shot goes over him,
-/// at half of it to the side; the breath goes aside by an angle, which is larger the closer he is.
-const CLEARS: f32 = 1.9
+/// By which angle the breath goes aside when it misses, beside what is larger the closer he is.
 const ASTRAY: f32 = 0.80
 
 /// How far beside somebody a dash that misses passes, beyond how wide both are, in metres.
@@ -188,7 +184,7 @@ fn dash_over(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hooz
         p.far = std.f32.min(far + 1.2, of.reach)
         p.finds = if leaps { 1 } else { 0 }
         if p.missed {
-            on = on.add(hoozap_moves.beside(on).scale(l.passed(on) * (l.wide + of.wide + DASH_CLEARS) / far))
+            on = on.add(fight.beside(on).scale(l.passed(on) * (l.wide + of.wide + DASH_CLEARS) / far))
             on = on.scale(1.0 / on.length())
         }
         p.ways = [on; 4]
@@ -214,10 +210,10 @@ pub fn fire(a: hoozap_moves.Attack, out: f32) -> slizzle_moves.Attack {
     let at = a.now
     // One that goes past does so where everybody can see it.
     if past && a.of.place == hoozap_moves.BLOW { at = struck_at(a) } else if past && a.of.place != hoozap_moves.DASH {
-        let by = CLEARS * 0.5 * (if a.finds & hoozap_moves.OTHER_SIDE != 0 { 1.0 } else { -1.0 })
+        let by = fight.CLEARS * 0.5 * (if a.finds & hoozap_moves.OTHER_SIDE != 0 { 1.0 } else { -1.0 })
         at[0] += (std.f32.cos(yaw) * by).to_f64()
         at[2] -= (std.f32.sin(yaw) * by).to_f64()
-        if a.kind == slizzle_moves.EMBER_SPIT { at[1] += CLEARS.to_f64() }
+        if a.kind == slizzle_moves.EMBER_SPIT { at[1] += fight.CLEARS.to_f64() }
         if a.kind == slizzle_moves.FLAME_BREATH {
             let (dx, dz) = (a.now[0] - s.x, a.now[2] - s.z)
             let off = ASTRAY.to_f64() + std.f64.atan2(1.2, std.f64.sqrt(dx * dx + dz * dz))
@@ -242,47 +238,10 @@ pub fn fire(a: hoozap_moves.Attack, out: f32) -> slizzle_moves.Attack {
     made
 }
 
-/// A shot in parts, for every family that has one. Each part arrives at its own moment, `lands(i)` seconds after the attack began,
-/// and hits or goes past by its own lot. The lots were thrown when the attack was planned (`finds`, see `Attack.find`), so every
-/// device knows them and draws each part to its target or past it. Returns how many parts have hit since the last step and whether
-/// any went past. Each is counted once, however its target moves meanwhile. `together` that the rest goes past with the first
-/// one that does.
-fn volley(mut a: hoozap_moves.Attack, parts: u32, finds: u32, together: bool, lands: (u32) -> f32) -> (u32, u32, bool) {
-    // Those that hit before this step.
-    let had: u32 = 0
-    for i in 0..a.landed { if (finds >> i) & 1 == 1 { had += 1 } }
-    let hits: u32 = 0
-    let missed = false
-    while a.landed < parts && a.time >= lands(a.landed) {
-        if (finds >> a.landed) & 1 == 1 { hits += 1 } else { missed = true }
-        a.landed = if together && missed { parts } else { a.landed + 1 }
-    }
-    a.spent = a.landed >= parts
-    (had, hits, missed)
-}
-/// What comes of that for `l`, whom it is aimed at: nothing yet, a miss, or as much of its hurt as parts have hit. `had` of them
-/// hit before: all of them together take what they should, at every frame rate, though each takes whole numbers.
-fn lands_on(a: hoozap_moves.Attack, had: u32, hits: u32, missed: bool, parts: u32, push: math.Vec3, stun: f32, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
-    if hits == 0 && !missed { return .Nothing }
-    if hits == 0 || l.evade >= 1.0 { return .Missed }
-    let each = a.of.hurt.to_f32() / parts.to_f32() * a.force(l)
-    l.lose((std.f32.floor((had + hits).to_f32() * each + 0.01) - std.f32.floor(had.to_f32() * each + 0.01)).to_i32(), push, stun)
-}
-
 /// Lets attack `a` of any family reach `l` in the last step, see `Attack.strike`.
 pub fn strike(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
     // Where an attack can't work it is tried in vain.
-    let done = if a.fails() { hoozap_moves.Struck.Nothing } else { deal(mut a, mut l) }
-    match done {
-        .Hit { hurt: _, push: _, stun: _ } => {
-            a.fate = 1
-            l.last = a.mark
-        }
-        // A shot in parts has missed when its last part has. That is told at once and not when all is over.
-        .Missed => { if a.fate == 0 && l.who == a.aimed && (a.of.place != hoozap_moves.SHOT || a.spent) { a.fate = 2 } }
-        .Nothing => {}
-    }
-    done
+    if a.fails() { .Nothing } else { deal(mut a, mut l) }
 }
 
 /// Whether attack `a` has hit nobody, told once: when it goes past whom it is aimed at, or when it is over.
