@@ -49,7 +49,7 @@ interface Window {
   const room = <A>(m: BloodModule, bytes: number) => { const p = m.blood_alloc(bytes, 16) >>> 0; if (!p) throw Error('out of memory'); return p as At<A>; };
   const /** Whose eggs lie in the nests. The page is not ready without him, so that nobody waits for what hatches. */ NESTS = Plugs.nests, YOUNG = (NESTS?.family ?? 0) * 3, modules = Promise.all([load<PlayModule>('play.wasm'), ...(NESTS ? [load(`${NESTS.forms[0].from}.wasm`)] : [])]), blood = load<DropsModule>('drops.wasm');
 
-  // Besides the cards nothing on the screen explains the controls. They stand in the menu.
+  // Besides the cards nothing explains the controls: that stands in the menu. What a touch screen has besides is in sticks.ts.
   let started = false, clock = 0;
   const controls = Controls(canvas); Menu.begin(controls); Cards.begin(controls);
 

@@ -18,7 +18,7 @@ world="border $biomes"
 for name in play $world; do cp "../build/world/$name.wasm" "$build/"; done
 for name in net drops evolutions sounds $packages; do cp "../build/$name.wasm" "$build/"; done
 js=../build/js
-cp "$js/play/signs.js" "$js/play/cards.js" "$js/play/controls.js" "$js/play/fights.js" "$js/play/collection.js" "$js/play/attacks.js" "$js/play/forms.js" "$js/play/left.js" "$js/play/flock.js" "$js/play/evolve.js" "$js/play/rings.js" "$js/engine/drops/drops.js" "$js/play/drop.js" "$js/play/menu.js" "$js/play/words.js" "$js/play/player.js" "$js/play/chain.js" "$js/play/pledge.js" "$js/play/news.js" "$js/play/helper.js" "$js/play/together.js" "$js/play/campaign.js" "$js/play/duels.js" "$js/play/birth.js" "$js/play/letters.js" "$js/play/title.js" "$js/creatures/hoozap/looks.js" "$build/"
+cp "$js/play/signs.js" "$js/play/cards.js" "$js/play/sticks.js" "$js/play/controls.js" "$js/play/fights.js" "$js/play/collection.js" "$js/play/attacks.js" "$js/play/forms.js" "$js/play/left.js" "$js/play/flock.js" "$js/play/evolve.js" "$js/play/rings.js" "$js/engine/drops/drops.js" "$js/play/drop.js" "$js/play/menu.js" "$js/play/words.js" "$js/play/player.js" "$js/play/chain.js" "$js/play/pledge.js" "$js/play/news.js" "$js/play/helper.js" "$js/play/together.js" "$js/play/campaign.js" "$js/play/duels.js" "$js/play/birth.js" "$js/play/letters.js" "$js/play/title.js" "$js/creatures/hoozap/looks.js" "$build/"
 cp "$js/play/host.js" "$build/play.js"
 # One script for all plugged creatures: the list, then for each the scripts its plug.ts names in a reference line and the plug.
 # A script the page loads by itself, such as looks.js, must not be named there.
@@ -39,7 +39,7 @@ for name in $biomes; do
   [ "$name" = voltwood ] || guests="$guests<script src=\"@@BASE@@v/@@MARK@@/$name.js\"></script>"
 done
 cp "$js/biomes/lands.js" "$build/"
-files="play.wasm net.wasm drops.wasm evolutions.wasm looks.js signs.js plugs.js controls.js fights.js collection.js attacks.js forms.js left.js flock.js evolve.js rings.js drops.js drop.js cards.js menu.js words.js player.js chain.js pledge.js news.js helper.js together.js campaign.js duels.js birth.js letters.js title.js play.js lands.js"
+files="play.wasm net.wasm drops.wasm evolutions.wasm looks.js signs.js plugs.js sticks.js controls.js fights.js collection.js attacks.js forms.js left.js flock.js evolve.js rings.js drops.js drop.js cards.js menu.js words.js player.js chain.js pledge.js news.js helper.js together.js campaign.js duels.js birth.js letters.js title.js play.js lands.js"
 for name in $world $packages; do files="$files $name.wasm"; done
 for name in $biomes; do files="$files $name.js"; done
 # The number of this version: of everything a page takes from here. `version.txt` tells pages that are already open that there

@@ -172,7 +172,7 @@ const Menu = (() => {
   const how = (text: string, d: Device) => text.split(/(\{\w+\})/).filter(s => s.trim()).map(s => {
     const k = s.match(/^\{(\w+)\}$/)?.[1], e = document.createElement('span'); if (!k) { e.textContent = s.trim(); return e; }
     if (GESTURES[k]) { e.innerHTML = `<svg class="gesture" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${GESTURES[k]}</svg>`; return e.firstElementChild!; }
-    const kbd = document.createElement('kbd'); kbd.textContent = k; if (d === 'pad') kbd.className = 'round'; return kbd;
+    const kbd = document.createElement('kbd'); kbd.textContent = k; if (d !== 'keys') kbd.className = 'round'; return kbd;
   });
   let shown: Device | null = null;
   // Only for the device in hand: the last one touched, also here in the menu.
@@ -182,7 +182,7 @@ const Menu = (() => {
     build(page) {
       const d = shown = controls.now(), list = document.createElement('div'); list.className = 'glass pane moves';
       const { walks = false, swims = false } = Forms.of(Collection.form), moves = MOVES.filter(m => m.walks === undefined || m.walks === walks || m.swims && swims), first = walks ? 2 : 3;
-      for (const m of [...moves.slice(0, first), ...COMBOS.map(c => ({ ...c, name: Attacks.now(c.place).name, touch: Cards.on ? 'Press its card' : c.touch })), { name: 'Next attack', pad: 'D-pad', keys: '{1} {2} {3} {4}', touch: Cards.on ? 'Swipe over its card' : '' }, ...moves.slice(first)]) { if (!m[d]) continue; const l = document.createElement('div'), b = document.createElement('b'), s = document.createElement('span'); l.className = 'line'; b.textContent = m.name; s.append(...how(m[d], d)); l.append(b, s); list.append(l); }
+      for (const m of [...moves.slice(0, first), ...COMBOS.map((c): Move => ({ ...c, name: Attacks.now(c.place).name, ...Cards.on ? { touch: 'Press its card', sticks: undefined } : {} })), { name: 'Next attack', pad: 'D-pad', keys: '{1} {2} {3} {4}', touch: Cards.on ? 'Swipe over its card' : '' } as Move, ...moves.slice(first)]) { if (!m[d]) continue; const l = document.createElement('div'), b = document.createElement('b'), s = document.createElement('span'); l.className = 'line'; b.textContent = m.name; s.append(...how(d === 'touch' && Sticks.on && m.sticks || m[d], d)); l.append(b, s); list.append(l); }
       page.append(list);
     },
   };
@@ -196,8 +196,9 @@ const Menu = (() => {
       page.append(pane(...pages.filter(p => p.under === 'settings' && p.says?.() !== '').map(p => { const b = row(p.says?.() ?? p.name, p.go ?? (() => go(p.key))); b.classList.add('on-to'); b.dataset.key = p.key; return b; }),
         link('What beats what', 'assets/types/'), link('Assets', `assets/${WILD ? '' : `creatures/${Forms.of(Beast.species(Collection.worn()) * 3).key}/`}`)), pane(
         toggle('Sound', () => !window.Sound?.muted, on => window.Sound?.mute(!on)),
-        toggle('Attack cards', () => Cards.on, on => Cards.want(on)),
         toggle('Show fps', () => fps, on => { fps = on; keep('wildbeat.fps', on); $('stats').hidden = !on; }),
+        ...matchMedia('(any-pointer: coarse)').matches || controls.now() === 'touch' ? [toggle('Touch controls', () => Sticks.on, on => Sticks.set(on))] : [],
+        toggle('Attack cards', () => Cards.on, on => Cards.want(on)),
         ...Together.on ? [toggle('Closest player', () => closest, on => { closest = on; keep('wildbeat.noclosest', !on); })] : [],
         toggle('Invert up and down', () => controls.inverted, on => controls.invert(on)),
       ));
