@@ -71,8 +71,8 @@ const Lands = async (gl: WebGL2RenderingContext, files: Lands.Files): Promise<La
   const side: Lands.Host['side'] = (biome, a, b, size) => {
     const k = `${biome}/${a}/${b}/${size}`; let s = sides.get(k);
     if (s === undefined) {
-      const m = x.border_within(biome, a + size / 2, b + size / 2), r = size * .7072 * 1.3;
-      // The ground along a border is painted up to 80 metres from it.
+      const m = x.border_within(biome, a + size / 2, b + size / 2), r = size * .7072 * 2.2;
+      // The bays of the border stretch that distance up to 2.2 times. The ground along a border is painted up to 80 metres from it.
       s = m < -r - 4 ? 0 : m > r + 85 ? 1 : 2; if (sides.size > 60000) sides.clear(); sides.set(k, s);
     }
     return s;
