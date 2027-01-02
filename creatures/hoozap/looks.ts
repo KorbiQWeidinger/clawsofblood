@@ -1,4 +1,4 @@
-// The looks of a creature as a menu shows them: small faces drawn by its own shaders, and the choice by rarity that the game's
+// The looks of a creature as a menu shows them: small pictures drawn by its own shaders, and the choice by rarity that the game's
 // menu and his own page share. Which look a number has is decided in shape/looks.blood.
 
 /** What a page needs to know about a number: its look and the numbers for the shaders, see `hoozap_traits`. */
@@ -10,7 +10,7 @@ const RARITIES = ['Common', 'Rare', 'Epic', 'Legendary'];
 /** The rarity of a look: one in 20 is rare, one in 100 epic, one in 1,000 legendary. Mirrored in `ONE_IN` in shape/looks.blood. */
 const rarityOf = (kind: number) => kind === 0 ? 0 : kind < 3 ? 1 : kind < 5 ? 2 : 3;
 
-/** Draws faces with a module and a graphics context of its own, in a worker, so that nothing on the page waits for it. `from` is the package of the creature, which its doors are named after, `stage` which of the package's forms is drawn. It is seen whole, or with `near` only its face, if its package has a camera for that (`_frame`). */
+/** Draws small pictures with a module and a graphics context of its own, in a worker, so that nothing on the page waits for it. `from` is the package of the creature, which its doors are named after, `stage` which of the package's forms is drawn. It is seen whole, or with `near` only its face, if its package has a camera for that (`_frame`). */
 const Faces = (module: Promise<ArrayBuffer>, from = 'hoozap', stage = 0, near = false) => {
   // Runs in a worker, so it can only use what is inside it.
   const craft = async (bytes: ArrayBuffer, canvas: OffscreenCanvas | HTMLCanvasElement, from: string, stage: number, near: boolean) => {
