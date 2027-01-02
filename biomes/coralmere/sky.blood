@@ -4,91 +4,10 @@ namespace coralmere
 /// Low in the morning: high enough to reach the sea floor, low enough for long shadows. Mirrored in shaders.blood through U[8].
 pub fn sun() -> math.Vec3 { kit.unit3(kit.v3(0.62, 0.36, -0.70)) }
 
-pub const NEAR: f32 = 0.12
-pub const FAR: f32 = 3000.0
-/// Patterns on the ground repeat after this many metres, so that numbers stay small far from the start.
-pub const ROUND_TRIP: f64 = 2048.0
-
-/// Forty numbers for the shaders: the matrix from the world, seen from the camera, to the screen (four columns); the
-/// camera's place, wrapped, and the time; its right, up and forward with the opening of the picture; the sun, and 1 when under water.
+/// What the shaders get to know about a camera, see [[kit.look24]].
 pub fn look(mut out: [f32], x: f64, y: f64, z: f64, yaw: f32, pitch: f32, wide: f32, high: f32, t: f64) {
-    let (sy, cy) = std.f32.sin_cos(yaw)
-    let (sp, cp) = std.f32.sin_cos(pitch)
-    let f = kit.v3(sy * cp, sp, -cy * cp)
-    let r = kit.v3(cy, 0.0, sy)
-    let u = r.cross(f)
     let aspect = wide / high
     // An upright phone sees higher, a wide window further to the sides.
     let ty = if aspect < 1.0 { 0.72f32 } else { 0.56f32 }
-    let tx = ty * aspect
-    let a = (FAR + NEAR) / (FAR - NEAR)
-    let b = -2.0 * FAR * NEAR / (FAR - NEAR)
-    let m: [f32; 16] = [
-        r.x / tx, u.x / ty, f.x * a, f.x,
-        r.y / tx, u.y / ty, f.y * a, f.y,
-        r.z / tx, u.z / ty, f.z * a, f.z,
-        0.0, 0.0, b, 0.0,
-    ]
-    for i in 0..16 { out[i] = m[i] }
-    out[16] = wrapped(x)
-    out[17] = y.to_f32()
-    out[18] = wrapped(z)
-    out[19] = std.f64.rem_euclid(t, 4096.0).to_f32()
-    let s = sun()
-    let rest: [f32; 20] = [r.x, r.y, r.z, tx, u.x, u.y, u.z, ty, f.x, f.y, f.z, high * 0.5 / ty, s.x, s.y, s.z, if y < 0.0 { 1.0 } else { 0.0 }, wide, high, 0.0, 0.0]
-    for i in 0..20 { out[20 + i] = rest[i] }
-}
-
-priv fn wrapped(a: f64) -> f32 { (std.f64.rem_euclid(a + ROUND_TRIP * 0.5, ROUND_TRIP) - ROUND_TRIP * 0.5).to_f32() }
-
-@overflow(wrap)
-priv fn tiled(p: math.Vec3, period: i64, seed: u32) -> f32 {
-    let bx = std.f32.floor(p.x)
-    let by = std.f32.floor(p.y)
-    let bz = std.f32.floor(p.z)
-    let fx = p.x - bx
-    let fy = p.y - by
-    let fz = p.z - bz
-    let u = fx * fx * (3.0 - 2.0 * fx)
-    let v = fy * fy * (3.0 - 2.0 * fy)
-    let w = fz * fz * (3.0 - 2.0 * fz)
-    let sum: f32 = 0.0
-    for k in 0..8 {
-        let ix = (k & 1).to_i64()
-        let iy = ((k >> 1) & 1).to_i64()
-        let iz = ((k >> 2) & 1).to_i64()
-        let h = kit.hash((bx.to_i64() + ix) % period + ((bz.to_i64() + iz) % period) * 131, (by.to_i64() + iy) % period * 17 + (bz.to_i64() + iz) % period, seed)
-        let a = (h & 1023).to_f32() / 511.5 - 1.0
-        let b = ((h >> 10) & 1023).to_f32() / 511.5 - 1.0
-        let c = ((h >> 20) & 1023).to_f32() / 511.5 - 1.0
-        let g = a * (fx - ix.to_f32()) + b * (fy - iy.to_f32()) + c * (fz - iz.to_f32())
-        sum += g * (if ix == 1 { u } else { 1.0 - u }) * (if iy == 1 { v } else { 1.0 - v }) * (if iz == 1 { w } else { 1.0 - w })
-    }
-    sum
-}
-
-/// How many points the noise has along each side.
-pub const GRAIN: u64 = 32
-
-/// Seamless noise in space: its slope along x, y and z, then its value, each in a byte.
-pub fn grain_into(mut out: [u8]) {
-    let n = GRAIN
-    let v: Vec<f32> = Vec.with_capacity(n * n * n)
-    for z in 0..n {
-        for y in 0..n {
-            for x in 0..n {
-                let p = kit.v3(x.to_f32(), y.to_f32(), z.to_f32()).scale(1.0 / n.to_f32())
-                v.push(tiled(p.scale(4.0), 4, 61) + 0.5 * tiled(p.scale(8.0), 8, 62))
-            }
-        }
-    }
-    for z in 0..n {
-        for y in 0..n {
-            for x in 0..n {
-                let o = (z * n * n + y * n + x) * 4
-                let here = [v[z * n * n + y * n + (x + 1) % n] - v[z * n * n + y * n + (x + n - 1) % n], v[z * n * n + (y + 1) % n * n + x] - v[z * n * n + (y + n - 1) % n * n + x], v[(z + 1) % n * n * n + y * n + x] - v[(z + n - 1) % n * n * n + y * n + x], v[z * n * n + y * n + x] * 1.4]
-                for k in 0..4 { out[o + k] = std.f32.round(kit.sat(here[k] * 0.5 + 0.5) * 255.0).to_u8() }
-            }
-        }
-    }
+    kit.look24(mut out, x, y, z, yaw, pitch, wide, high, t, ty, sun())
 }

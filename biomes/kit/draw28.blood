@@ -1,0 +1,81 @@
+/// The GLSL programs that Cinderscar and Echospire have in common. All but UP_FS28 go behind the COMMON of the biome,
+/// which names the uniforms and the camera, see its shaders.blood.
+namespace kit
+
+pub const FULL_VS28: str = """
+out vec2 uv;
+void main(){ vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.); uv=p*.5+.5; gl_Position=vec4(p,1.,1.); }
+"""
+
+// Where each piece stands is looked up. Every corner carries the number of its piece, and a piece knows where its places
+// begin, so one call draws many pieces, each many times.
+pub const FIND28: str = """
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec4 aCol;
+layout(location=2) in vec3 aNor;
+layout(location=3) in uint aKind;
+layout(location=4) in vec4 aMisc;
+layout(location=5) in vec2 aUv;
+layout(location=6) in uint aSlot;
+uniform highp sampler2D uStands; uniform int uPass;
+vec4 aPlace, aTurn;
+void find(){
+  int slot=int(aSlot), i=(int(texelFetch(uStands,ivec2(slot&255,slot>>8),0)[uPass])+gl_InstanceID)*2;
+  ivec2 at=ivec2(i&255,8+(i>>8)); aPlace=texelFetch(uStands,at,0); aTurn=texelFetch(uStands,at+ivec2(1,0),0);
+}
+vec3 stand(vec3 v){ return vec3(v.x*aTurn.x+v.z*aTurn.y,v.y,v.z*aTurn.x-v.x*aTurn.y); }
+"""
+
+pub const FADING28: str = """
+flat in float vFade;
+void fading(){ float h=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); if(vFade>0.?h>=vFade:h<1.+vFade) discard; }
+"""
+
+pub const PUFF_VS28: str = """
+layout(location=0) in vec4 aA;
+layout(location=1) in vec4 aB;
+out vec2 vUv; out vec3 vP; flat out vec4 vB; flat out float vR;
+void main(){
+  vec2 q=vec2(float(gl_VertexID&1),float(gl_VertexID>>1))*2.-1.;
+  vP=aA.xyz+(RIGHT*q.x+UP*q.y)*aA.w; vUv=q; vB=aB; vR=aA.w;
+  // Too close, a puff would fill the whole view: let it go thin.
+  vB.x*=smoothstep(.3,1.3,length(aA.xyz)/aA.w);
+  gl_Position=vB.x<.004?vec4(2.,2.,2.,1.):VP()*vec4(vP,1.);
+}
+"""
+
+// Lays smoke or spray, drawn small, over the picture, without letting it bleed over edges.
+pub const DRAPE_FS28: str = """
+uniform sampler2D tex; uniform sampler2D uDepth; uniform vec2 uScale;
+in vec2 uv; out vec4 o;
+void main(){
+  vec2 size=vec2(textureSize(tex,0)), p=uv*size-.5, b=floor(p), f=p-b;
+  float here=depthOf(texelFetch(uDepth,ivec2(gl_FragCoord.xy),0).r); vec4 sum=vec4(0.); float all=0.;
+  ivec2 most=textureSize(uDepth,0)-1, top=ivec2(size)-1;
+  for(int i=0;i<4;i++){
+    ivec2 q=clamp(ivec2(b)+ivec2(i&1,i>>1),ivec2(0),top); vec2 e=mix(1.-f,f,vec2(i&1,i>>1));
+    float there=depthOf(texelFetch(uDepth,min(ivec2((vec2(q)+.5)*uScale),most),0).r), w=(e.x*e.y+.02)/(.02+abs(there-here)/(min(here,there)+1.));
+    sum+=w*texelFetch(tex,q,0); all+=w;
+  }
+  o=sum/all;
+}
+"""
+
+pub const MOTE_FS28: str = """
+uniform sampler2D uDepth;
+in vec3 vC; in vec2 vUv; in float vZ; out vec4 o;
+void main(){
+  float d=dot(vUv,vUv); if(d>1.||depthOf(texelFetch(uDepth,ivec2(gl_FragCoord.xy),0).r)<vZ) discard;
+  float a=(1.-d)*(1.-d); o=vec4(vC*a,0.);
+}
+"""
+
+pub const UP_FS28: str = """
+precision highp float;
+in vec2 uv; out vec4 o; uniform sampler2D tex; uniform vec2 px; uniform float gain;
+void main(){
+  vec3 c=vec3(0);
+  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++) c+=float((2-abs(x))*(2-abs(y)))/16.*texture(tex,uv+vec2(x,y)*px*1.2).rgb;
+  o=vec4(c*gain,1.);
+}
+"""

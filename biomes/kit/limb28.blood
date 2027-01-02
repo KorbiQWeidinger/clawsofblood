@@ -1,0 +1,186 @@
+/// Parts of trees: limbs along a path in their bark, roots, and cushions of leaves. A tree is a short recipe over them, with its
+/// own numbers and colours, see wood.blood of Cinderscar and of Echospire.
+namespace kit
+
+/// A piece of wood along a line of points, each with its thickness.
+pub struct Limb28 {
+    pub p: Vec<math.Vec3>
+    pub r: Vec<f32>
+}
+
+pub fn Limb28.new() -> Limb28 { Limb28 { p: [], r: [] } }
+pub fn Limb28.to(mut l: Limb28, p: math.Vec3, r: f32) {
+    l.p.push(p)
+    l.r.push(r)
+}
+
+/// The place and the thickness at `t`, from 0 to 1, on a smooth curve through the points.
+pub fn Limb28.at(l: Limb28, t: f32) -> (math.Vec3, f32) {
+    let n = l.p.len() - 1
+    let s = sat(t) * n.to_f32()
+    let i = std.num.min(s.to_u64(), n - 1)
+    let f = s - i.to_f32()
+    let a = l.p[if i == 0 { 0 } else { i - 1 }]
+    let b = l.p[i]
+    let c = l.p[i + 1]
+    let d = l.p[std.num.min(i + 2, n)]
+    let f2 = f * f
+    let f3 = f2 * f
+    let p = a.scale(-0.5 * f3 + f2 - 0.5 * f).add(b.scale(1.5 * f3 - 2.5 * f2 + 1.0)).add(c.scale(-1.5 * f3 + 2.0 * f2 + 0.5 * f)).add(d.scale(0.5 * f3 - 0.5 * f2))
+    (p, mix(l.r[i], l.r[i + 1], f))
+}
+
+/// How the bark of one kind of wood looks.
+@derive(Copy)
+pub struct Bark28 {
+    pub kind: u8
+    pub seed: u32
+    /// How deep its folds are.
+    pub fold: f32
+    /// Its colour in the folds and on them, and how far from the first to the second it is between them.
+    pub low: math.Vec3
+    pub high: math.Vec3
+    pub mid: f32
+    /// Its colour where it is broken off.
+    pub torn: math.Vec3
+    /// Corners around a bough, and rows of them for each point of a trunk and of a bough.
+    pub round: u64
+    pub trunk: u64
+    pub bough: u64
+}
+
+/// Where its noise begins.
+pub fn Bark28.off(b: Bark28) -> math.Vec3 { v3((b.seed % 89).to_f32(), 0.0, (b.seed % 97).to_f32()) }
+
+priv fn Limb28.most(l: Limb28) -> f32 {
+    let most: f32 = 0.0
+    for r in l.r { most = std.f32.max(most, r) }
+    most
+}
+
+/// The crease its bark is baked with: what is thinner than a hand is round all over.
+pub fn Limb28.crease(l: Limb28) -> f32 { if l.most() > 0.18 { 0.55 } else { -0.2 } }
+
+/// Wraps bark around a limb.
+pub fn Limb28.wrap(l: Limb28, mut m: Mesh28, b: Bark28, ends: bool) { l.hull(b, m.lod, ends).bake(mut m, l.crease()) }
+
+/// The bark around a limb before it is baked. Simpler forms keep every second corner of the one before, so that the wood keeps
+/// its shape. `ends` closes its far end like broken wood, with the last dot as its tip.
+pub fn Limb28.hull(l: Limb28, b: Bark28, lod: u64, ends: bool) -> Skin28 {
+    let most = l.most()
+    let half: u64 = [1u64, 2, 4, 8][lod]
+    let full: u64 = if most > 0.45 { 16 } else if most > 0.18 { b.round } else { 4 }
+    let cols = std.num.max(full / half, 3)
+    let rows = std.num.max((l.p.len() - 1) * (if most > 0.45 { b.trunk } else { b.bough }) / half, 2) + 1
+    let s = Skin28.new()
+    let side = math.Vec3.X
+    let off = b.off()
+    for j in 0..rows {
+        let t = j.to_f32() / (rows - 1).to_f32()
+        let (p, r) = l.at(t)
+        let (q, _) = l.at(t + 0.02)
+        let (o, _) = l.at(t - 0.02)
+        let way = unit3(q.sub(o))
+        // Carried along the path, so that the wood does not twist by itself.
+        side = unit3(side.sub(way.scale(side.dot(way))).add(v3(0.0, 0.0, 1.0e-4)))
+        let up = side.cross(way)
+        for i in 0..cols {
+            let a = i.to_f32() / cols.to_f32() * std.f32.TAU
+            let (sn, cs) = std.f32.sin_cos(a)
+            let d = side.scale(cs).add(up.scale(sn))
+            // Folds wind around the trunk like ropes.
+            let turn = a * 3.0 + t * 7.0
+            let rope = std.f32.sin(turn) * 0.6 + std.f32.sin(a * 5.0 - t * 4.0 + 1.3) * 0.4
+            let lump = 1.0 + b.fold * (0.24 * rope + 0.42 * noise3(p.add(d.scale(r)).scale(0.9 / std.f32.max(most, 0.25)).add(off), 31))
+            let pos = p.add(d.scale(r * lump))
+            let color = b.low.lerp(b.high, sat(b.mid + 0.5 * rope))
+            s.dots.push(Corner28 { pos, color, kind: b.kind, sky: sat(0.62 + 0.38 * rope) * mix(0.55, 1.0, step01(0.0, 1.4, pos.y)), u: cs, v: t })
+        }
+    }
+    s.weave(0, cols, rows)
+    if ends {
+        let (p, r) = l.at(1.0)
+        let (o, _) = l.at(0.96)
+        let tip = s.dots.len()
+        s.dots.push(Corner28 { pos: p.add(unit3(p.sub(o)).scale(r * 0.35)), color: b.torn, kind: b.kind })
+        let from = (rows - 1) * cols
+        for i in 0..cols { s.face(from + i, tip, from + (i + 1) % cols) }
+    }
+    s
+}
+
+/// Roots that run off from the foot of a trunk into the ground, each with the seed of its
+/// bark. `r0` is how thick the trunk is, and `far` how many times that they reach.
+pub fn roots28(mut d: Dice, r0: f32, n: u64, far: f32) -> Vec<(Limb28, u32)> {
+    let all: Vec<(Limb28, u32)> = []
+    let turn = d.range(0.0, std.f32.TAU)
+    for i in 0..n {
+        let a = turn + (i.to_f32() + d.range(-0.25, 0.25)) / n.to_f32() * std.f32.TAU
+        let long = r0 * far * d.range(0.7, 1.3)
+        let bend = d.range(-0.6, 0.6)
+        let wave = d.range(0.0, 6.0)
+        let w = r0 * d.range(0.34, 0.52)
+        let l = Limb28.new()
+        for k in 0..=5 {
+            let t = k.to_f32() / 5.0
+            let y = r0 * 1.25 * std.f32.pow(1.0 - t, 2.2) + 0.10 * std.f32.sin(wave + t * 8.0) * t - 0.75 * t * t + 0.06
+            l.to(around(a + bend * t).scale(r0 * 0.25 + long * t).add(v3(0.0, y, 0.0)), w * (1.0 - 0.80 * t))
+        }
+        all.push((move l, d.bits()))
+    }
+    all
+}
+
+/// How the leaves of one kind of crown look.
+@derive(Copy)
+pub struct Crown28 {
+    pub kind: u8
+    /// The colour of its darkest and of its lightest leaves.
+    pub low: math.Vec3
+    pub high: math.Vec3
+    /// One spray of how many is left at each distance, and how much larger it is there.
+    pub less: [u64; 4]
+    pub grow: [f32; 4]
+    /// The size of a spray: between `small` and `large`, times `base` and `more` for each metre of the cushion.
+    pub small: f32
+    pub large: f32
+    pub base: f32 = 1.0
+    pub more: f32 = 0.0
+    /// How high a cushion is and how deep it sinks, as shares of its width.
+    pub dome: f32
+    pub sink: f32 = 0.0
+}
+
+/// A spray of leaves: a small bent card whose leaflets the shader cuts out.
+priv fn Mesh28.card(mut m: Mesh28, kind: u8, color: math.Vec3, at: math.Vec3, way: math.Vec3, up: math.Vec3, size: f32, sky: f32) {
+    let across = unit3(way.cross(up)).scale(size * 0.40)
+    let one = Corner28 { pos: at, nor: up, color, kind, sky, sway: 0.35 }
+    let far = at.add(way.scale(size)).add(up.scale(-0.18 * size))
+    let a = m.dot(Corner28 { pos: at.sub(across), u: -1.0, ..one })
+    let b = m.dot(Corner28 { pos: at.add(across), u: 1.0, ..one })
+    let c = m.dot(Corner28 { pos: far.sub(across), u: -1.0, v: 1.0, sway: 1.0, ..one })
+    let d = m.dot(Corner28 { pos: far.add(across), u: 1.0, v: 1.0, sway: 1.0, ..one })
+    m.leaf(a, b, d)
+    m.leaf(a, d, c)
+}
+
+/// A flat cushion of leaves, `r` metres wide to each side.
+pub fn Mesh28.cushion(mut m: Mesh28, mut d: Dice, c: Crown28, at: math.Vec3, r: f32, many: u64) {
+    let less = c.less[m.lod]
+    let grow = c.grow[m.lod]
+    for i in 0..many {
+        let a = d.range(0.0, std.f32.TAU)
+        let t = std.f32.sqrt(d.unit())
+        let y = d.range(-0.10, 0.12)
+        let tone = d.unit()
+        let turn = d.range(-0.7, 0.7)
+        let lift = d.range(-0.15, 0.35)
+        let size = d.range(c.small, c.large) * (c.base + c.more * r)
+        if i % less != 0 { continue }
+        let out = around(a)
+        let p = at.add(out.scale(r * t)).add(v3(0.0, r * c.dome * (1.0 - t * t) - c.sink * r + y * r, 0.0))
+        let way = unit3(around(a + turn).add(v3(0.0, lift - 0.25 * t, 0.0)))
+        let up = unit3(v3(out.x * t * 0.55, 1.0, out.z * t * 0.55).sub(way.scale(way.y)))
+        m.card(c.kind, c.low.lerp(c.high, tone * (0.5 + 0.5 * t)), p.sub(way.scale(0.4 * size * grow)), way, up, size * grow, mix(0.55, 1.0, sat(t * 0.6 + y * 3.0 + 0.3)))
+    }
+}

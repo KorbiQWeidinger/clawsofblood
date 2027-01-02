@@ -1,12 +1,12 @@
 /// The module's doors: what a page may ask of Coralmere.
 namespace coralmere
 
-/// A square of ground: corners of [[CORNER]] words into `out`, corner numbers into `index`, and `counts` as [[Mesh.bake]] says.
+/// A square of ground: corners of [[kit.CORNER24]] words into `out`, corner numbers into `index`, and `counts` as [[bake]] says.
 /// Returns 0 when a buffer is too small.
 @export("coralmere_square")
 pub fn square_into(mut out: [u32], mut index: [u32], mut counts: [u32], tx: i32, tz: i32, level: u32) -> u32 {
-    let (m, lean) = square(tx, tz, level)
-    m.bake(mut out, mut index, mut counts, lean)
+    let (m, falls, lean) = square(tx, tz, level)
+    bake(m, falls, mut out, mut index, mut counts, lean)
 }
 
 /// The height of the ground at a place.
@@ -20,11 +20,11 @@ pub fn water_at(x: f64, z: f64) -> f32 { Land.at(x, z).water(x, z) }
 @export("coralmere_view")
 pub fn view(mut out: [f32], x: f64, y: f64, z: f64, yaw: f32, pitch: f32, wide: f32, high: f32, t: f64) { if out.len() >= 40 { look(mut out, x, y, z, yaw, pitch, wide, high, t) } }
 
-/// Fills `out`, [[GRAIN]] on a side with four bytes a point, with seamless noise.
+/// Fills `out`, [[kit.GRAIN24]] on a side with four bytes a point, with seamless noise.
 @export("coralmere_grain")
 pub fn grain(mut out: [u8]) -> u32 {
-    if out.len() < GRAIN * GRAIN * GRAIN * 4 { return 0 }
-    grain_into(mut out)
+    if out.len() < kit.GRAIN24 * kit.GRAIN24 * kit.GRAIN24 * 4 { return 0 }
+    kit.grain24(mut out)
     1
 }
 
@@ -79,7 +79,7 @@ pub fn within_at(x: f64, y: f64, z: f64) -> u32 { if within(x, y, z) { 1 } else 
 
 /// Like [[square_into]], for a shape: ten thousand times the number of its asset, plus the number of its version.
 @export("coralmere_shape")
-pub fn shape_into(mut out: [u32], mut index: [u32], mut counts: [u32], shape: u32, lod: u32) -> u32 { grow(shape / 10000, shape % 10000, lod).bake(mut out, mut index, mut counts, []) }
+pub fn shape_into(mut out: [u32], mut index: [u32], mut counts: [u32], shape: u32, lod: u32) -> u32 { bake(grow(shape / 10000, shape % 10000, lod), [], mut out, mut index, mut counts, []) }
 
 /// Copies the list of assets into `out` and returns its length, or 0 when it does not fit.
 @export("coralmere_assets")

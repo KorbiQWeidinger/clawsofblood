@@ -12,6 +12,7 @@ Another biome, **Cinderscar** (working name), stands in `biomes/cinderscar/` wit
 ## Folders
 
     biomes/kit/               the maths all biomes share: vectors, `hash` and `rnd`, dice, noise
+                              and what sibling biomes share: mesh, parts of trees, stones, camera (`…28`, `…24`)
     biomes/voltwood/          one Blood package and the page of the endless forest
       land.blood              where land is, how high, and where water runs
       cliff.blood             the rock between the heights
@@ -125,6 +126,7 @@ Voltwood is the exception. Its islands hang over each other, so `play/land.blood
 - Few, large, painted triangles. `carve.blood` finds worn edges, creases and moss from the shape itself.
 - Trunks swell into roots, and each tree and stone brings its own heap of soil and moss, so nothing looks set down.
 - Trees and stones are shared shapes, drawn many times with another turn and size.
+- **A tree is a short recipe over shared parts.** Limbs, bark, roots and cushions of leaves for the trees of Cinderscar and Echospire are in `biomes/kit/limb28.blood`, those of Coralmere and Rimefall in `biomes/kit/skin24.blood`; each tree brings its own numbers and colours in its biome. What differs only by a number is passed in, what differs in its formula stays with the biome. Names end in 28 or 24 after the bytes of a corner in that pair of biomes. A biome can't add methods to the shared types, because two biomes with the same one would clash, so its own parts are functions.
 - **Four forms for the distance.** Leaving something out must use up the same random numbers as drawing it (save and restore `c.state`), or the outline changes. One form fades into the next over half a second.
 - Each thing is also in `gallery.blood`: one line in `ASSETS` and one arm in `grow`. The index then shows it with a tile and an entry, and the page of parts in numbered versions, made by the same code as in the forest.
 
@@ -164,7 +166,7 @@ It does not look at what the game asks a biome (floor, rock, air, homes), at the
 
 ## Coralmere
 
-The second biome, the home of the water dragon: `biomes/coralmere/`. Its picture is `inspiration.png`, picked by Korbi on 30 December 2026. It is a package of its own and takes nothing from Voltwood but the maths they share in `biomes/kit/`; the form of `Mesh` began as a copy.
+The second biome, the home of the water dragon: `biomes/coralmere/`. Its picture is `inspiration.png`, picked by Korbi on 30 December 2026. It is a package of its own and takes nothing from Voltwood but the maths they share in `biomes/kit/`. What it has in common with Rimefall is there too, in the files and under the names that end in 24, after the 24 bytes of a corner: the mesh (`mesh24`), limbs, roots, twigs and tufts (`skin24`), things that stand and how a boulder breaks (`stand24`), the camera and the grain (`sky24`). A tree is a recipe over them with its own numbers and colours. A biome can't add methods to these types, because two biomes with the same one would clash, so its own parts are functions: `pad(mut m, …)`.
 
 | Rule | Where it lives |
 |---|---|
@@ -187,7 +189,7 @@ How it is drawn (`host.ts`): solid things and the sky first, then a copy of that
 
 ## Rimefall
 
-The biome of the type Frost: `biomes/rimefall/`, number 4. Its picture is `inspiration.png`, which Korbi said yes to on 31 December 2026. It is a package of its own; the way it is drawn, its pages and some shapes began as copies of Coralmere's.
+The biome of the type Frost: `biomes/rimefall/`, number 4. Its picture is `inspiration.png`, which Korbi said yes to on 31 December 2026. It is a package of its own; the way it is drawn and its pages began as copies of Coralmere's, and the parts of its shapes are shared with it, see there.
 
 | Rule | Where it lives |
 |---|---|

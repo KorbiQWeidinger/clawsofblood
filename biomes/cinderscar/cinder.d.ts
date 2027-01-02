@@ -50,7 +50,7 @@ declare namespace Cinder {
     alloc<A>(bytes: number): At<A>;
     order(k: string, door: Form['door'], ask: number[], rank: number): Form;
     drop(form: Form): void;
-    /** The numbers of the last picture's camera, see `look` in view.blood. */
+    /** The numbers of the last picture's camera, see `look28` in biomes/kit/view28.blood. */
     uni(): Float32Array;
     draw(w: number, h: number): void;
     /** How much is still being carved, and how much of it there is already, 0 to 1. */

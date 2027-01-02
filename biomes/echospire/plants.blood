@@ -2,7 +2,7 @@
 namespace echospire
 
 /// A cushion of short leafy sprigs. `far` is how wide it is to each side, `high` how high.
-priv fn bush(mut m: Mesh, mut d: kit.Dice, far: f32, high: f32, many: u64, low: math.Vec3, up: math.Vec3) {
+priv fn bush(mut m: kit.Mesh28, mut d: kit.Dice, far: f32, high: f32, many: u64, low: math.Vec3, up: math.Vec3) {
     let less = [1u64, 4, 12, 12][m.lod]
     let grow = [1.0f32, 1.75, 2.7, 2.7][m.lod]
     for i in 0..many {
@@ -21,20 +21,20 @@ priv fn bush(mut m: Mesh, mut d: kit.Dice, far: f32, high: f32, many: u64, low: 
         let low_ = tip.sub(way.scale(size * grow * 0.72))
         let foot = kit.v3(low_.x * 0.7, std.f32.min(low_.y, -0.06 * high), low_.z * 0.7)
         let nor = kit.unit3(kit.v3(out.x * t * 0.9, 0.9, out.z * t * 0.9))
-        let one = Corner { pos: foot, nor, color: low.lerp(up, 0.35 + 0.65 * tone), kind: SPRIG, sky: kit.mix(0.45, 0.85, kit.sat(y / high)), sway: 0.15 }
-        let k = m.dot(Corner { pos: foot.sub(across.scale(0.7)), u: -1.0, ..one })
-        let l = m.dot(Corner { pos: foot.add(across.scale(0.7)), u: 1.0, ..one })
+        let one = kit.Corner28 { pos: foot, nor, color: low.lerp(up, 0.35 + 0.65 * tone), kind: SPRIG, sky: kit.mix(0.45, 0.85, kit.sat(y / high)), sway: 0.15 }
+        let k = m.dot(kit.Corner28 { pos: foot.sub(across.scale(0.7)), u: -1.0, ..one })
+        let l = m.dot(kit.Corner28 { pos: foot.add(across.scale(0.7)), u: 1.0, ..one })
         let e = tip.add(way.scale(size * grow * 0.28))
-        let p = m.dot(Corner { pos: e.sub(across), u: -1.0, v: 1.0, sway: 0.6, sky: 1.0, ..one })
-        let q = m.dot(Corner { pos: e.add(across), u: 1.0, v: 1.0, sway: 0.6, sky: 1.0, ..one })
+        let p = m.dot(kit.Corner28 { pos: e.sub(across), u: -1.0, v: 1.0, sway: 0.6, sky: 1.0, ..one })
+        let q = m.dot(kit.Corner28 { pos: e.add(across), u: 1.0, v: 1.0, sway: 0.6, sky: 1.0, ..one })
         m.leaf(k, l, q)
         m.leaf(k, q, p)
     }
 }
 
 /// Silver sage: a grey-green cushion that keeps its water.
-pub fn sage(seed: u32, lod: u64) -> Mesh {
-    let m = Mesh.new(lod)
+pub fn sage(seed: u32, lod: u64) -> kit.Mesh28 {
+    let m = kit.Mesh28.new(lod)
     let d = kit.Dice.new(seed)
     let far = d.range(0.34, 0.62)
     let gold = d.unit()
@@ -45,44 +45,8 @@ pub fn sage(seed: u32, lod: u64) -> Mesh {
     m
 }
 
-/// A narrow leaf that bends outward, from `foot` along `out`, `long` metres.
-priv fn blade_of(mut m: Mesh, foot: math.Vec3, out: math.Vec3, long: f32, wide: f32, droop: f32, low: math.Vec3, high: math.Vec3, bits: u64) {
-    let side = kit.v3(-out.z, 0.0, out.x).scale(wide)
-    let last = (0u64, 0u64)
-    for j in 0..=bits {
-        let t = j.to_f32() / bits.to_f32()
-        let p = foot.add(out.scale(long * (0.25 * t + droop * t * t))).add(kit.v3(0.0, long * (t - droop * 0.55 * t * t), 0.0))
-        let one = Corner { pos: p, nor: kit.unit3(out.scale(0.5).add(math.Vec3.Y)), color: low.lerp(high, t), kind: BLADE, sky: kit.mix(0.5, 1.0, t), sway: t, v: t }
-        if j == bits {
-            let tip = m.dot(one)
-            m.leaf(last.0, last.1, tip)
-            return
-        }
-        let w = side.scale(1.0 - 0.45 * t)
-        let a = m.dot(Corner { pos: p.sub(w), u: -1.0, ..one })
-        let b = m.dot(Corner { pos: p.add(w), u: 1.0, ..one })
-        if j > 0 {
-            m.leaf(last.0, last.1, b)
-            m.leaf(last.0, b, a)
-        }
-        last = (a, b)
-    }
-}
-
 /// Canyon grass: a tuft of long blades, green at its foot and the colour of straw at its tips.
-pub fn grass(seed: u32, lod: u64) -> Mesh {
-    let m = Mesh.new(lod)
-    let d = kit.Dice.new(seed)
-    let n = 13 + (d.unit() * 6.0).to_u64()
-    let tall = d.range(0.35, 0.75)
-    let tone = d.unit()
-    for i in 0..n {
-        let a = i.to_f32() * 2.39996 + d.range(-0.4, 0.4)
-        let long = tall * d.range(0.6, 1.15)
-        let droop = d.range(0.2, 0.9)
-        let foot = kit.around(a).scale(d.range(0.0, 0.10))
-        if lod > 0 && i % 4 != 0 { continue }
-        blade_of(mut m, foot, kit.around(a), long, if lod > 0 { 0.042 } else { 0.017 }, droop, kit.paint(0.34, 0.40, 0.16), kit.paint(0.80, 0.70, 0.40).lerp(kit.paint(0.60, 0.66, 0.30), tone), if lod > 0 { 1 } else { 2 })
-    }
-    m
+pub fn grass(seed: u32, lod: u64) -> kit.Mesh28 {
+    let look = kit.Tuft28 { kind: BLADE, many: 13, more: 6.0, tall: (0.35, 0.75), droop: (0.2, 0.9), apart: 0.10, every: 4, near: 0.017, far: 0.042, low: kit.paint(0.34, 0.40, 0.16), high: kit.paint(0.80, 0.70, 0.40), other: kit.paint(0.60, 0.66, 0.30) }
+    look.grow(seed, lod)
 }
