@@ -6,14 +6,14 @@
 (() => {
   // Mirrored in root.blood.
   const HEAD = 56, STRUCK = 28, EACH = 92, ALL = 44, LONGS = 3, LONG = 116, BODIES = HEAD + 2 * STRUCK, LONGER = BODIES + ALL * EACH, VIEW = LONGER + LONGS * LONG, OWN = 500, LYNX = 9;
-  // Mirrored in clock.blood and camera.blood: when it ends, and how many of its shots come before the journey.
+  // Mirrored in clock.blood and camera.blood: when it ends, how many of its shots come before the journey, and when that begins.
   const LATE = 4, ENDS = 86 + LATE, TITLE = 77 + LATE, AT_HOME = 10, HOME_ENDS = 50 + LATE;
   /** Until when each biome is needed, by its number. The first is the forest. */
   const LEAVES = [0, ENDS, 55 + LATE, 59.5 + LATE, 63.5 + LATE, TITLE];
   /** Everybody in the journey, by seed and form, in the order in which they come. */
   const TRAVELLERS = [[0, 5], [0, 3], [2, 3], [0, 8], [0, 6], [3, 6], [0, 20], [0, 18], [4, 18], [0, 25], [0, 24], [2, 24], [0, 27], [0, 28]] as const;
   /** Moments with something in them that is drawn for the first time. They are drawn once behind the black before it begins, or the picture would stand still there. */
-  const FIRSTS = [2.3, 37.8, 39.8, 41.6, 55.3, 60.1, 64.6, 68.4, 76.2];
+  const FIRSTS = [2.3, 37.8, 39.8, 41.6, 54.7, 60.1, 64.6, 68.4, 78.4];
   /** The forest's clock when it begins: chosen so that lightning crosses the sky as the animals come running, and when he strikes back. */
   const CLOCK = 297.34;
   const RED = [1, .05, .07] as const, hold = location.hash === '#hold';
@@ -64,10 +64,10 @@
 
   const load = async (file: string) => { const m = (await WebAssembly.instantiate(await own(file), {})).instance.exports as unknown as BloodModule; m.__wasm_call_ctors?.(); return m; };
   const see = (w: number, h: number) => {
-    // Until it begins, every place at home it will be filmed from is looked at in turn, so that all of them have grown.
     const first = !runs && !hold && turning && shot % 2 && tried < FIRSTS.length ? FIRSTS[tried++] : 0;
+    // Until it begins, every place at home it will be filmed from is looked at in turn, so that all of them have grown.
     const scout = looks >= 0 ? looks : !runs && !hold ? shot % AT_HOME : -1; looks = -1;
-    if (first) { x.trailer_end(id); id = x.trailer_open(); x.trailer_go(id, first); many = x.trailer_see(id, w / h, h, viewAt, VIEW, camAt, 3); }
+    if (first) { x.trailer_go(id, first - (FIRSTS[tried - 2] ?? 0)); many = x.trailer_see(id, w / h, h, viewAt, VIEW, camAt, 3); }
     // The journey is far away, and its lands have time until later: of it only the attacks are drawn.
     if (scout >= 0 && (!first || first > HOME_ENDS)) { shots = x.trailer_scout(scout, w / h, h, viewAt, 28, camAt, 3); many = 0; } else if (!first) many = x.trailer_see(id, w / h, h, viewAt, VIEW, camAt, 3);
     v = new Float32Array(x.memory.buffer, viewAt, VIEW).slice(); [cam.x, cam.y, cam.z] = new Float64Array(x.memory.buffer, camAt, 3);
