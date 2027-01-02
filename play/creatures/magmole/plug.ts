@@ -10,8 +10,8 @@ Plugs.add({
   moves: [
     { kind: 80, name: 'Rock Toss', place: 0, level: 1 },
     { kind: 81, name: 'Burrow', place: 1, level: 1 },
-    { kind: 34, name: 'Heat Wave', place: 2, level: 1 }, { kind: 82, name: 'Basalt Shell', place: 2, level: 10 },
-    { kind: 35, name: 'Eruption', place: 3, level: 1 }, { kind: 83, name: 'Quake', place: 3, level: 25 },
+    { kind: 82, name: 'Basalt Shell', place: 2, level: 10 },
+    { kind: 83, name: 'Quake', place: 3, level: 25 },
   ],
   borrows: [34, 35],
   cries: { 34: 'snake.wave', 35: 'snake.eruption', 80: 'magmole.toss', 81: 'magmole.burrow', 82: 'magmole.shell', 83: 'magmole.quake' },

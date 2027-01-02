@@ -33,4 +33,4 @@ A 3D action game in the browser, live at https://clawsofblood.com. Korbi is the 
 - **Speed is judged on Korbi's iPhone.** A steady 30 fps there is Low Power Mode, not a slow page. Never cut quality without saying so.
 - **Try everything by hand before you call it ready.** Open the built page in a real browser and click, touch and press every control you changed, on every screen it appears on, and look at what happens. Passing tests are not enough. How: skill `check-look`.
 - **A change goes live after it was tried by hand on the built page and reviewed by another agent, with all checks green.** Korbi, 31 December 2026: "I [...] will let you continue more independently from here on and allow you to merge PRs". What changes the goal of the game still waits for Korbi.
-- Before you push: `./check.sh && ./build.sh`. Every pull request gets a preview; give Korbi the link to the page, not to the pull request.
+- While working: `./check.sh quick`, only what your changes can affect. Before you push: `./check.sh && ./build.sh`. Every pull request gets a preview; give Korbi the link to the page, not to the pull request.

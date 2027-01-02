@@ -5,7 +5,7 @@ description: Try Claws of Blood pages by hand in a real browser, take pictures a
 
 # Check how it looks and how fast it is
 
-The scripts here open the built site without a graphics card. Colours and shapes are right, speed is not.
+The scripts here open the built site without a graphics card. Colours and shapes are right, speed is not. Only `try.js` uses the one of a Mac, see "Try it by hand".
 
 ## Pictures
 
@@ -48,6 +48,22 @@ Do this for everything that can be used, before you say it is ready. Pictures an
 8. For every button, option and text you see: did Korbi ask for it? If not, take it out and suggest it in your reply instead.
 
 Say in your reply what you tried and what you could not, such as a real phone or a real controller.
+
+### The same by script, on a Mac
+
+`try.js` does most of steps 1 to 6 for the game on the Mac's own graphics card, with real keys, clicks and touches. Build first, with `./build.sh`, or `./build.sh play` after a change to the game alone. Then:
+
+    NODE_PATH=/some/folder/node_modules node .claude/skills/check-look/try.js FOLDER puddrake
+    NODE_PATH=/some/folder/node_modules node .claude/skills/check-look/try.js FOLDER
+
+- **While working, run only what you changed:** a family (`hoozap`, `puddrake`, `slizzle`, `joltlynx`), or `menu` or `phone`. The whole set runs once, before a merge, and takes a good two minutes; a family takes up to 40 seconds. `--list` names the cases.
+- It needs Chrome and Playwright, which is not part of the repository: `NODE_PATH` or `PLAYWRIGHT` says where it is. `FOLDER` lies outside the repository and gets the pictures. Look at them: a script does not see what is ugly.
+- Each case is a line with its seconds, its fps, and `ok` or what went wrong. `TOO SLOW TO JUDGE` says nothing about the game: run that case again when the Mac has less to do.
+- Two pages run side by side and take just under 3 GB. `--side=1` is gentler, `--side=3` takes 4 GB. Run one heavy thing at a time.
+- `DIST=/other/dist` tries another build, `--at=ADDRESS` a page that is served elsewhere, such as a preview.
+- How far up the dashes carry stands in `DASHES` in `cases.js`. A change to them changes the numbers there. The cases ending in `-limit` try that nobody who cannot fly gets higher than the rules allow.
+- A new creature gets its name in `FAMILIES` and its forms in `FORM` and `SMALL`. Add no case for a colour or a single form, and try what is the same for all with one creature only.
+- It does not try playing together, a controller, sound, the evolution, or a real phone. The fps are those of this Mac.
 
 ## Film of a biome
 

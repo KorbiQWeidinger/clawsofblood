@@ -3,8 +3,6 @@
 set -eu
 out=$1
 cd "$(dirname "$0")"
-mkdir -p "$out" ../../../build
-../../../scripts.sh compile
-blood build flurrup_moves.root -o ../../../build/flurrup_moves.wasm --emit cdylib --target wasm32-unknown-unknown
-(cd .. && blood build flurrup.root -o ../../build/flurrup.wasm --emit cdylib --target wasm32-unknown-unknown)
-cd ../../evolutions && blood run evolutions.bundle.main -- moves "$out/index.html" "Ice wolf" flurrup flurrup/moves/frost flurrup/moves/moves
+mkdir -p "$out"
+../../../modules.sh creatures/flurrup/moves creatures/flurrup creatures/evolutions
+cd ../../evolutions && ../../build/evolutions-bundle moves "$out/index.html" "Ice wolf" flurrup flurrup/moves/frost flurrup/moves/moves

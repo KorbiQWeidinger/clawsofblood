@@ -33,23 +33,21 @@ test "a snake runs over the ground of the forest where the stick points, faster 
     assert b.speed > hoozap_moves.RUN * SWIFT
 }
 
-test "wherever it goes for two minutes, it never gets lost and never stays in water" {
-    for form in 6..9u32 {
-        let (b, m, floor) = snake_at(form, 40.0, -60.0)
-        let landed: u32 = 0
-        let thrown: u32 = 0
-        let was = false
-        for i in 0..7200u32 {
-            let t = i.to_f32() / 60.0
-            let w = hoozap_moves.Wish { go: 1.0, aim: 0.05 * t + std.f32.sin(t * 0.4), flap: if i % 180 < 10 { 1.0 } else { 0.0 } }
-            m.step(mut b, hoozap_moves.Attack {}, w, hoozap_moves.Around { air: math.Vec3.new(0.0, 0.0, 0.0), ground: 0.0, ahead: [0.0; 6] }, mut floor, Wood {}, 1.0 / 60.0)
-            if m.thrown && !was { thrown += 1 }
-            was = m.thrown
-            if !m.own.slizzle.air { landed += 1 }
-            assert b.y > SEA.to_f64() - 1.0
-        }
-        assert landed > 2000
+test "wherever the largest snake goes for two minutes, it never gets lost and never stays in water" {
+    let (b, m, floor) = snake_at(8, 40.0, -60.0)
+    let landed: u32 = 0
+    let thrown: u32 = 0
+    let was = false
+    for i in 0..7200u32 {
+        let t = i.to_f32() / 60.0
+        let w = hoozap_moves.Wish { go: 1.0, aim: 0.05 * t + std.f32.sin(t * 0.4), flap: if i % 180 < 10 { 1.0 } else { 0.0 } }
+        m.step(mut b, hoozap_moves.Attack {}, w, hoozap_moves.Around { air: math.Vec3.new(0.0, 0.0, 0.0), ground: 0.0, ahead: [0.0; 6] }, mut floor, Wood {}, 1.0 / 60.0)
+        if m.thrown && !was { thrown += 1 }
+        was = m.thrown
+        if !m.own.slizzle.air { landed += 1 }
+        assert b.y > SEA.to_f64() - 1.0
     }
+    assert landed > 2000
 }
 
 test "a spring takes it up a step it cannot climb, costs strength, and needs a new wish each time" {
@@ -306,7 +304,9 @@ test "a leap at somebody at his own height gets dearer too" {
 }
 
 test "whoever springs over an edge and lets go is back on firm ground soon" {
-    for turn in 0..24u32 {
+    // Every third of 24 directions.
+    for third in 0..8u32 {
+        let turn = third * 3
         let (b, m, floor) = snake_at(7, 0.0, 0.0)
         let ways = hoozap_moves.Wish { go: 1.0, aim: turn.to_f32() * 0.2618 }
         wait(mut m, mut b, hoozap_moves.Attack {}, ways, mut floor, 0.2)

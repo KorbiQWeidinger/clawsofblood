@@ -13,8 +13,14 @@ Build with Blood 0.0.26 and Node.js, which only runs the TypeScript compiler:
     ./check.sh
     ./build.sh
 
-`check.sh` checks, lints and tests every package and checks the types of the browser side. `build.sh` writes the whole site into `dist/`, which is not committed.
-Open `dist/index.html` to run the game.
+`check.sh` checks, lints and tests every package and checks the types of the browser side. `./check.sh quick` does only what the
+files changed since `origin/main` can affect, and `JOBS` says how many things may run at the same time. `build.sh` writes the whole site into `dist/`, which is not committed.
+To play it, serve `dist/` and open http://localhost:8000:
+
+    python3 -m http.server -d dist
+
+While you work on one page, build only that, by its folder in `site/pages.txt`. `./build.sh play` builds the game and leaves the
+rest of `dist/` as it is. The server can go on running; load the page again. Without a folder everything is built, also the index.
 
 ## Pages and addresses
 
@@ -24,7 +30,8 @@ folder a `build.sh` and add a line; folders never have to move when an address c
 
 `build.sh` in a folder below `creatures/` or `biomes/`, in `play/` or in `sounds/` gets the output folder as its argument and is
 run from its own folder. It writes an `index.html` as if the page were served at the path of its folder; the site's build corrects
-the way to the icons, the look and `sounds/sound.js`. A `package.blood` there is checked and tested as its own package.
+the way to the icons, the look and `sounds/sound.js`. It gets its modules and scripts from `modules.sh`. The site's build makes
+the modules of all pages first and then the pages, each side by side, so a `build.sh` writes only into its output folder and, if it has to, into one of its own in `build/`. A `package.blood` there is checked and tested as its own package.
 
 `site/look.css` and `engine/look.ts` are the look of all menus, buttons and pages, see `docs/menus.md`. `site/list.awk` writes the index of creatures, biomes and assets, `site/moved.html` is what an
 old address answers and `site/404.html` what a wrong one does.
@@ -54,6 +61,7 @@ never `/claws.png`.
 
 ## Files
 
+- `modules.sh`: compiles the modules of the packages it is given into `build/`, and all scripts; `side.sh` runs things side by side for it and for `build.sh`
 - `scripts.sh`: compiles the TypeScript of all pages into `build/js/`, or checks its types
 - `site/`: the list of all pages and what the text pages are made from, see above. `site/facts/` prints the base values and attacks that the index shows.
 - `public/`: files copied as they are, such as the icons

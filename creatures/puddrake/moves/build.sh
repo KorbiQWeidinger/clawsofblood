@@ -3,8 +3,6 @@
 set -eu
 out=$1
 cd "$(dirname "$0")"
-mkdir -p "$out" ../../../build
-../../../scripts.sh compile
-blood build puddrake_moves.root -o ../../../build/puddrake_moves.wasm --emit cdylib --target wasm32-unknown-unknown
-(cd .. && blood build puddrake.root -o ../../build/puddrake.wasm --emit cdylib --target wasm32-unknown-unknown)
-cd ../../evolutions && blood run evolutions.bundle.main -- moves "$out/index.html" "Water dragon" puddrake puddrake/moves/pour puddrake/moves/water puddrake/moves/moves
+mkdir -p "$out"
+../../../modules.sh creatures/puddrake/moves creatures/puddrake creatures/evolutions
+cd ../../evolutions && ../../build/evolutions-bundle moves "$out/index.html" "Water dragon" puddrake puddrake/moves/pour puddrake/moves/water puddrake/moves/moves

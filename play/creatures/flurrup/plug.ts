@@ -10,7 +10,7 @@ Plugs.add({
   looks: [['Plum', 0], ['Silver', 1], ['Dusk', 1], ['Night', 2], ['Snow', 3]].map(([name, rarity]) => ({ name: String(name), rarity: Number(rarity) })),
   element: 4,
   // The Hoozap's lightning, sparks and ribbons: the wolf has no shaders of its own for coming into the world yet.
-  way: { sparks: 2, count: 1300, threads: 3, many: 44, call: 'wolf.frost-howl', gone: 300, dust: 500 },
+  way: { sparks: Plugs.shader(6, 6), count: 1300, threads: Plugs.shader(6, 7), many: 44, call: 'wolf.frost-howl', gone: Plugs.shader(6, 8), dust: 500 },
   moves: [
     { kind: 96, name: 'Shard Volley', place: 0, level: 1 }, { kind: 97, name: 'Frost Lunge', place: 1, level: 1 }, { kind: 101, name: 'Whiteout', place: 1, level: 40, form: 20 },
     { kind: 98, name: 'Frost Howl', place: 2, level: 1 }, { kind: 100, name: 'Shard Ring', place: 2, level: 15, form: 19 },
