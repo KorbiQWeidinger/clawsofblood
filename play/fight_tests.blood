@@ -526,15 +526,15 @@ test "whoever was sent and does not arrive makes room for somebody else, and fly
     }
 }
 
-test "a dragon does not send water along the ground at somebody high above it" {
+test "a dragon bursts at somebody above it too, but only within its reach" {
     let set: [u32; 4] = [puddrake_moves.DROP_SHOT, puddrake_moves.WAVE_DASH, puddrake_moves.RING_WAVE, puddrake_moves.WHIRLPOOL]
-    for y in [0.0f64, 5.0] {
+    for y in [0.0f64, 4.0, 12.0] {
         let along = false
         for k in 0..20u32 {
             let kind = choose_on_foot(set, hoozap_moves.Bird { x: 0.0, y: 0.0, z: 0.0, on: .Ground }, hoozap_moves.Bird { x: 0.0, y, z: -2.0 }, k.to_f32() / 20.0)
-            if kind == puddrake_moves.WHIRLPOOL || kind == puddrake_moves.RING_WAVE { along = true }
+            if kind == puddrake_moves.RING_WAVE { along = true }
         }
-        assert along == (y == 0.0)
+        assert along == (y < 5.0)
     }
 }
 
@@ -754,12 +754,10 @@ test "every attack in the game keeps to the limits of its type" {
 
 test "a ring that spreads from its owner hits whoever stands in its middle, once" {
     for (kind, form) in [(hoozap_moves.SHOCK, 0u32), (puddrake_moves.RING_WAVE, 3u32), (slizzle_moves.HEAT_WAVE, 6u32)] {
-        let stand = if frame_of(form) is .Some(f) { f.stand() } else { 0.0 }
         for far in [0.0f64, 0.3, 2.0] {
             let b = hoozap_moves.Bird { x: 0.0, y: 50.0, z: 0.0, speed: 0.0 }
             let a = hoozap_moves.Attack { kind, of: facts(kind), form, mark: 5, time: 0.0, before: 0.0, from: [0.0, 50.0, 0.0], was: [0.0, 50.0, 0.0], now: [0.0, 50.0, 0.0], way: math.Vec3.new(0.0, 0.0, -1.0) }
-            // The owl's ring is a ball around him, the others run over the ground he stands on.
-            let l = hoozap_moves.Life { x: 0.0, y: if kind == hoozap_moves.SHOCK { 50.0 } else { 50.0 - stand.to_f64() + 0.5 }, z: -far, wide: 0.6, who: 9, health: 1000 }
+            let l = hoozap_moves.Life { x: 0.0, y: 50.0, z: -far, wide: 0.6, who: 9, health: 1000 }
             let (lost, times): (i32, u32) = (0, 0)
             for _ in 0..200 {
                 let _ = a.step(mut b, 1.0 / 60.0)
@@ -767,6 +765,48 @@ test "a ring that spreads from its owner hits whoever stands in its middle, once
             }
             assert lost == facts(kind).hurt && times == 1
         }
+    }
+}
+
+test "every area attack hits as far above and below its middle as to the sides, and no further" {
+    let text = ""
+    let tried: u32 = 0
+    for kind in 1..160u32 {
+        if !exists(kind) { continue }
+        let of = facts(kind)
+        if of.hurt <= 0 || of.place != hoozap_moves.BURST && (of.place != hoozap_moves.BLOW || of.fast > 0.0 || of.jumps > 0) { continue }
+        tried += 1
+        let form = rules.family_of_attack(kind) * 3
+        for to in [math.Vec3.new(1.0, 0.0, 0.0), math.Vec3.new(0.0, 1.0, 0.0), math.Vec3.new(0.0, -1.0, 0.0), math.Vec3.new(0.0, 0.7071, 0.7071)] {
+            for (far, hits) in [(of.wide - 0.1, true), (of.wide + 0.1, false)] {
+                let at = [3.0f64, 80.0, 5.0]
+                let a = hoozap_moves.Attack { kind, of: facts(kind), form, mark: 5, time: 0.0, before: 0.0, from: at, now: at, way: math.Vec3.new(0.0, 0.0, -1.0) }
+                let l = hoozap_moves.Life { x: at[0] + (to.x * far).to_f64(), y: at[1] + (to.y * far).to_f64(), z: at[2] + (to.z * far).to_f64(), who: 9, wide: 0.0, health: 100000 }
+                for _ in 0..360 {
+                    a.before = a.time
+                    a.time += 1.0 / 60.0
+                    let _ = strike(mut a, mut l)
+                }
+                if (l.health < 100000) != hits { text.push("${of.place} $kind at $far m toward ${to.x} ${to.y}; ") }
+            }
+        }
+    }
+    assert text == "" && tried >= 12
+}
+
+test "a Quake strikes around the ram where he is by then, however far he has fallen" {
+    let of = facts(pebbleat_moves.QUAKE)
+    // One where he ends up is hit, one where he began is not. Other players hear of its distance a little rounded.
+    for (high, hits) in [(50.0f64, true), (80.0, false)] {
+        let b = hoozap_moves.Bird { form: RAMS * 3, x: 0.0, y: 80.0, z: 0.0, speed: 0.0 }
+        let a = hoozap_moves.Attack { kind: pebbleat_moves.QUAKE, of, form: b.form, mark: 5, time: 0.0, before: 0.0, from: [0.0, 80.0, 0.0], now: [0.0, 80.0, 0.0], far: AROUND_HIM + 0.001, way: math.Vec3.new(0.0, 0.0, -1.0) }
+        let l = hoozap_moves.Life { x: 4.0, y: high, z: 0.0, wide: 0.6, who: 9, health: 1000 }
+        for _ in 0..120 {
+            b.y = std.num.max(50.0f64, b.y - 0.5)
+            let _ = a.step(mut b, 1.0 / 60.0)
+            let _ = strike(mut a, mut l)
+        }
+        assert (l.health < 1000) == hits
     }
 }
 
