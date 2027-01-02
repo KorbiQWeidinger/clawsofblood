@@ -31,7 +31,7 @@ exports.site = async dist => {
     const reply = await page.goto(`${url}${way && way.replace(/\/*$/, '/')}${query ? '?' + query : ''}#hold`);
     if (!reply.ok()) throw Error(`no page at /${way} in ${root}`);
     // Every page that can be held says so in its own hook.
-    const ready = `(typeof Inspect !== 'undefined' && Inspect.ready) || ['voltwood', 'coralmere', 'cinderscar', 'rimefall', 'echospire', 'flight'].some(k => window[k]?.ready)`;
+    const ready = `(typeof Inspect !== 'undefined' && Inspect.ready) || ${JSON.stringify(['flight', ...fs.readdirSync(path.resolve(__dirname, '../../../biomes'))])}.some(k => window[k]?.ready)`;
     await page.waitForFunction(ready, null, { timeout: 120000 }).catch(async () => { throw Error(`/${way} never got ready: ${await page.evaluate(() => document.getElementById('note')?.textContent)}`); });
     return page;
   };

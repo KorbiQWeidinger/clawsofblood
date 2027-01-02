@@ -26,7 +26,7 @@ fi
 members=$(sed -n 's/^ *members: \[\(.*\)\].*/\1/p' workspace.blood | tr -d '",')
 inside="^($(echo $members | tr ' ' '|'))/"
 outside=$(find play net site engine creatures biomes sounds -name package.blood | sed 's|/package.blood$||' | sort | grep -vxF "$(printf '%s\n' $members)")
-lanes="workspace types packages helper plugs world" targets=
+lanes="workspace types packages helper plugs lands world" targets=
 case ${1:-} in
 '') ;;
 quick)
@@ -35,11 +35,11 @@ quick)
   changed=$(git diff --name-only --no-renames "$base" && git ls-files --others --exclude-standard)
   touched() { printf '%s\n' "$changed" | grep -qE "$1"; }
   if ! touched '^check\.sh$'; then
-    lanes=plugs
+    lanes="plugs lands"
     blood=$(printf '%s\n' "$changed" | grep -E "$inside.*\.blood$" || true)
     settings='^(workspace\.blood|package\.lock|blood-lint\.json)$'
     if [ "$blood" ] || touched "$settings"; then
-      lanes="workspace world helper plugs"
+      lanes="workspace world helper plugs lands"
       # Only the tests that reach a changed file, unless a file is gone or the settings of a package changed.
       touched "$settings|^biomes/world\.sh$" || targets=$blood
       for file in $targets; do case $file in */package.blood) targets= ; break ;; esac; [ -f "$file" ] || { targets=; break; }; done
@@ -90,6 +90,20 @@ plugs() {
   done
 }
 
+# Every biome of the world is known where no compiler and no test would miss it, see "To add a biome" in docs/worlds.md.
+lands() {
+  number=0 missing=
+  for name in $(sed -n 's/^pub const ALL: .* = \[\(.*\)\].*/\1/p' biomes/border/border.blood | tr -d , | tr A-Z a-z); do
+    number=$((number + 1))
+    [ -f "biomes/$name/host.ts" ] || [ -f "biomes/$name/draw.ts" ] || missing="$missing\nbiomes/$name has neither a host.ts nor a draw.ts"
+    [ "$name" = voltwood ] || grep -q "^  { biome: $number, name: '$name'," biomes/lands.ts || missing="$missing\n$name has no line with the number $number in LANDS in biomes/lands.ts"
+    grep -q "^  $name: {" biomes/sums.js || missing="$missing\n$name has no line in BIOMES in biomes/sums.js"
+    grep -q "^assets/biomes/$name  *| biome " site/pages.txt || missing="$missing\n$name has no line in site/pages.txt"
+  done
+  [ "$number" -gt 0 ] || missing="\nno biome is found in ALL in biomes/border/border.blood"
+  [ -z "$missing" ] || { printf "$missing\n"; return 1; }
+}
+
 # Those of the named lanes that are wanted, one after the other.
 row() {
   for lane in "$@"; do
@@ -107,7 +121,7 @@ stop() { set -- "$1" $(pgrep -P "$1"); [ "$1" = $$ ] || kill "$1" 2>/dev/null ||
 trap 'trap - INT TERM; stop $$; exit 130' INT TERM
 rm -rf "$logs" && mkdir -p "$logs"
 row workspace &
-row types packages helper plugs &
+row types packages helper plugs lands &
 wait
 # Two long runs of tests side by side slow each other down to less than one after the other, so this one comes last.
 row world &

@@ -1,0 +1,149 @@
+/// The one list of the biomes in the game: each has one row here, with everything the game asks a biome for. What the land is
+/// like, who lives there and what hangs in its air is asked through [[land_of]], and nothing else in play/ tells one biome from
+/// another by its number, except Voltwood.
+///
+/// Voltwood is the first biome and a special one. Its islands hang over each other, so its ground depends on how high one is,
+/// and its trunks, roots and brooks are known one by one. land.blood, floor.blood and whatever moves on the ground ask it
+/// themselves (`if biome == border.VOLTWOOD`), and only then ask the row of any other biome for [[spot]] and [[summit]]. So its
+/// row leaves these at what [[bare]] says, and its heat is [[rules.MILD]].
+///
+/// A new biome: its package in package.blood, its row here and its line in `land_of`. The test "every biome of the world has a
+/// complete row in the one list" fails until it has both. All places outside of play/: docs/worlds.md, "To add a biome".
+namespace play
+
+/// One biome and what the game asks it for.
+pub struct Land {
+    pub biome: u32
+    /// The ground at a place, with the water or the lava on it. What hangs over it is told by `hangs`.
+    pub spot: fn(f64, f64) -> rules.Spot
+    /// The highest that ground lies anywhere, and how warm it is, see engine/rules/fare.blood.
+    pub summit: f32 = NOWHERE
+    pub heat: u32 = rules.MILD
+    /// Who lives there.
+    pub home: fn() -> Habitat
+    /// What stands in a rectangle that nobody flies through.
+    pub pillars: fn(f64, f64, f64, f64) -> Vec<border.Pillar>
+    /// For a biome where bridges or floating rocks hang over the ground, in place of `pillars`: what of them lies over a rectangle,
+    /// and what stands in the way there, they themselves and whatever is on the ground. It takes a few milliseconds, so it is
+    /// kept, see [[Plot]].
+    pub hangs: Option<fn(f64, f64, f64, f64) -> (echospire.Above, Vec<border.Pillar>)> = .None
+    /// How fast the air rises at a place, in metres a second, and the columns of it that stand in a rectangle.
+    pub rising: fn(f64, f64, f64) -> f32
+    pub lifts: fn(f64, f64, f64, f64) -> Vec<Lift>
+    /// Where those of its creatures stand on the title that have no wings. Without it they stand in Voltwood.
+    pub perch: Option<Spot> = .None
+}
+
+/// The row of a biome. A number that is none has no ground.
+pub fn land_of(biome: u32) -> Land {
+    match biome {
+        border.VOLTWOOD => Land { home: in_voltwood, ..bare(biome) },
+        border.CORALMERE => Land {
+            spot: coralmere.spot, summit: coralmere.SUMMIT, heat: coralmere.HEAT, home: in_coralmere, pillars: coralmere.pillars_in, rising: over_isles,
+            perch: .Some(Spot { x: 1208.57, y: 2.05, z: -168.69, yaw: 4.24 }), ..bare(biome)
+        },
+        border.CINDERSCAR => Land {
+            spot: cinderscar.spot, summit: cinderscar.SUMMIT, heat: cinderscar.HEAT, home: in_cinderscar, pillars: cinderscar.pillars_in, rising: cinderscar.rising,
+            perch: .Some(Spot { x: -139.0, y: 18.78, z: 1278.55, yaw: 3.32 }), ..bare(biome)
+        },
+        border.RIMEFALL => Land { spot: rimefall.spot, summit: rimefall.SUMMIT, heat: rimefall.HEAT, home: in_rimefall, pillars: rimefall.pillars_in, rising: rimefall.rising, ..bare(biome) },
+        border.ECHOSPIRE => Land {
+            spot: echospire.spot, summit: echospire.SUMMIT, heat: echospire.HEAT, home: in_echospire, rising: echospire.rising,
+            hangs: .Some(bridges_and_rocks), lifts: below_floaters, ..bare(biome)
+        },
+        _ => bare(0),
+    }
+}
+
+/// What a biome is that says nothing: no ground, nobody at home, nothing in the way, and still air. Every row starts from this
+/// one and replaces what is its own. Ground, summit and who lives there have to be replaced.
+fn bare(biome: u32) -> Land { Land { biome, spot: no_ground, home: empty, pillars: no_pillars, rising: still, lifts: no_lifts } }
+/// So deep that whoever forgets the ground of a biome falls out of the world there.
+const NOWHERE: f32 = -1.0e6
+fn no_ground(_x: f64, _z: f64) -> rules.Spot { rules.Spot { height: NOWHERE } }
+fn empty() -> Habitat { Habitat {} }
+fn no_pillars(_x0: f64, _z0: f64, _x1: f64, _z1: f64) -> Vec<border.Pillar> { [] }
+fn still(_x: f64, _y: f64, _z: f64) -> f32 { 0.0 }
+fn no_lifts(_x0: f64, _z0: f64, _x1: f64, _z1: f64) -> Vec<Lift> { [] }
+
+// Who lives where. A new family adds its line to its home. A biome can be home to several families, and a family has one home.
+fn in_voltwood() -> Habitat { Habitat { lives: [Dweller { family: OWLS, of_hundred: 7 }, Dweller { family: LYNXES, of_hundred: 35 }] } }
+fn in_coralmere() -> Habitat { Habitat { lives: [Dweller { family: DRAGONS, of_hundred: 35 }, Dweller { family: RAYS, of_hundred: 35 }] } }
+fn in_cinderscar() -> Habitat { Habitat { lives: [Dweller { family: SNAKES, of_hundred: 35 }, Dweller { family: MOLES, of_hundred: 35 }] } }
+fn in_rimefall() -> Habitat { Habitat { lives: [Dweller { family: WOLVES, of_hundred: 35 }, Dweller { family: MANTISES, of_hundred: 35 }] } }
+fn in_echospire() -> Habitat { Habitat { lives: [Dweller { family: RAMS, of_hundred: 35 }, Dweller { family: SCORPIONS, of_hundred: 35 }] } }
+
+/// The warm air over the pale islands of Coralmere.
+fn over_isles(x: f64, y: f64, z: f64) -> f32 { 3.2 * coralmere.rising(x, y, z) }
+fn bridges_and_rocks(x0: f64, z0: f64, x1: f64, z1: f64) -> (echospire.Above, Vec<border.Pillar>) {
+    let above = echospire.above_in(x0, z0, x1, z1)
+    let all = echospire.pillars_in(above, x0, z0, x1, z1)
+    (above, all)
+}
+/// In Echospire the light below a floating rock carries him up to it.
+fn below_floaters(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Lift> {
+    [Lift { x: p.x, z: p.z, wide: echospire.floater_reach(p.shape) * p.size * 0.62, fast: 4.5, top: p.y } for p in echospire.floaters_in(x0, z0, x1, z1)]
+}
+
+/// The ground at a place outside Voltwood, with the water or the lava on it. What hangs over it is in [[Wood.above]].
+pub fn spot(biome: u32, x: f64, z: f64) -> rules.Spot { (land_of(biome).spot)(x, z) }
+fn summit(biome: u32) -> f32 { land_of(biome).summit }
+/// How warm a biome is.
+fn heat(biome: u32) -> u32 { land_of(biome).heat }
+/// The wild creatures of a biome.
+pub fn habitat(biome: u32) -> Habitat { (land_of(biome).home)() }
+
+/// A family that lives in a biome, and how many of a hundred squares of the land are home to one of it. Those with a nest come
+/// from there besides.
+@derive(Copy)
+pub struct Dweller { pub family: u32, pub of_hundred: u32 }
+/// Who lives in a biome, and how many may be around a player there at the same time: of those that fly from their first form
+/// on, see [[soars]], and of the others.
+pub struct Habitat { pub lives: Vec<Dweller> = [], pub flyers: u64 = 14, pub others: u64 = 6 }
+
+/// The wild ones at a place. As long as there is one biome only, they all live there.
+pub fn habitat_at(x: f64, z: f64) -> Habitat {
+    if border.OPEN { return habitat(border.here(x, z)) }
+    let all = Habitat {}
+    let homes: u32 = 0
+    for biome in border.ALL { if habitat(biome).walked() > 0 { homes += 1 } }
+    // So that the one land is not more crowded than each of them alone.
+    for biome in border.ALL { for d in habitat(biome).lives { all.lives.push(if soars(d.family) { d } else { Dweller { family: d.family, of_hundred: d.of_hundred / homes } }) } }
+    all
+}
+
+/// The biome that is the home of a family's wild ones.
+pub fn home_of(family: u32) -> u32 {
+    for biome in border.ALL { for d in habitat(biome).lives { if d.family == family { return biome } } }
+    border.VOLTWOOD
+}
+/// Whether wild ones of a family live at a place.
+pub fn at_home(family: u32, x: f64, z: f64) -> bool { habitat_at(x, z).share(family) > 0 }
+/// How many of a hundred squares are home to one of a family.
+pub fn Habitat.share(h: Habitat, family: u32) -> u32 {
+    for d in h.lives { if d.family == family && known(family) { return d.of_hundred } }
+    0
+}
+/// How many of a hundred squares are home to somebody who flies from his first form on, and how many to one of the others.
+pub fn Habitat.flown(h: Habitat) -> u32 { h.homes(true) }
+pub fn Habitat.walked(h: Habitat) -> u32 { h.homes(false) }
+priv fn Habitat.homes(h: Habitat, fly: bool) -> u32 {
+    let sum: u32 = 0
+    for d in h.lives { if soars(d.family) == fly { sum += h.share(d.family) } }
+    std.num.min(sum, 100)
+}
+
+/// Who of those is at home there, by the number `seed`: each as often as its share. `fly` asks for those who fly from their first form on.
+pub fn dweller(seed: u32, x: f64, z: f64, fly: bool) -> Option<u32> {
+    let h = habitat_at(x, z)
+    let sum = h.homes(fly)
+    if sum == 0 { return .None }
+    let k = seed / 7 % sum
+    for d in h.lives {
+        if soars(d.family) != fly { continue }
+        let share = h.share(d.family)
+        if k < share { return .Some(d.family) }
+        k -= share
+    }
+    .None
+}
