@@ -378,14 +378,16 @@ var Together = (() => {
 // log out. It opens from the home screen and from the settings. Whoever plays with others for the first time is shown the words
 // before that and asked to keep them.
 const Account = (() => {
-  const KEEP = 'wildbeat.words', box = document.getElementById('account') as HTMLDialogElement, door = document.getElementById('profile') as HTMLButtonElement, held = !WILD || location.hash === '#hold';
+  const KEEP = 'wildbeat.words', CHOICE = 'Which campaign?', box = document.getElementById('account') as HTMLDialogElement, door = document.getElementById('profile') as HTMLButtonElement, held = !WILD || location.hash === '#hold';
   const known = () => { try { Saved.set(KEEP, '1'); } catch { /* Asked again next time. */ } };
   const asked = () => { try { return Saved.get(KEEP) === '1'; } catch { return false; } };
   let glide: Glide | null = null;
   const say = (kind: string, text: string, look = '') => { const e = document.createElement(kind); e.textContent = text; e.className = look; return e; };
   const acts = (...all: HTMLElement[]) => { const d = document.createElement('div'); d.className = 'acts'; d.append(...all); return d; };
   const button = (text: string, go: (b: HTMLButtonElement) => void, look = 'act glass') => { const b = Look.button(look, '', () => go(b)); b.textContent = text; return b; };
-  const show = (title: string, first: HTMLElement, ...all: HTMLElement[]) => { box.setAttribute('aria-label', title); box.replaceChildren(say('h2', title), ...all); if (!box.open) box.showModal(); first.focus({ preventScroll: true }); (glide ??= Look.glide(box, true)).to(first, true); };
+  /** A question that has to be answered: it comes back when the box is closed, and nothing else takes its place. */
+  let question: (() => void) | null = null; box.addEventListener('close', () => { unsaved = false; question?.(); });
+  const show = (title: string, first: HTMLElement, ...all: HTMLElement[]) => { if (question && title !== CHOICE) return; box.setAttribute('aria-label', title); box.replaceChildren(say('h2', title), ...all); if (!box.open) box.showModal(); first.focus({ preventScroll: true }); (glide ??= Look.glide(box, true)).to(first, true); };
   const copy = (words: string[]) => button('Copy', b => { void navigator.clipboard.writeText(words.join(' ')).then(() => { b.textContent = 'Copied'; }, () => {}); });
   const first = async (then: () => void) => {
     const words = await Player.words(), done = button('I stored them', () => { known(); box.close(); void navigator.storage?.persist?.().catch(() => {}); then(); });
@@ -401,7 +403,8 @@ const Account = (() => {
     show('Log in', text, text, acts(button('Back', back), use));
   };
   /** The campaign stays with the account it was played with. Who never saw the words of this one takes it along. */
-  const goes = async (b: HTMLElement, bits: Uint8Array | null) => { b.textContent = 'One moment'; if (await Campaign.leaves(!!bits && !asked())) Chain.become(bits); else b.textContent = 'No connection, try again'; };
+  let unsaved = false;
+  const goes = async (b: HTMLElement, bits: Uint8Array | null) => { b.textContent = 'One moment'; if (await Campaign.leaves(!!bits && !asked(), unsaved)) { Chain.become(bits); return; } unsaved = true; b.textContent = 'Campaign not saved. Leave anyway?'; };
   const logout = async () => {
     const words = await Player.words(), stay = button('Back', () => { void open(); });
     show('Log out?', stay, say('p', 'Only your twelve words bring you back. Nobody can give them to you again.', 'small'), say('p', words.join(' '), 'glass words'), acts(copy(words)), acts(stay, button('Log out', b => { void goes(b, null); })));
@@ -432,9 +435,9 @@ const Account = (() => {
     room, named,
     /** The campaign went on on two devices, and only one of them can be kept. */
     choose(here: { level: number; creatures: number }, there: typeof here, then: (mine: boolean) => void) {
-      const one = (name: string, c: typeof here, mine: boolean) => { const b = Look.button('row glass', '<span><b></b><i></i></span>', () => { box.removeEventListener('cancel', stay); box.close(); then(mine); }); b.querySelector('b')!.textContent = name; b.querySelector('i')!.textContent = `Level ${c.level}, ${c.creatures} ${c.creatures === 1 ? 'creature' : 'creatures'}`; return b; };
+      const one = (name: string, c: typeof here, mine: boolean) => { const b = Look.button('row glass', '<span><b></b><i></i></span>', () => { question = null; box.removeEventListener('cancel', stay); box.close(); then(mine); }); b.querySelector('b')!.textContent = name; b.querySelector('i')!.textContent = `Level ${c.level}, ${c.creatures} ${c.creatures === 1 ? 'creature' : 'creatures'}`; return b; };
       const stay = (e: Event) => e.preventDefault(), other = one('Other device', there, false); box.addEventListener('cancel', stay);
-      show('Which campaign?', other, say('p', 'Your campaign went on on two devices. The one you choose is kept.', 'small'), other, one('This device', here, true));
+      const device = one('This device', here, true); question = () => show(CHOICE, other, say('p', 'Your campaign went on on two devices. The one you choose is kept.', 'small'), other, device); question();
     },
     /** Does it at once if he has been asked before, else as soon as he has stored his words. */
     first(then: () => void) { if (held || asked()) then(); else void first(then); },

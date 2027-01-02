@@ -468,8 +468,8 @@ interface Window {
       },
       wait(dt) { clock += dt; see(canvas.height); meet(dt, canvas.height); },
       // As if he had closed the page: a fight waits for him, and with others the computer plays on for him.
-      leaves() { evolution?.stop(); keep(); Campaign.left(); alone(); way = 'new'; Menu.close(); Fights.on = false; Together.enter(false); Together.meet(''); if (Collection.side) { Together.stop(); void Together.join(); } },
-      home() { alone(); start(...HOME); state = new Float32Array(STATE); state[2] = -1; down = false; see(canvas.height); },
+      leaves() { evolution?.stop(); keep(); alone(); way = 'new'; Menu.close(); Fights.on = false; Together.enter(false); Together.meet(''); if (Collection.side) { Together.stop(); void Together.join(); } },
+      home() { Campaign.home(); alone(); start(...HOME); state = new Float32Array(STATE); state[2] = -1; down = false; see(canvas.height); },
       parting(seed, t, dt, calm) {
         if (!farewell) { farewell = x.play_start(0, 400, 0, 0, aspect()); if (farewell) x.play_become(farewell, leftAs(seed)); } const part = farewell ? x.play_parting(farewell, t, dt, aspect(), calm) : -1;
         if (part < 0) { if (farewell) x.play_end(farewell); farewell = 0n; return -1; }

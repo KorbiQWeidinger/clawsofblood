@@ -78,8 +78,8 @@ Korbi, 2 January 2027: "campaign progress is also stored and somehow shared acro
 
 - **The device plays, the helper keeps a copy.** The campaign needs no connection. The copy is sealed with a key made from the bits of the twelve words, so the helper can't read it, and signed by the account, so nobody else can replace it. No other player is contacted. The campaign asks the helper without the yes that multiplayer needs: only our own helper sees the internet address, as our website does.
 - **When:** the page asks when it opens and when it is seen again. It stores a minute after something has changed, when it is hidden, and on the way back to the title. While nothing has happened in a campaign, nothing is stored.
-- **Every copy has a number**, and whoever stores says on which one he builds, so no device writes over what another has done. A device with nothing new takes the newer copy by itself. If the campaign went on on both, the player chooses at the title, never in the middle of the game.
-- **Logging out takes the campaign off the device**, after it has been stored. Without a connection one stays logged in. Whoever logs in on a device whose own words he was never asked to keep takes its campaign along.
+- **Every copy has a number**, and whoever stores says on which one he builds, so no device writes over what another has done. A device with nothing new takes the newer copy by itself. If the campaign went on on both, the player chooses at the title, never in the middle of the game. Two windows of one browser share what is on the device: the one where he plays last goes on, the other one goes back to the title.
+- **Logging out takes the campaign off the device**, after it has been stored. If it can't be stored, he is asked whether he wants to leave all the same. Whoever logs in on a device whose own words he was never asked to keep takes its campaign along.
 - It is as easy to change as before: it counts for nobody else.
 
 ## Loading the page again
@@ -119,7 +119,7 @@ Korbi, 30 December 2026: "one small helper", on Cloudflare, and "can we not only
 - **It knows where an account came in last** and tells the older window at once.
 - **It signs new stones** while fewer than 5 players are online (`FEW` in `play/chain.ts`), or when nobody else has signed for 20 seconds. It then gets the finished stone at most once a minute, otherwise every ten minutes, and when the player leaves.
 - It asks `fair` like every player does (`helper/rules.blood`), and always from the newest stone it knows itself. So two accounts of one person can't sign something for each other that it then keeps. It only judges pages with the `RULES` it was built with: **raise `RULES` in `play/kept.blood` and put the helper online again whenever `fair`, `starts`, the note or the numbers of levels and experience change.** A new `VERSION` alone doesn't touch it, and neither does another species in the game: it accepts all that will ever be.
-- **It keeps the sealed copy of every campaign**, at most 32 KB each, and can't read it. One address brings at most 30 new ones a day.
+- **It keeps the sealed copy of every campaign**, at most 32 KB each, and can't read it. One address brings at most 30 new ones a day, and at most 100,000 are kept in all, so that it stays free.
 - An account proves itself by signing a random number. The twelve words and the key never leave the device. The helper does get the lasting key's public half and the progress; the public services never do.
 - `helper/build.sh` gathers it in `build/helper/`, where `wrangler dev` runs it on your own computer. `?helper=8787` in the address of the game uses it at that port.
 
