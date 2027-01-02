@@ -12,8 +12,6 @@ pub const MOLTEN: u32 = 2
 pub const SNOWY: u32 = 3
 pub const ICY: u32 = 4
 pub const GROUNDS: u64 = 5
-/// How fast somebody is in snow who is not at home there, in parts of his speed.
-pub const DEEP_SNOW: f32 = 0.85
 
 pub struct Form {
     /// Its number in the index of creatures. Never used for another one later.
@@ -36,15 +34,16 @@ pub struct Form {
     pub fly: f32 = 0.0
     /// How high above the ground or the water it can fly, in metres. 0: as high as it likes.
     pub ceiling: f32 = 0.0
-    /// How fast it is on each kind of ground, in parts of its speed. 0: it never enters it, and is thrown back from there. In
-    /// water this counts where it can't swim.
-    pub pace: [f32; 5] = [1.0, 0.0, 0.0, DEEP_SNOW, 1.0]
-    /// The depth of water from which on it is water for it, in metres, and whether ice is as firm for it as any ground. Whoever
-    /// is not sure on ice slides there: he comes round slowly.
+    /// The depth of water from which on it is water for it, in metres.
     pub wade: f32 = 0.3
-    pub sure: bool = false
+    /// How it fares on a kind of ground or in the heat where that is not as its element says, see fare.blood.
+    pub ways: [Way; 4] = NO_WAYS
     /// How high a wall it climbs as part of its way, in metres. 0: none, and roots are in its way too.
     pub climbs: f32 = 0.0
+    /// How high a step it pulls itself up, in metres, and for how many seconds it runs up walls that are higher, before it falls off
+    /// them on its back. 0: it can't. See play/walls.blood.
+    pub scales: f32 = 2.8
+    pub runs_up: f32 = 0.0
     /// How far above the land it set off from a chain of leaps takes it at most while it can't fly, in metres (Korbi, 2 January 2027).
     pub leaps_to: f32 = 50.0
     /// How long the body is that it drags along behind it, in metres. 0: it has none.
@@ -61,11 +60,6 @@ pub fn stage_of(number: u32) -> u32 { (number - 1) % FORMS_EACH }
 
 /// How high the middle of its mesh is above its soles, in metres.
 pub fn Form.stand(f: Form) -> f32 { f.unit * f.soles }
-/// Whether it may go onto a kind of ground that is so deep.
-pub fn Form.may_enter(f: Form, kind: u32, depth: f32) -> bool { kind == FIRM || f.pace[kind.to_u64()] > 0.0 || kind == WATERY && (f.swim > 0.0 || depth < f.wade) }
-/// How fast it is on a kind of ground that lies so deep, in parts of its speed.
-pub fn Form.pace_on(f: Form, kind: u32, depth: f32) -> f32 { if kind == WATERY && (f.swim > 0.0 || depth < f.wade) { 1.0 } else { f.pace[kind.to_u64()] } }
-
 /// Whether this form can have an attack at all.
 pub fn Form.can(f: Form, attack: u32) -> bool {
     for k in f.knows { if attack != 0 && k == attack { return true } }
@@ -82,6 +76,8 @@ pub fn wrong(forms: [Form], attacks: [Facts]) -> str {
         if f.key == "" || f.name == "" || element(f.element).name == "" { return "a form has a key, a name and an element" }
         if i == 0 && (f.level != 1 || f.gives != 0) { return "the first form is there from the beginning and adds nothing" }
         if i > 0 && (f.level <= forms[i - 1].level || f.gives <= forms[i - 1].gives) { return "a later form comes later and adds more" }
+        if unfair(f.ways) != "" { return unfair(f.ways) }
+        if f.scales < 0.0 || f.scales > 6.0 || f.runs_up < 0.0 || f.runs_up > 4.0 { return "nobody climbs a wall higher than his dashes carry him" }
         if f.unit <= 0.0 || f.run < f.walk { return "a form has a size and runs faster than it walks" }
         for p in 0..PLACES.to_u64() {
             let there = false

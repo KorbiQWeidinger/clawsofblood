@@ -1,0 +1,173 @@
+/// How a creature fares where it is: on each kind of ground, in the cold and in the heat. Nobody is kept out of a place. Who is
+/// not made for it struggles there: it is slow, hard to steer, tires, stops healing or is hurt, and everybody sees why.
+/// (Korbi, 2 January 2027: "They should generally be able to enter all places instead of being blocked", "this should all use our
+/// rule based system" and "plug and play for creatures with defaults by type".)
+///
+/// A [[Way]] says by the same [[Rule]]s as an attack when it holds, and the [[Fare]] that follows. The ways of a creature are
+/// those of its element, so a new one needs none. What is its own stands in `Form.ways` and is asked first. Nothing here knows a
+/// biome: each says how warm it is, and what lies on its ground.
+namespace rules
+
+/// How warm a place is.
+pub const COLD: u32 = 0
+pub const MILD: u32 = 1
+pub const HOT: u32 = 2
+pub const HEATS: u32 = 3
+
+/// What is seen of somebody who is where he is not at home. A new one is a number here and its colours in [[look]].
+pub const UNSEEN: u32 = 0
+pub const STEAMS: u32 = 1
+pub const MELTS: u32 = 2
+pub const SPARKS: u32 = 3
+pub const BUBBLES: u32 = 4
+pub const SINGES: u32 = 5
+pub const FREEZES: u32 = 6
+pub const SHOWS: u32 = 7
+
+/// Deep enough for everybody: who sinks so far walks on the bottom.
+pub const BOTTOM: f32 = 1000.0
+
+@derive(Copy, std.Eq)
+pub struct Fare {
+    /// How fast it is there, in parts of its speed.
+    pub pace: f32 = 1.0
+    /// How quickly it comes round to where the stick points, in parts a second of what is missing. 0: at once. And how far to either
+    /// side it is thrown off its way, as an angle.
+    pub turns: f32 = 0.0
+    pub sways: f32 = 0.0
+    /// How deep it lies in what is there, in parts of its size, see [[Form.large]]. At [[BOTTOM]] it goes down to the ground.
+    pub sinks: f32 = 0.0
+    /// What it loses, in parts of its full health a second, and after how many seconds that begins.
+    pub hurts: f32 = 0.0
+    pub after: f32 = 0.0
+    /// How fast its health comes back, in parts of the usual. 0: not at all.
+    pub heals: f32 = 1.0
+    /// What it loses of its stamina a second.
+    pub tires: f32 = 0.0
+    pub shows: u32 = UNSEEN
+}
+/// Whether it can't help struggling there.
+pub fn Fare.struggles(f: Fare) -> bool { f.sways > 0.0 }
+
+/// Where something holds, if both its rules do, and what follows from that.
+@derive(Copy)
+pub struct Way { pub when: [Rule; 2] = [Rule {}; 2], pub fare: Fare = Fare {} }
+pub const NO_WAYS: [Way; 4] = [Way {}; 4]
+
+/// The rules of ways: on that kind of ground, and where it is so warm.
+pub fn on(kind: u32) -> Rule { Rule { when: ON, what: 1u32 << kind } }
+pub fn where_(heat: u32) -> Rule { Rule { when: HEAT, what: 1u32 << heat } }
+pub fn way(a: Rule, fare: Fare) -> Way { Way { when: [a, Rule {}], fare } }
+pub fn way_both(a: Rule, b: Rule, fare: Fare) -> Way { Way { when: [a, b], fare } }
+
+fn Way.holds(w: Way, s: Scene) -> bool { w.when[0].when != NEVER && w.when[0].holds(s) && (w.when[1].when == NEVER || w.when[1].holds(s)) }
+
+/// What ice does with whoever is not at home on it, and snow.
+const SLIDES: Fare = Fare { turns: 1.6 }
+const WADES: Fare = Fare { pace: 0.85 }
+
+/// How everybody of an element fares. The first way that holds counts, and where none does nothing happens to him.
+pub fn ways_of(element: u32) -> [Way; 6] {
+    match element {
+        // Water carries its charge away.
+        STORM => [
+            way(on(WATERY), Fare { pace: 0.5, turns: 1.6, sways: 0.5, sinks: 0.45, hurts: 0.02, heals: 0.0, tires: 0.05, shows: SPARKS }),
+            way(on(MOLTEN), Fare { pace: 0.5, turns: 1.6, sways: 0.5, sinks: 0.3, hurts: 0.05, heals: 0.0, shows: SINGES }),
+            way(on(SNOWY), WADES), way(on(ICY), SLIDES), Way {}, Way {},
+        ],
+        // Dry and hot it does not heal, and ice water numbs it.
+        WATER => [
+            way_both(on(WATERY), where_(COLD), Fare { pace: 0.75, heals: 0.0, shows: FREEZES }),
+            way(on(WATERY), Fare { heals: 2.0 }),
+            way(on(MOLTEN), Fare { pace: 0.5, turns: 2.0, sways: 0.35, sinks: 0.25, hurts: 0.04, heals: 0.0, shows: STEAMS }),
+            way(where_(HOT), Fare { heals: 0.0 }),
+            way(on(SNOWY), WADES), way(on(ICY), SLIDES),
+        ],
+        // At home in lava. Water puts it out.
+        FIRE => [
+            way(on(MOLTEN), Fare { heals: 2.0 }),
+            way(on(WATERY), Fare { pace: 0.5, turns: 1.6, sways: 0.45, sinks: 0.4, hurts: 0.04, heals: 0.0, shows: STEAMS }),
+            way(on(SNOWY), Fare { pace: 0.85, heals: 0.0, shows: STEAMS }),
+            way(on(ICY), Fare { turns: 1.6, heals: 0.0, shows: STEAMS }),
+            way(where_(HOT), Fare { heals: 1.5 }), Way {},
+        ],
+        // Warm water melts it, lava at once. In ice water it only struggles.
+        FROST => [
+            way_both(on(WATERY), where_(COLD), Fare { pace: 0.5, turns: 1.6, sways: 0.45, sinks: 0.45 }),
+            way(on(WATERY), Fare { pace: 0.4, turns: 1.1, sways: 0.8, sinks: 0.45, hurts: 0.03, heals: 0.0, shows: MELTS }),
+            way(on(MOLTEN), Fare { pace: 0.4, turns: 1.3, sways: 0.6, sinks: 0.3, hurts: 0.07, heals: 0.0, shows: STEAMS }),
+            way(on(SNOWY), Fare { heals: 2.0 }), way(on(ICY), Fare { heals: 2.0 }),
+            way(where_(HOT), Fare { pace: 0.7, heals: 0.0, shows: MELTS }),
+        ],
+        // Too heavy to swim: it walks along the bottom for as long as its breath lasts.
+        STONE => [
+            way(on(WATERY), Fare { pace: 0.55, sinks: BOTTOM, hurts: 0.04, after: 12.0, heals: 0.0, shows: BUBBLES }),
+            way(on(MOLTEN), Fare { pace: 0.6, turns: 2.5, sways: 0.2, sinks: 0.35, hurts: 0.03, after: 2.0, heals: 0.0, shows: SINGES }),
+            way(on(SNOWY), WADES), way(on(ICY), SLIDES), Way {}, Way {},
+        ],
+        _ => [Way {}; 6],
+    }
+}
+
+/// How this form fares in scene `s`.
+pub fn Form.fares(f: Form, s: Scene) -> Fare {
+    for w in f.ways { if w.holds(s) { return w.fare } }
+    for w in ways_of(f.element) { if w.holds(s) { return w.fare } }
+    Fare {}
+}
+/// How deep it lies in what is there, in metres.
+pub fn Form.draught(f: Form, fare: Fare) -> f32 { if fare.sinks >= BOTTOM { BOTTOM } else { fare.sinks * f.large } }
+
+/// What is seen of somebody by `Fare.shows`: the colour, how much it glows, how fast it rises (below 0 it falls), how large a piece
+/// of it is, in metres, and how long it lasts, in seconds.
+@derive(Copy)
+pub struct Look { pub colour: [f32; 3], pub glows: f32 = 0.0, pub rises: f32, pub size: f32, pub lasts: f32 }
+pub fn look(shows: u32) -> Look {
+    match shows {
+        STEAMS => Look { colour: [0.86, 0.90, 0.94], rises: 1.7, size: 0.42, lasts: 1.5 },
+        MELTS => Look { colour: [0.62, 0.86, 1.0], rises: -2.6, size: 0.035, lasts: 0.55 },
+        SPARKS => Look { colour: [0.72, 0.66, 1.0], glows: 1.0, rises: 0.5, size: 0.11, lasts: 0.30 },
+        BUBBLES => Look { colour: [0.80, 0.94, 1.0], rises: 2.3, size: 0.06, lasts: 1.3 },
+        SINGES => Look { colour: [1.0, 0.45, 0.12], glows: 1.0, rises: 2.2, size: 0.09, lasts: 0.9 },
+        _ => Look { colour: [0.88, 0.96, 1.0], rises: -0.3, size: 0.09, lasts: 1.4 },
+    }
+}
+
+/// The most somebody may lose anywhere, in parts of his full health a second, and the slowest he may be: every place can be left again.
+const WORST: f32 = 0.08
+const SLOWEST: f32 = 0.35
+/// What is wrong with some ways, or nothing.
+pub fn unfair(ways: [Way]) -> str {
+    for w in ways {
+        for r in w.when { if r.when == AT || r.when > HEAT || r.also { return "a way asks for the ground and the heat, and both its rules have to hold as they are" } }
+        let f = w.fare
+        if f.pace < SLOWEST || f.pace > 1.5 { return "nobody is stuck anywhere, and nobody flies over the ground" }
+        if f.hurts < 0.0 || f.hurts > WORST || f.after < 0.0 || f.tires < 0.0 || f.tires > 0.2 { return "a place takes health and stamina slowly" }
+        if f.hurts > 0.0 && (f.heals > 0.0 || f.shows == UNSEEN) { return "what hurts stops healing too, and can be seen" }
+        if f.heals < 0.0 || f.heals > 3.0 || f.shows >= SHOWS { return "a place heals at most three times as fast, and shows what there is to show" }
+        if f.sways > 0.0 && f.turns <= 0.0 || f.turns < 0.0 || f.sways > 1.2 { return "who is thrown off his way comes round slowly too" }
+    }
+    ""
+}
+
+test "every element fares somehow on every ground, and no place is unfair" {
+    for e in 1..ELEMENTS + 1 {
+        assert unfair(ways_of(e)) == ""
+        let f = Form { number: 1, key: "x", name: "X", element: e, unit: 1.0, soles: 1.0, walk: 1.0, run: 2.0, begins: [0; 4], knows: [0; 12] }
+        // Firm ground where it is mild is good for everybody, and only fire bears lava.
+        assert f.fares(Scene {}) == Fare {}
+        assert (f.fares(Scene { ground: MOLTEN, heat: HOT }).hurts > 0.0) == (e != FIRE)
+        assert (f.fares(Scene { ground: WATERY }).hurts > 0.0) == (e != WATER)
+    }
+}
+
+test "ice melts in warm water and not in cold, and a creature's own ways come before those of its element" {
+    let f = Form { number: 1, key: "x", name: "X", element: FROST, unit: 1.0, soles: 1.0, walk: 1.0, run: 2.0, begins: [0; 4], knows: [0; 12] }
+    let (warm, cold) = (f.fares(Scene { ground: WATERY }), f.fares(Scene { ground: WATERY, heat: COLD }))
+    assert warm.shows == MELTS && warm.hurts > 0.0 && warm.heals == 0.0 && warm.struggles()
+    assert cold.hurts == 0.0 && cold.struggles()
+    assert f.fares(Scene { heat: HOT }).heals == 0.0
+    f.ways[0] = way(on(WATERY), Fare {})
+    assert f.fares(Scene { ground: WATERY }) == Fare {} && f.fares(Scene { ground: MOLTEN }).hurts > 0.0
+    assert unfair(f.ways) == "" && unfair([way(on(WATERY), Fare { hurts: 0.5, heals: 0.0, shows: MELTS })]) != "" && unfair([Way { when: [Rule { when: AT }, Rule {}] }]) != ""
+}

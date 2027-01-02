@@ -14,6 +14,8 @@ namespace play
 /// after one does not begin again and again.
 const MENDS: f32 = 10.0
 const MENDS_WILD: f32 = 40.0
+/// A place never takes the last of his health, only a fight does: so much of it is always left.
+const SPARES: f32 = 0.10
 /// How long the glow before a strike of the computer lasts.
 pub const WIND: f32 = 0.60
 /// How long somebody defeated can still be seen falling apart.
@@ -33,6 +35,9 @@ pub struct Fighter {
     /// Health a second that comes back, and the part of a whole one that has.
     pub heal: f32 = 1.0
     mended: f32 = 0.0
+    /// How he fares where he is, and how long he has been where it hurts, in seconds.
+    pub fare: rules.Fare = rules.Fare {}
+    bears: f32 = 0.0
     /// Seconds since he was hit, and the attack that did it.
     pub since: f32 = 1000.0
     struck: u64 = 0
@@ -105,11 +110,21 @@ pub fn Fighter.rest(mut f: Fighter, dt: f32) {
         f.gone += dt
         return
     }
+    // What the place does to him, see engine/rules/fare.blood.
+    f.bears = if f.fare.hurts > 0.0 { f.bears + dt } else { std.f32.max(0.0, f.bears - 3.0 * dt) }
+    if f.fare.hurts > 0.0 && f.bears > f.fare.after {
+        let least = std.f32.ceil(SPARES * f.most.to_f32()).to_i32()
+        f.mended -= f.fare.hurts * f.most.to_f32() * dt
+        let lost = -std.f32.ceil(f.mended)
+        f.mended += lost
+        if f.health > least { f.health = std.num.max(least, f.health - lost.to_i32()) }
+        return
+    }
     if f.since < (if f.who < PLAYER { MENDS_WILD } else { MENDS }) || f.health >= f.most {
         f.mended = 0.0
         return
     }
-    f.mended += f.heal * dt
+    f.mended += f.heal * f.fare.heals * dt
     let whole = std.f32.floor(f.mended)
     f.mended -= whole
     f.health = std.num.min(f.most, f.health + whole.to_i32())

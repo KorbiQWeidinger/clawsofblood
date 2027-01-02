@@ -1,0 +1,204 @@
+/// Up a wall. Everybody on feet pulls himself up onto what is a few metres higher, also out of a leap or a dash (Korbi, 2 January
+/// 2027: "climb vertically a few meters when it makes sense and use the dash to get up walls"). Some also run up walls higher than that
+/// ("running up a wall when you are the scorpion but falling off backwards after a while and landing on your back, then a short
+/// turn struggle animation"). How high somebody climbs and how long he can run up stands in his [[rules.Form]], so a new creature writes
+/// nothing for it: while he is at a wall his body does here what it does for other players, see `Gait.mirror`.
+namespace play
+
+/// What [[hoozap_moves.Bird]] says of him in `posture`: 0 on his feet, or one of these.
+pub const AT_WALL: u32 = 1
+pub const TOPPLES: u32 = 2
+pub const LIES: u32 = 3
+pub const RIGHTS: u32 = 4
+
+/// He takes hold of a wall that begins no further ahead than this, in metres, and rises by more than [[FOOTHOLD]] within half a metre, as
+/// in [[Limbs.open_way]]: nobody walks up there. Who is held up by less takes hold of that too.
+const AT_HAND: f32 = 2.5
+const FOOTHOLD: f32 = 0.8
+const HELD_UP: f32 = 0.5
+/// How fast he pulls himself up, in parts of how fast he runs, and at least, in metres a second. Up a high wall he runs.
+const PULLS: f32 = 0.55
+const PULLS_LEAST: f32 = 2.0
+/// What each metre of it costs, in parts of the stamina at the beginning.
+const HEIGHT_COST: f32 = 0.025
+/// How long he lies on his back and how long he takes to turn over, in seconds.
+const ON_BACK: f32 = 1.3
+const TURNS_OVER: f32 = 0.5
+/// How quickly he tips over backwards, in radians a second.
+const TIPS: f32 = 4.2
+
+@derive(Copy)
+pub struct Grip {
+    /// For how many seconds he has been in his posture.
+    since: f32 = 0.0
+    /// Which way the wall is, and how far.
+    way: f32 = 0.0
+    far: f32 = 0.0
+    /// Whether it is higher than he can climb, and whether he has run up one since he last stood on the ground.
+    high: bool = false
+    ran: bool = false
+    /// The attack he had begun last when he took hold. A new one tears him off.
+    mark: u64 = 0
+    /// How fast he falls, and the seconds until he looks for a wall again.
+    drops: f32 = 0.0
+    looks: f32 = 0.0
+    /// How his body is turned: nose up, over on its back at half a turn, and about its own length.
+    pub pitch: f32 = 0.0
+    pub roll: f32 = 0.0
+}
+
+/// How far ahead a wall begins and how high its top is, [[NO_TOP]] if that is higher than `reach` above his soles. Only land counts.
+const NO_TOP: f32 = 1.0e6
+priv fn wall(mut floor: Floor, wood: Wood, of: rules.Form, at: [f64; 3], yaw: f32, step: f32, reach: f32) -> Option<(f32, f32)> {
+    let (s, c) = std.f32.sin_cos(yaw)
+    let y = at[1].to_f32()
+    let last = y
+    let gone: f32 = 0.0
+    while gone < AT_HAND {
+        gone += 0.25
+        let (x, z) = (at[0] + (s * gone).to_f64(), at[2] - (c * gone).to_f64())
+        let low = floor.lies(wood.above, x, y, z, of)
+        if low.ground <= last + step && !rock(x, (y + step).to_f64(), z) {
+            last = y
+            y = low.ground
+            continue
+        }
+        // A little further in, so that there is room for him.
+        let (x1, z1) = (x + (s * 0.5).to_f64(), z - (c * 0.5).to_f64())
+        let soles = at[1].to_f32()
+        let top = floor.lies(wood.above, x1, soles + reach, z1, of)
+        let free = top.ground > y + 0.3 && top.ground <= soles + reach && !rock(x1, (top.ground + 0.9).to_f64(), z1)
+        return .Some((gone, if free { top.ground } else { NO_TOP }))
+    }
+    .None
+}
+
+/// Whether a wall moves him in this step, or the fall from one. Then nothing else does.
+fn Limbs.grips(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack, wish: hoozap_moves.Wish, mut floor: Floor, wood: Wood, dt: f32) -> bool {
+    let of = form_of(b.form)
+    if of.long > 0.0 || of.scales <= 0.0 || b.on != .Ground || m.form != b.form { b.posture = 0; return false }
+    let soles = b.y - b.body().stand().to_f64()
+    let g = m.grip
+    g.since += dt
+    if b.posture == 0 {
+        if !m.feet.leaps { g.ran = false }
+        g.looks -= dt
+        m.grip = g
+        let dashes = if dash_of(a.kind) is .Some(d) { a.time < d.ends(a) } else { false }
+        if g.looks > 0.0 || wish.go < 0.3 || m.swims() || dashes || around(b.yaw, wish.aim).abs() > 0.9 || b.climb.abs() > 1.35 { return false }
+        g.looks = FEELS
+        m.grip = g
+        floor.near(b.x, b.z)
+        let .Some((far, top)) = wall(mut floor, wood, of, [b.x, soles, b.z], wish.aim, if b.speed < of.run * 0.5 { HELD_UP } else { FOOTHOLD }, of.scales) else { return false }
+        g.high = top == NO_TOP
+        if g.high && (of.runs_up <= 0.0 || !wish.free || g.ran) || b.too_tired(HEIGHT_COST * 2.0) { return false }
+        g.ran = g.high
+        g.since = 0.0
+        g.way = wish.aim
+        g.far = far
+        g.mark = a.mark
+        b.posture = AT_WALL
+    }
+    let (s, c) = std.f32.sin_cos(g.way)
+    let (x, y, z) = (b.x, b.y, b.z)
+    b.speed = 0.0
+    b.climb = 0.0
+    // A new attack gets him out of everything.
+    let off = a.mark != g.mark
+    if off { b.posture = 0 } else if b.posture == AT_WALL {
+        let fast = std.f32.max(PULLS_LEAST, of.run * (if g.high { 1.0 } else { PULLS })) * m.pace
+        b.yaw += around(b.yaw, g.way) * hoozap_moves.ease(12.0, dt)
+        // The last steps to it, until his soles are close.
+        let nears = std.f32.min(g.far - b.body().stand(), std.f32.max(PULLS_LEAST, of.run) * m.pace * dt)
+        g.far -= nears
+        x += (s * nears).to_f64()
+        z -= (c * nears).to_f64()
+        if g.far < b.body().stand() + 0.3 {
+            y += (fast * dt).to_f64()
+            b.spend(HEIGHT_COST * fast * dt)
+        } else {
+            g.since = 0.0
+            let low = floor.lies(wood.above, x, soles.to_f32() + 0.2, z, of).ground
+            if low - soles.to_f32() < FOOTHOLD && soles.to_f32() - low < FOOTHOLD { y += low.to_f64() - soles }
+        }
+        b.speed = of.run * 0.8 * (b.swift / SWIFT)
+        let (x1, z1) = (x + (s * (g.far + 0.3)).to_f64(), z - (c * (g.far + 0.3)).to_f64())
+        let now = soles.to_f32()
+        let top = floor.lies(wood.above, x1, now + 0.2, z1, of)
+        let over = top.ground <= now + 0.1 && !rock(x1, soles + 0.5, z1)
+        if over {
+            // Up he comes: a small hop takes him over the edge.
+            b.posture = 0
+            b.speed = of.run * 0.6 * (b.swift / SWIFT)
+            g.drops = 2.4
+        } else if b.worn || g.high && g.since > of.runs_up || rock(x, soles + 1.6, z) || g.since > 5.0 {
+            b.posture = TOPPLES
+            g.since = 0.0
+            g.drops = 1.2
+        } else if wish.go < 0.2 || around(g.way, wish.aim).abs() > 1.3 {
+            b.posture = 0
+            g.drops = 0.0
+        }
+    } else if b.posture == TOPPLES {
+        g.drops -= FALLS_BY * dt
+        y += (g.drops * dt).to_f64()
+        let back = [x - (s * 1.5 * dt).to_f64(), z + (c * 1.5 * dt).to_f64()]
+        if !wood.shuts(back[0], soles.to_f32() + 0.35, back[1], 0.5, 0.35) { x = back[0]; z = back[1] }
+        b.speed = of.run * 0.9 * (b.swift / SWIFT)
+        floor.near(x, z)
+        let l = floor.lies(wood.above, x, soles.to_f32(), z, of)
+        if g.drops < 0.0 && (y - b.body().stand().to_f64()).to_f32() <= l.top() {
+            y = (l.top() + b.body().stand()).to_f64()
+            b.fell = -g.drops
+            // Who had no time to tip over lands on his feet, and water breaks the fall.
+            b.posture = if g.pitch > 2.2 && l.deep <= 0.0 && l.water <= l.ground { LIES } else { 0 }
+            g.since = 0.0
+            g.drops = 0.0
+        }
+    } else if b.posture == LIES {
+        // His legs go on running in the air.
+        b.speed = of.run * 0.55 * (b.swift / SWIFT)
+        if g.since > ON_BACK {
+            b.posture = RIGHTS
+            g.since = 0.0
+            // He lay with his head away from the wall, and that is how he comes up again.
+            b.yaw = around(0.0, b.yaw + std.f32.PI)
+        }
+    } else if g.since > TURNS_OVER { b.posture = 0 }
+    b.x = x
+    b.y = y
+    b.z = z
+    m.grip = g
+    b.failed += dt
+    b.breathe(dt)
+    let l = floor.lies(wood.above, b.x, b.y.to_f32() - b.body().stand(), b.z, of)
+    // Who has let go is in the air.
+    let falls = b.posture == 0 && b.y.to_f32() - b.body().stand() > l.top() + 0.1
+    b.climb = if falls { std.f32.clamp(std.f32.atan2(if g.drops.abs() < 0.3 { -0.3 } else { g.drops }, std.f32.max(b.speed, 3.0)), -1.2, 1.2) } else { 0.0 }
+    m.befalls(of.fares(l.scene(of, b.y.to_f32() - b.body().stand())), dt)
+    if kin(family_of(b.form)).gait is .Some(k) { (k.mirror)(mut m, b, a, dt) }
+    if falls {
+        m.feet.leaps = true
+        m.feet.rise = g.drops
+    } else {
+        m.feet.leaps = false
+        m.leaps = 0
+    }
+    m.poised(b, dt)
+    true
+}
+
+/// Turns his body toward what his posture asks for, for everybody, also other players.
+fn Limbs.poised(mut m: Limbs, b: hoozap_moves.Bird, dt: f32) {
+    let g = m.grip
+    if b.posture == RIGHTS && m.stance != RIGHTS {
+        // Lying on his back with his nose behind him is the same as half a turn about his length, the other way round.
+        g.pitch = 0.0
+        g.roll = std.f32.PI
+    }
+    m.stance = b.posture
+    let to: f32 = if b.posture == AT_WALL { 1.45 } else if b.posture == TOPPLES || b.posture == LIES { std.f32.PI } else { 0.0 }
+    if to > 2.0 { g.pitch = std.f32.min(to, g.pitch + TIPS * dt) } else { g.pitch += (to - g.pitch) * hoozap_moves.ease(14.0, dt) }
+    g.roll = std.f32.max(0.0, g.roll - std.f32.PI / TURNS_OVER * 1.1 * dt)
+    m.grip = g
+}

@@ -1,0 +1,120 @@
+/// Everybody goes everywhere, and what a place does with him follows from engine/rules/fare.blood.
+namespace play
+
+/// The first form of every family.
+priv fn all_first() -> Vec<u32> { [f * rules.FORMS_EACH for f in 0..SCORPIONS + 1] }
+/// Somebody of form `form` just over the ground at a place.
+priv fn put_at(form: u32, x: f64, z: f64) -> (hoozap_moves.Bird, Limbs, Floor, Wood) {
+    let b = hoozap_moves.Bird { swift: SWIFT, x, z, on: .Ground }
+    dress(mut b, form)
+    b.y = (bears(form_of(form), x, 90.0, z) + b.body().stand() + 0.3).to_f64()
+    let floor = Floor {}
+    floor.near(x, z)
+    (b, Limbs {}, floor, Wood {})
+}
+/// Lets him do `w` for `seconds`.
+priv fn goes(mut m: Limbs, mut b: hoozap_moves.Bird, w: hoozap_moves.Wish, mut floor: Floor, wood: Wood, seconds: f32) {
+    let t: f32 = 0.0
+    while t < seconds {
+        let near = floor.meet(Sky {}.around(b, 0.0), wood, b)
+        m.step(mut b, hoozap_moves.Attack {}, w, near, mut floor, wood, 1.0 / 60.0)
+        let _ = wood.hold(mut b)
+        t += 1.0 / 60.0
+    }
+}
+/// A place outside Voltwood that lies so deep under water or lava, with as much of it around.
+priv fn deep_in(biome: u32, kind: u32, least: f32, most: f32) -> Option<(f64, f64)> {
+    for i in -90i64..=90 {
+        for j in -90i64..=90 {
+            let (x, z) = (i.to_f64() * 23.0, j.to_f64() * 23.0)
+            if border.within(biome, x, z) < 60.0 { continue }
+            let all = true
+            for (dx, dz) in [(0.0f64, 0.0f64), (6.0, 0.0), (-6.0, 0.0), (0.0, 6.0), (0.0, -6.0)] {
+                let s = spot(biome, x + dx, z + dz)
+                all = all && s.kind == kind && s.depth > least && s.depth < most
+            }
+            if all { return .Some((x, z)) }
+        }
+    }
+    .None
+}
+
+test "the one world: everybody goes into water and lava, stays there and gets on, each as his element says" {
+    if !border.OPEN { return }
+    let stuck = ""
+    let lost = ""
+    for (biome, kind) in [(border.CORALMERE, rules.WATERY), (border.CINDERSCAR, rules.MOLTEN), (border.RIMEFALL, rules.WATERY)] {
+        let .Some((x, z)) = deep_in(biome, kind, 1.3, 30.0) else { assert false; return }
+        for form in all_first() {
+            let (b, m, floor, wood) = put_at(form, x, z)
+            let free = hoozap_moves.Wish { go: 1.0, aim: 0.0, free: true }
+            for _ in 0..30 {
+                goes(mut m, mut b, free, mut floor, wood, 0.1)
+                let s = spot(biome, b.x, b.z)
+                let soles = (b.y - b.body().stand().to_f64()).to_f32()
+                // Nothing throws him out, and nobody goes through the bottom.
+                if soles < s.height - 0.5 || soles > s.top() + 3.0 { lost = "${lost}${form} in ${biome} by ${soles - s.top()}, " }
+            }
+            let f = form_of(form)
+            // Whoever has got out of it is no longer asked.
+            if spot(biome, b.x, b.z).kind != kind { continue }
+            if m.fare != f.fares(rules.Scene { ground: kind, heat: heat(biome) }) || std.f64.sqrt((b.x - x) * (b.x - x) + (b.z - z) * (b.z - z)) < 1.0 { stuck = "${stuck}${form} in ${biome}, " }
+        }
+    }
+    assert lost == ""
+    assert stuck == ""
+}
+
+test "the one world: whoever is not steered by a player stays out of what hurts" {
+    if !border.OPEN { return }
+    let n: u32 = 0
+    // The forms of those who went in all the same.
+    let hurt = ""
+    for k in 0..400u64 {
+        let (x, z) = (600.0 + (k % 20).to_f64() * 23.0, (k / 20).to_f64() * 23.0 - 230.0)
+        if border.within(border.CORALMERE, x, z) < 60.0 || spot(border.CORALMERE, x, z).top() < 0.8 || spot(border.CORALMERE, x, z - 14.0).depth < 1.5 { continue }
+        for form in all_first() {
+            // A snake winds along the edge and may slip in there.
+            if form_of(form).swim > 0.0 || form_of(form).long > 0.0 || !walks(hoozap_moves.Bird { form }) { continue }
+            let (b, m, floor, wood) = put_at(form, x, z)
+            goes(mut m, mut b, hoozap_moves.Wish { go: 1.0, aim: 0.0 }, mut floor, wood, 6.0)
+            if m.fare.hurts > 0.0 { hurt = "${hurt}${form} " }
+        }
+        n += 1
+        if n == 3 {
+            assert hurt == ""
+            return
+        }
+    }
+    assert false
+}
+
+test "deep in the mist there is a floor, for whoever walks and for whoever flies, and no one is thrown up from it" {
+    let far: f64 = 0.0
+    while under(far, 60.0, 0.0) > SEA { far += 3.0 }
+    far += 6.0
+    for form in all_first() {
+        let (b, m, floor, wood) = put_at(form, far, 0.0)
+        assert b.y < SEA.to_f64()
+        goes(mut m, mut b, hoozap_moves.Wish { free: true }, mut floor, wood, 1.0)
+        let soles = b.y - b.body().stand().to_f64()
+        assert b.on == .Ground && (soles.to_f32() - voltwood.depths(b.x, b.z)).abs() < 0.3 && m.fare == rules.Fare {}
+    }
+}
+
+test "a place takes health after a while but never the last of it, and where it blocks healing none comes back" {
+    let f = Fighter { health: 100, most: 100, heal: 2.0, fare: rules.Fare { hurts: 0.05, after: 2.0, heals: 0.0, shows: rules.MELTS } }
+    for _ in 0..19 { f.rest(0.1) }
+    assert f.health == 100
+    for _ in 0..40 { f.rest(0.1) }
+    assert f.health < 86 && f.health > 76
+    for _ in 0..600 { f.rest(0.1) }
+    assert f.health == 10 && f.alive()
+    // Nothing hurts him any more, but nothing heals him either.
+    f.fare = rules.Fare { heals: 0.0 }
+    for _ in 0..100 { f.rest(0.1) }
+    assert f.health == 10
+    f.fare = rules.Fare { heals: 2.0 }
+    for _ in 0..100 { f.rest(0.1) }
+    assert f.health > 45 && f.health < 52
+}

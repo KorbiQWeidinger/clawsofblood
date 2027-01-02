@@ -1,7 +1,7 @@
 /// How the stone rams (Pebbleat and Ramolith) move in the game, and what their attacks do. Their own rules are in
 /// creatures/pebbleat/moves: a [[pebbleat_moves.Ram]] gallops, climbs what is steep and jumps down where the ground ends.
 /// Here it is told what the land is like where it is; feet.blood lets it leap, dash and come back, as all who stay on the
-/// ground. It wades, but never walks into deep water.
+/// ground.
 ///
 /// Their attacks are the four types by numbers, which stand in their book: nothing here hurts anybody. Two things are only
 /// theirs, and both are movement: they leap with the Horn Hammer, and the pillar of their Rock Step carries them up. Nobody
@@ -81,14 +81,12 @@ priv fn Pillar.lifts(p: Pillar, x: f64, z: f64, ground: f32) -> f32 {
     std.f32.max(ground, p.at[1].to_f32() + pebbleat_moves.step_height(p.time))
 }
 /// What the land is like at a place, for a ram whose hooves are at height `y`.
-priv fn ram_felt(mut floor: Floor, wood: Wood, x: f64, y: f32, z: f64, of: rules.Form, pillar: Pillar) -> rules.Spot {
+priv fn Limbs.ram_felt(m: Limbs, mut floor: Floor, wood: Wood, x: f64, y: f32, z: f64, of: rules.Form, pillar: Pillar) -> rules.Spot {
     // From a little higher up, or a step that leads up would not be found.
     let l = floor.lies(wood.above, x, y + 2.5, z, of)
-    let s = if l.some { rules.Spot { height: l.ground, kind: if l.water > l.ground { rules.WATERY } else { l.kind }, depth: std.f32.max(0.0, l.water - l.ground) } }
-        // Rock that is higher than that is a wall.
-        else if l.deadly <= SEA && rock(x, (y + 2.5).to_f64(), z) { rules.Spot { height: y + 10.0 } }
-        else if l.deadly <= SEA { rules.Spot { height: SEA - 20.0 } }
-        else { rules.Spot { height: l.deadly, kind: rules.WATERY, depth: 20.0 } }
+    // Rock that is higher than that is a wall, also over the floor deep in the mist.
+    let wall = l.ground < SEA && y > voltwood.DEPTHS - 1.0 && rock(x, (y + 2.5).to_f64(), z)
+    let s = rules.Spot { height: if wall { y + 10.0 } else { l.ground }, kind: l.kind, solid: m.shuns(l, y, of) }
     rules.Spot { height: pillar.lifts(x, z, s.height), ..s }
 }
 
@@ -120,7 +118,7 @@ priv fn Limbs.ram_walks(mut m: Limbs, b: hoozap_moves.Bird, a: hoozap_moves.Atta
     let y = r.y.to_f32()
     m.own.pebbleat.felt -= dt
     if m.own.pebbleat.felt <= 0.0 {
-        m.own.pebbleat.near = pebbleat_moves.Near.of(r, { x, z => ram_felt(mut floor, wood, x, y, z, of, pillar) }, { x, h, z => wood.taken(x, h.to_f32(), z, 0.6, 0.35) })
+        m.own.pebbleat.near = pebbleat_moves.Near.of(r, { x, z => m.ram_felt(mut floor, wood, x, y, z, of, pillar) }, { x, h, z => wood.shuts(x, h.to_f32(), z, 0.6, 0.35) })
         m.own.pebbleat.felt = FEELS
     }
     let near = m.own.pebbleat.near
@@ -160,14 +158,14 @@ priv fn Limbs.ram_flies(mut m: Limbs, mut b: hoozap_moves.Bird, mut floor: Floor
     let y = f.y.to_f32()
     let (x, z) = (f.x + (s * d).to_f64(), f.z - (c * d).to_f64())
     // Against a wall it only rises or falls.
-    if ram_felt(mut floor, wood, x, y, z, of, pillar).height > y + 0.6 || wood.taken(x, y + 0.35, z, 0.6, 0.35) { f.speed = 0.0 } else {
+    if m.ram_felt(mut floor, wood, x, y, z, of, pillar).height > y + 0.6 || wood.taken(x, y + 0.35, z, 0.6, 0.35) { f.speed = 0.0 } else {
         f.x = x
         f.z = z
     }
     f.rise -= FALLS_BY * dt
     f.y += (f.rise * dt).to_f64()
     let l = floor.lies(wood.above, f.x, y + 0.2, f.z, of)
-    let ground = pillar.lifts(f.x, f.z, if l.some { l.ground } else { SEA - 20.0 })
+    let ground = pillar.lifts(f.x, f.z, l.ground)
     m.own.pebbleat.body.fall = std.f32.max(0.4, -f.rise)
     if f.rise <= 0.0 && f.y <= ground.to_f64() {
         b.fell = -f.rise
@@ -217,8 +215,8 @@ fn Limbs.step_ram(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack
     }
     // The ground makes its leaps cheap again.
     if !m.feet.leaps && !rides { m.leaps = 0 }
-    m.arrives(mut b, here, mut floor, wood, dt)
-    // It may have been thrown out of something, or pushed.
+    m.arrives(mut b, mut floor, wood, dt)
+    // It may have been pushed.
     m.ram_on()
     let r = m.own.pebbleat.body
     b.bank = 0.0

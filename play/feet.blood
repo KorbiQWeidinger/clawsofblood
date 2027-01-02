@@ -1,6 +1,5 @@
-/// What all have in common who go on feet: the world under them, how far their way is free,
-/// the leap of the flap button, and how whoever falls into the mist, into lava or into water he can't bear is thrown back onto
-/// the last firm ground. How a creature walks, climbs or swims itself is told by its own book.
+/// What all have in common who go on feet: the world under them and what it does with them, how far their way is free, and the
+/// leap of the flap button. How a creature walks, climbs or swims itself is told by its own book.
 ///
 /// In every step a creature that stays on the ground first asks [[Limbs.sets_out]] what is under it and what it is to do, then
 /// moves [[Limbs.feet]] by its own rules, and then lets [[Limbs.arrives]] write what came of it into its body. Who also swims
@@ -13,40 +12,65 @@ const FEELER: f32 = 4.0
 const BESIDE: f32 = 0.9
 /// A step down deeper than this ends its way.
 const STAIR: f32 = 2.5
-/// So far around it there has to be ground where it is thrown back to, in metres.
-const INLAND: f64 = 1.3
+/// Who walks on the bottom of the water sinks no faster than this, in metres a second.
+const SETTLES: f32 = 2.2
 
 /// Where somebody's soles are, which way he goes and how fast. `floats` that he is in water, `leaps` that he is in the air, where he rises by `rise`.
 @derive(Copy)
 pub struct Feet { pub x: f64 = 0.0, pub y: f64 = 0.0, pub z: f64 = 0.0, pub yaw: f32 = 0.0, pub speed: f32 = 0.0, pub leaps: bool = false, pub rise: f32 = 0.0, pub floats: bool = false }
 
-/// What is under a place: the ground, the top of the water, whether it can be there at all, and how high the mist or the lava is where it can't.
+/// What is under a place: the ground that bears somebody, the top of the water where he can swim in it, how deep he is in whatever
+/// lies there when he stands on that ground, what that is, and how warm the place is.
 @derive(Copy)
-pub struct Lie { pub ground: f32, pub water: f32 = -1000.0, pub some: bool = true, pub deadly: f32 = SEA, pub kind: u32 = rules.FIRM }
+pub struct Lie { pub ground: f32, pub water: f32 = -1000.0, pub deep: f32 = 0.0, pub kind: u32 = rules.FIRM, pub heat: u32 = rules.MILD }
 
 /// The world under somebody of form `f` whose feet are at height `y`. This is the one place that says what each kind of ground
-/// does with him: what he may not enter by his record does not bear him, and [[Limbs.saved]] throws him back from there.
-pub fn Floor.lies(mut floor: Floor, above: echospire.Above, x: f64, y: f32, z: f64, f: rules.Form) -> Lie {
-    let l = floor.lies_there(above, x, y, z)
-    if !l.some { return l }
-    if l.kind == rules.MOLTEN { return if f.may_enter(rules.MOLTEN, 1.0) { l } else { Lie { ground: l.ground - 20.0, some: false, deadly: l.ground } } }
-    if l.water > l.ground && !f.may_enter(rules.WATERY, l.water - l.ground) { Lie { ground: l.water - 20.0, some: false, deadly: l.water } } else { l }
-}
-/// The same for whoever is pushed: he goes over everything.
+/// does with him: he goes everywhere, and how by the rules of engine/rules/fare.blood.
+pub fn Floor.lies(mut floor: Floor, above: echospire.Above, x: f64, y: f32, z: f64, f: rules.Form) -> Lie { floor.lies_there(above, x, y, z).bears(f) }
+/// The same as it is: the ground below water and lava, and their top.
 fn Floor.lies_there(mut floor: Floor, above: echospire.Above, x: f64, y: f32, z: f64) -> Lie {
     let biome = border.here(x, z)
     if biome == border.VOLTWOOD {
         let s = floor.at(above, x, y, z)
-        return if s.some { Lie { ground: s.high, water: if s.wet > 0.0 { s.high + s.wet } else { -1000.0 }, kind: if s.wet > 0.0 { rules.WATERY } else { rules.FIRM } } } else { Lie { ground: SEA - 20.0, some: false } }
+        return Lie { ground: s.high, water: if s.wet > 0.0 { s.high + s.wet } else { -1000.0 }, deep: s.wet, kind: if s.wet > 0.0 { rules.WATERY } else { rules.FIRM } }
     }
+    let l = lie(biome, x, z)
+    if above.top(x, y + 0.8, z) is .Some(high) { if high >= l.top() { return Lie { ground: high, heat: l.heat } } }
+    l
+}
+/// The same outside Voltwood, without what hangs over it.
+fn lie(biome: u32, x: f64, z: f64) -> Lie {
     let s = spot(biome, x, z)
-    if above.top(x, y + 0.8, z) is .Some(high) { if high >= s.top() { return Lie { ground: high } } }
-    if s.kind == rules.MOLTEN { return Lie { ground: s.top(), kind: rules.MOLTEN } }
-    if s.kind == rules.WATERY && s.depth > 0.0 { return Lie { ground: s.height, water: s.top(), kind: rules.WATERY } }
-    Lie { ground: s.height, kind: if s.kind == rules.WATERY { rules.FIRM } else { s.kind } }
+    if (s.kind == rules.WATERY || s.kind == rules.MOLTEN) && s.depth > 0.0 { return Lie { ground: s.height, water: s.top(), deep: s.depth, kind: s.kind, heat: heat(biome) } }
+    Lie { ground: s.height, kind: if s.kind == rules.WATERY { rules.FIRM } else { s.kind }, heat: heat(biome) }
 }
 /// What one stands or swims on.
 pub fn Lie.top(l: Lie) -> f32 { std.f32.max(l.ground, l.water) }
+/// What bears somebody of form `f` there. Who swims has the water as it is, and whoever wades stands on the ground below it.
+/// Everybody else floats in water or lava, or sinks in it, as deep as his [[rules.Fare]] says, and what bears him there is like ground to him.
+fn Lie.bears(l: Lie, f: rules.Form) -> Lie {
+    if l.water <= l.ground || l.kind == rules.WATERY && (f.swim > 0.0 || l.deep < f.wade) { return l }
+    let ground = std.f32.max(l.ground, l.water - f.draught(f.fares(rules.Scene { ground: l.kind, heat: l.heat })))
+    Lie { ground, water: -1000.0, deep: l.water - ground, ..l }
+}
+/// What the rules ask about somebody there whose soles are at height `y`. In the air over it only the heat counts.
+fn Lie.scene(l: Lie, f: rules.Form, y: f32) -> rules.Scene {
+    let deep = if l.water > l.ground { l.water } else { l.ground + l.deep }
+    let in_it = y < deep + 0.25 && !(l.kind == rules.WATERY && f.swim <= 0.0 && l.water > l.ground)
+    rules.Scene { ground: if in_it { l.kind } else { rules.FIRM }, heat: l.heat }
+}
+/// How high that is which bears somebody of form `f` at a place, without bridges and hanging rocks, when he is at height `y`.
+fn bears(f: rules.Form, x: f64, y: f64, z: f64) -> f32 {
+    let biome = border.here(x, z)
+    if biome == border.VOLTWOOD { under(x, y, z) } else { lie(biome, x, z).bears(f).top() }
+}
+/// How somebody fares where he is, as far as his place tells it: for the picture of whoever is moved elsewhere.
+pub fn fares(b: hoozap_moves.Bird) -> rules.Fare {
+    let f = form_of(b.form)
+    let biome = border.here(b.x, b.z)
+    if biome == border.VOLTWOOD { return f.fares(rules.Scene {}) }
+    f.fares(lie(biome, b.x, b.z).bears(f).scene(f, (b.y - b.body().stand().to_f64()).to_f32()))
+}
 
 /// Up into the air, so many metres.
 pub fn Feet.tossed(mut f: Feet, high: f32) {
@@ -54,32 +78,16 @@ pub fn Feet.tossed(mut f: Feet, high: f32) {
     f.rise = std.f32.sqrt(2.0 * FALLS_BY * high)
 }
 
-/// Throws him back onto the last firm ground from where he can't be. [[Limbs.feel]] remembers that ground.
-fn Limbs.saved(mut m: Limbs, mut f: Feet, here: Lie) {
-    let y = f.y.to_f32()
-    if here.some {
-        if !f.leaps { m.thrown = false }
-        return
-    }
-    if y > here.deadly + 0.3 || f.leaps && f.rise > 0.0 { return }
-    // Thrown again before he stood anywhere: that place does not hold him, so another one is looked for.
-    if m.thrown { m.stood = false }
-    m.recall(f.x, f.z)
-    f.y = std.f64.max(f.y, here.deadly.to_f64())
-    m.thrown = true
-    f.tossed(std.f32.max(m.firm[1].to_f32() - y, 0.0) + THROWS)
+/// Remembers what he stands on, for [[Limbs.set_off]].
+fn Limbs.rests(mut m: Limbs, f: Feet) {
+    if f.leaps { return }
+    m.stood = true
+    m.firm = f.y
 }
 
-/// On his way back he first rises above the edge he fell from, then goes over to it.
-fn Limbs.homeward(m: Limbs, mut f: Feet, mut w: rules.Wish) {
-    if !m.thrown || !f.leaps { return }
-    let to = [(m.firm[0] - f.x).to_f32(), (m.firm[2] - f.z).to_f32()]
-    let far = std.f32.sqrt(to[0] * to[0] + to[1] * to[1])
-    w.go = 0.0
-    if far > 0.3 { f.yaw = std.f32.atan2(to[0], -to[1]) }
-    // Never so slow that he comes down before he is there.
-    f.speed = if f.y > m.firm[1] + 0.3 && far > 0.1 { std.f32.clamp(far * 2.2, 4.0, 60.0) } else { 0.0 }
-}
+/// Whether he keeps away from there by himself: whoever is not steered by a player goes into nothing that hurts him more than
+/// where he is, and not down into the mist.
+fn Limbs.shuns(m: Limbs, l: Lie, y: f32, of: rules.Form) -> bool { m.wary && (of.fares(l.scene(of, l.top())).hurts > m.fare.hurts || l.ground < SEA && y > SEA) }
 
 /// Now and then he feels how the ground slopes and how far his way is free: to his left, ahead and to his right.
 fn Limbs.feel(mut m: Limbs, f: Feet, here: Lie, of: rules.Form, mut floor: Floor, wood: Wood, dt: f32) {
@@ -91,19 +99,7 @@ fn Limbs.feel(mut m: Limbs, f: Feet, here: Lie, of: rules.Form, mut floor: Floor
     let side: [f32; 4] = [here.ground; 4]
     for q in 0..4u64 {
         let l = floor.lies(wood.above, f.x + (if q == 0 { -e } else if q == 1 { e } else { 0.0 }), y, f.z + (if q == 2 { -e } else if q == 3 { e } else { 0.0 }), of)
-        if l.some && (l.ground - here.ground).abs() < 0.8 { side[q] = l.ground }
-    }
-    // A place to be thrown back to has ground on all sides, so that nobody lands beside the edge he fell from.
-    if here.some && !f.leaps {
-        let round = !m.thrown
-        for q in 0..4u64 {
-            let l = floor.lies(wood.above, f.x + (if q == 0 { -INLAND } else if q == 1 { INLAND } else { 0.0 }), y, f.z + (if q == 2 { -INLAND } else if q == 3 { INLAND } else { 0.0 }), of)
-            if !l.some || l.top() < y - STAIR { round = false }
-        }
-        if round {
-            m.stood = true
-            m.firm = [f.x, f.y, f.z]
-        }
+        if (l.ground - here.ground).abs() < 0.8 { side[q] = l.ground }
     }
     m.tilt = [(side[1] - side[0]) / (2.0 * e.to_f32()), (side[3] - side[2]) / (2.0 * e.to_f32())]
     for k in 0..3u64 { m.room[k] = m.open_way(f, mut floor, wood, f.yaw + (k.to_f32() - 1.0) * BESIDE, FEELER, of, false) }
@@ -119,8 +115,8 @@ pub fn Limbs.open_way(m: Limbs, f: Feet, mut floor: Floor, wood: Wood, yaw: f32,
         let next = std.f32.min(gone + 0.5, far)
         let (x, z) = (f.x + (s * next).to_f64(), f.z - (c * next).to_f64())
         let l = floor.lies(wood.above, x, y, z, of)
-        let deep = if l.some { l.top() } else { l.deadly } < y - STAIR
-        if deep && !drops || !l.some && !deep || l.ground > y + 0.8 || wood.taken(x, std.f32.max(l.top(), y) + 0.35, z, 0.6, 0.35) { return gone }
+        let deep = l.top() < y - STAIR
+        if deep && !drops || m.shuns(l, y, of) || l.ground > y + 0.8 || wood.shuts(x, std.f32.max(l.top(), y) + 0.35, z, 0.6, 0.35) { return gone }
         if !deep { y = if f.floats && l.water > l.ground { std.f32.max(l.ground, y) } else { l.ground } }
         gone = next
     }
@@ -136,7 +132,7 @@ fn Limbs.driven(mut m: Limbs, mut f: Feet, mut b: hoozap_moves.Bird, flies: bool
     }
     let (x, z) = (f.x + (v.x * dt).to_f64(), f.z + (v.z * dt).to_f64())
     let l = floor.lies_there(wood.above, x, f.y.to_f32() + 0.2, z)
-    if l.ground < f.y.to_f32() + 0.8 && !wood.taken(x, std.f32.max(l.top(), f.y.to_f32()) + 0.35, z, 0.6, 0.35) {
+    if l.ground < f.y.to_f32() + 0.8 && !wood.shuts(x, std.f32.max(l.ground, f.y.to_f32()) + 0.35, z, 0.6, 0.35) {
         f.x = x
         f.z = z
         if flies { f.y += (v.y * dt).to_f64() }
@@ -160,7 +156,6 @@ fn low_way(p: hoozap_moves.Plan, b: hoozap_moves.Bird, wood: Wood, lives: [hooza
 
 // ---- What each kind of ground does ----
 
-/// How fast he comes round on ice who is not sure there, in parts a second of what is missing.
 /// So far under the top of the water somebody dives, in metres, and so far he has to come up again to swim on it.
 const DIVES: [f32; 2] = [0.6, 0.25]
 
@@ -177,23 +172,22 @@ pub fn Limbs.dive(mut m: Limbs, wish: rules.Wish, steered: bool, swims: bool, un
     rules.Wish { go: 1.0, aim: yaw, free: true, ..wish }
 }
 
-const SLIDES: f32 = 1.6
-
 /// How much faster or slower than his record says he is right now: by his own swiftness and by the ground he is on.
 pub fn Limbs.quick(m: Limbs, b: hoozap_moves.Bird) -> f32 { b.swift / SWIFT * m.pace }
 
-/// Takes note of the ground under somebody of form `of`: snow slows whoever is not at home in it, and on ice whoever is not
-/// sure there slides on the way he went and comes round slowly. Returns how fast and which way he may want to go there. `off` that he is in the air or holds on to something.
-pub fn Limbs.treads(mut m: Limbs, of: rules.Form, here: Lie, off: bool, go: f32, aim: f32, dt: f32) -> (f32, f32) {
-    let pace = if off || !here.some { 1.0 } else { of.pace_on(here.kind, here.water - here.ground) }
-    m.pace = if pace > 0.0 { pace } else { 1.0 }
+/// Takes note of how somebody of form `of` fares with his soles at height `y`, see engine/rules/fare.blood: how fast he is there, and
+/// whether he goes where he wants. On ice and where he struggles he comes round slowly, and there he is also thrown to and fro. Returns
+/// how fast and which way he goes. `off` that he is in the air or holds on to something.
+pub fn Limbs.treads(mut m: Limbs, of: rules.Form, here: Lie, y: f32, off: bool, go: f32, aim: f32, dt: f32) -> (f32, f32) {
+    m.befalls(of.fares(here.scene(of, y)), dt)
+    m.pace = if off { 1.0 } else { m.fare.pace }
     // Who stands still or lets go of the stick sets off the way he wants at once.
-    if off || !here.some || here.kind != rules.ICY || of.sure || go < 0.05 || m.slid[0] < 0.05 {
+    if off || m.fare.turns <= 0.0 || go < 0.05 || m.slid[0] < 0.05 {
         m.slid = [go, aim]
         return (go, aim)
     }
-    m.slid[1] += around(m.slid[1], aim) * hoozap_moves.ease(SLIDES, dt)
-    (go, m.slid[1])
+    m.slid[1] += around(m.slid[1], aim) * hoozap_moves.ease(m.fare.turns, dt)
+    (go, m.slid[1] + m.fare.sways * (0.6 * std.f32.sin(m.rocks * 2.3) + 0.4 * std.f32.sin(m.rocks * 5.1 + 1.0)))
 }
 
 // ---- Those who stay on the ground ----
@@ -210,13 +204,17 @@ fn Limbs.sets_out(mut m: Limbs, mut b: hoozap_moves.Bird, wish: hoozap_moves.Wis
     m.feet.speed = if holds { 0.0 } else { b.speed / m.quick(b) }
     b.failed += dt
     floor.near(b.x, b.z)
+    m.wary = !wish.free
     let here = floor.lies(wood.above, m.feet.x, m.feet.y.to_f32(), m.feet.z, of)
     m.feel(m.feet, here, of, mut floor, wood, dt)
-    let (go, aim) = m.treads(of, here, m.feet.leaps || holds, wish.go, wish.aim, dt)
+    let (go, aim) = m.treads(of, here, m.feet.y.to_f32(), m.feet.leaps || holds, wish.go, wish.aim, dt)
     let w = rules.Wish { turn: wish.turn, climb: wish.climb, dive: wish.dive, go, aim }
     if wish.dive > 0.5 { w.go *= 0.4 }
     if wish.flap <= 0.05 { m.ready = true }
-    if wish.flap > 0.05 && m.ready && !m.feet.leaps {
+    // Who walks on the bottom of the water can push himself up in it again and again.
+    m.sunk = m.fare.sinks >= rules.BOTTOM && m.feet.y.to_f32() < here.ground + here.deep - 0.5
+    if m.sunk && m.feet.leaps { m.feet.rise = std.f32.max(m.feet.rise, -SETTLES) }
+    if wish.flap > 0.05 && m.ready && (!m.feet.leaps || m.sunk && m.feet.rise < 1.0) {
         m.ready = false
         if b.too_tired(SPRING_COST * b.toll) { b.fail(false) } else {
             b.spend(SPRING_COST * b.toll)
@@ -224,8 +222,7 @@ fn Limbs.sets_out(mut m: Limbs, mut b: hoozap_moves.Bird, wish: hoozap_moves.Wis
         }
     }
     let f = m.feet
-    m.homeward(mut f, mut w)
-    if f.leaps && !m.thrown && w.go > 0.05 {
+    if f.leaps && w.go > 0.05 {
         // In the air he steers with the stick.
         let off = around(f.yaw, w.aim)
         f.yaw += off * hoozap_moves.ease(6.0, dt)
@@ -235,10 +232,10 @@ fn Limbs.sets_out(mut m: Limbs, mut b: hoozap_moves.Bird, wish: hoozap_moves.Wis
     (here, w)
 }
 
-/// After it has moved: saves it from where it can't be, lets a push drive it, and writes where [[Limbs.feet]] are into its body.
-fn Limbs.arrives(mut m: Limbs, mut b: hoozap_moves.Bird, here: Lie, mut floor: Floor, wood: Wood, dt: f32) {
+/// After it has moved: lets a push drive it, and writes where [[Limbs.feet]] are into its body.
+fn Limbs.arrives(mut m: Limbs, mut b: hoozap_moves.Bird, mut floor: Floor, wood: Wood, dt: f32) {
     let f = m.feet
-    m.saved(mut f, here)
+    m.rests(f)
     m.driven(mut f, mut b, false, mut floor, wood, dt)
     m.feet = f
     b.breathe(dt)
@@ -337,12 +334,12 @@ fn Limbs.rides(mut m: Limbs, a: hoozap_moves.Attack) -> bool {
         f.rise = a.way.y * rules.LEAP_ON
         f.speed = if a.time < d.starts { 0.0 } else { std.f32.max(rules.LEAP_ON * level(a.way), 0.2) }
         // The land may reach higher than he thought.
-        let high = under(f.x, f.y + 1.0, f.z)
+        let high = bears(form_of(m.form), f.x, f.y + 1.0, f.z)
         if high.to_f64() > f.y { f.y = high.to_f64() }
     } else {
         // Along the ground, up and down with it.
         let y = f.y.to_f32() - d.over(a, a.before)
-        let high = under(f.x, (y + 1.0).to_f64(), f.z)
+        let high = bears(form_of(m.form), f.x, (y + 1.0).to_f64(), f.z)
         if (high - y).abs() < STAIR { y = high }
         f.y = (y + d.over(a, a.time)).to_f64()
         f.leaps = false
@@ -380,7 +377,7 @@ fn Limbs.lunge(m: Limbs, mut p: hoozap_moves.Plan, b: hoozap_moves.Bird, flat: O
     let at = [b.x, b.y - b.body().stand().to_f64(), b.z]
     if flat is .Some(free) {
         // At somebody below him he leaps only over an edge, and up without anybody only where it goes no further.
-        let over = p.aimed != 0 && p.finds == 1 && (p.ways[0].y > 0.0 || open(at, wood, p.ways[0], p.far) > p.far - 2.0)
+        let over = p.aimed != 0 && p.finds == 1 && (p.ways[0].y > 0.0 || open(at, wood, p.ways[0], p.far, m.sunk) > p.far - 2.0)
         if !over && (p.aimed != 0 || free > WALLED) {
             let way = std.f32.atan2(p.ways[0].x, -p.ways[0].z)
             p.finds = 0
@@ -390,11 +387,11 @@ fn Limbs.lunge(m: Limbs, mut p: hoozap_moves.Plan, b: hoozap_moves.Bird, flat: O
     }
     // To somebody; in the air on where the stick points, or down with the dive button; up with the flap button or before a wall.
     let k: u64 = if p.aimed != 0 || flat is .None && !p.up { 0 } else { 1 }
-    let room = open(at, wood, p.ways[k], p.far)
+    let room = open(at, wood, p.ways[k], p.far, m.sunk)
     if p.aimed == 0 && k > 0 {
         for i in 2..4 {
             if room >= p.far * 0.75 { break }
-            let more = open(at, wood, p.ways[i], p.far)
+            let more = open(at, wood, p.ways[i], p.far, m.sunk)
             if more > room { k = i; room = more }
         }
     }
@@ -412,10 +409,10 @@ fn Limbs.lunge(m: Limbs, mut p: hoozap_moves.Plan, b: hoozap_moves.Bird, flat: O
     .Some((k, room))
 }
 /// How high that is which a chain of leaps is measured from when it begins with his soles at `at`: what he last stood on, a bridge
-/// or a rock in the air too, or the land under him where that is higher. Over the mist with nothing of either, where he is.
+/// or a rock in the air too, or the land under him where that is higher.
 fn Limbs.set_off(m: Limbs, at: [f64; 3]) -> f64 {
-    let low = under(at[0], at[1] + 1.0, at[2]).to_f64()
-    if m.stood { std.f64.max(m.firm[1], low) } else if low > at[1] - 1000.0 { low } else { at[1] }
+    let low = bears(form_of(m.form), at[0], at[1] + 1.0, at[2]).to_f64()
+    if m.stood { std.f64.max(m.firm, low) } else { low }
 }
 /// Counts a dash that has just begun as one more leap where it goes into the air, and remembers what the first one set off from.
 pub fn Limbs.leapt(mut m: Limbs, a: hoozap_moves.Attack) {
@@ -423,12 +420,13 @@ pub fn Limbs.leapt(mut m: Limbs, a: hoozap_moves.Attack) {
     if m.leaps == 0 { m.rose_from = m.set_off([a.from[0], a.from[1] - m.stand().to_f64(), a.from[2]]) }
     m.leaps += 1
 }
-/// How far his way through the air is free along `way` from `at`, at most `far` metres. The land may end it, close to its end.
-priv fn open(at: [f64; 3], wood: Wood, way: math.Vec3, far: f32) -> f32 {
+/// How far his way through the air is free along `way` from `at`, at most `far` metres. The land may end it, close to its end, and the top of the water unless he is in it (`wet`).
+priv fn open(at: [f64; 3], wood: Wood, way: math.Vec3, far: f32, wet: bool) -> f32 {
     let d: f32 = 0.0
     while d < far {
         let next = std.f32.min(d + 0.4, far)
-        if wood.taken(at[0] + (way.x * next).to_f64(), at[1].to_f32() + 0.35 + way.y * next, at[2] + (way.z * next).to_f64(), 0.0, 0.35) { return d }
+        let (x, y, z) = (at[0] + (way.x * next).to_f64(), at[1].to_f32() + 0.35 + way.y * next, at[2] + (way.z * next).to_f64())
+        if if wet { wood.shuts(x, y, z, 0.0, 0.35) } else { wood.taken(x, y, z, 0.0, 0.35) } { return d }
         d = next
     }
     far

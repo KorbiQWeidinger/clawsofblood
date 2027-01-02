@@ -12,6 +12,8 @@ type RingValue = {
   of?: [now: number, most: number];
   /** Used up: it has to fill before it can be used again. */
   worn?: boolean;
+  /** It does not come back where he is: its mark is crossed out. */
+  stopped?: boolean;
 };
 /** Seconds since somebody was hit, and how many times as much as an even hit it took; and seconds since an attack at him hit nobody. */
 type Hit = { since: number; met: number; slipped: number };
@@ -57,8 +59,8 @@ const Rings = (() => {
   };
   /** Called in every picture; the page is only touched when a number changes. */
   const set = (k: Ring, v: RingValue) => {
-    const before = now[k]?.shown; now[k] = v; tell(k); fill(at(k), BLOODS[k], v.part, before !== v.shown); const p = percent(v), n = v.shown ?? (v.of ? Math.round(v.of[0]) : p), key = `${p} ${n} ${v.worn}`; if (last[k] === key) return; last[k] = key;
-    const e = at(k); e.hidden = false; e.classList.toggle('worn', !!v.worn); e.lastElementChild!.textContent = String(n);
+    const before = now[k]?.shown; now[k] = v; tell(k); fill(at(k), BLOODS[k], v.part, before !== v.shown); const p = percent(v), n = v.shown ?? (v.of ? Math.round(v.of[0]) : p), key = `${p} ${n} ${v.worn} ${v.stopped}`; if (last[k] === key) return; last[k] = key;
+    const e = at(k); e.hidden = false; e.classList.toggle('worn', !!v.worn); e.classList.toggle('stopped', !!v.stopped); e.lastElementChild!.textContent = String(n);
     e.setAttribute('aria-label', `${NAMES[k]} ${n}`);
   };
   /** Something was asked for that there is too little left for: the drop shakes and is red for a moment. */

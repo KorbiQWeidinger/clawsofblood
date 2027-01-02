@@ -70,12 +70,12 @@
 
   try {
     const solid = program(30, 31), leaves = program(30, 32), solidFade = program(30, 37), leavesFade = program(30, 38), sheets = program(35, 36), veins = program(42, 5), sky = program(6, 7), puffs = program(8, 9), water = program(33, 34), falls = program(12, 13),
-      mist = program(14, 15), lay = program(6, 16), drape = program(6, 39), shed = program(40, 41), motes = program(17, 18), bolt = program(19, 18), down = program(6, 20), up = program(6, 21), grade = program(6, window.Stage?.asked ? 43 : 22);
+      mist = program(14, 15), lay = program(6, 16), drape = program(6, 39), shed = program(40, 41), motes = program(17, 18), bolt = program(19, 18), down = program(6, 20), up = program(6, 21), deep = program(44, 45), grade = program(6, window.Stage?.asked ? 43 : 22);
     type Program = ReturnType<typeof program>;
     const none = gl.createVertexArray(), drawn = { triangles: 0, particles: 0, calls: 0 };
     const strip = (corners: number, n: number) => { if (n) { gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, corners, n); drawn.particles += n; drawn.calls++; } };
     const full = () => { gl.drawArrays(gl.TRIANGLES, 0, 3); drawn.calls++; };
-    for (const p of [solid, leaves, solidFade, leavesFade, sheets, veins, sky, puffs, water, falls, mist, lay, drape, motes, bolt, down, up, grade]) {
+    for (const p of [solid, leaves, solidFade, leavesFade, sheets, veins, sky, puffs, water, falls, mist, lay, drape, motes, bolt, down, up, deep, grade]) {
       gl.useProgram(p.p); for (const [n, i] of [['tex', 0], ['glow', 1], ['uGrain', 2], ['uSky', 3], ['uDepth', 4], ['uScene', 5], ['uPages', 6], ['uStands', 7], ['uVeins', 8]] as const) { const u = p.u(n); if (u) gl.uniform1i(u, i); }
     }
     const bind = (unit: number, tex: WebGLTexture | null, kind: number = gl.TEXTURE_2D) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(kind, tex); gl.activeTexture(gl.TEXTURE0); };
@@ -435,6 +435,14 @@
       blades.fill(shedAt, n); use(shed); gl.bindVertexArray(blades.va); gl.drawArraysInstanced(gl.TRIANGLES, 0, 12, n); drawn.triangles += 4 * n; drawn.calls++;
     };
     let struck = -1;
+    // The floor deep in the mist. Its corners are counted anew when the camera has gone on a bit.
+    const FLOOR = 48 * 48 * 6, deepAt = alloc<Float32Array>(FLOOR * 12), deepFrom = alloc<Float64Array>(16), ground = gl.createVertexArray(), earth = gl.createBuffer(); let corners = 0;
+    new Float64Array(x.memory.buffer, deepFrom, 2).fill(NaN); gl.bindVertexArray(ground); gl.bindBuffer(gl.ARRAY_BUFFER, earth); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null);
+    const depths = () => {
+      const from = () => new Float64Array(x.memory.buffer, deepFrom, 2), [a, c] = from(), n = x.voltwood_depths(deepAt, FLOOR * 3, deepFrom, 2, cam.x, cam.z), [x0, z0] = from();
+      if (x0 !== a || z0 !== c) { corners = n; gl.bindBuffer(gl.ARRAY_BUFFER, earth); gl.bufferData(gl.ARRAY_BUFFER, floats(deepAt, n * 3), gl.DYNAMIC_DRAW); }
+      if (!corners) return; use(deep); gl.uniform3f(deep.u('uOrigin'), x0 - cam.x, -cam.y, z0 - cam.z); gl.bindVertexArray(ground); gl.drawArrays(gl.TRIANGLES, 0, corners); drawn.triangles += corners / 3; drawn.calls++;
+    };
     const parts: Forest.World['parts'] = { solid: 1, leaves: 1, veins: 1, sky: 1, mist: 1, water: 1, sparks: 1, bloom: 1, lands: 1 };
     const look = (w: number, h: number) => { x.voltwood_view(uniAt, 96, cam.x, cam.y, cam.z, cam.yaw, cam.pitch, w, h, clock); flyer?.view(uni(), w, h); lands?.see(cam, uni(), clock, Q.detail, instant || snap); };
     // What the forest's own programs read from. The guests in the picture bind their own.
@@ -448,7 +456,7 @@
       gl.bindFramebuffer(gl.FRAMEBUFFER, T.ms); gl.viewport(0, 0, w, h);
       gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LESS);
       gl.clearDepth(1); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      gl.enable(gl.CULL_FACE); if (parts.solid) surfaces(solid, solidFade, 'solid'); gl.disable(gl.CULL_FACE);
+      gl.enable(gl.CULL_FACE); if (parts.solid) surfaces(solid, solidFade, 'solid'); gl.disable(gl.CULL_FACE); if (parts.solid) depths();
       gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); if (parts.leaves) { surfaces(leaves, leavesFade, 'leaves'); falling(); } drawn.triangles += flyer?.solid(clock) ?? 0; if (parts.veins) { charges(); } gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       // The other biomes also say in `solid` what has to grow next, so while they are hidden it is called without painting anything.
       const guests = parts.lands ? lands : null;

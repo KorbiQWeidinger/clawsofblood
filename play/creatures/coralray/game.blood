@@ -95,12 +95,13 @@ priv fn Limbs.ray_tells(mut m: Limbs, mut b: hoozap_moves.Bird) {
 fn Limbs.step_ray(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack, wish: hoozap_moves.Wish, mut floor: Floor, wood: Wood, dt: f32) {
     m.ray_on(b)
     b.failed += dt
+    m.wary = !wish.free
     floor.near(b.x, b.z)
     let r = m.own.coralray.body
     let f = coralray_moves.form(r.form)
     let here = floor.lies(wood.above, r.x, r.y.to_f32(), r.z, f)
     if r.on != .Air { m.feel(m.feet, here, f, mut floor, wood, dt) }
-    let (go, aim) = m.treads(f, here, r.on == .Air, wish.go, wish.aim, dt)
+    let (go, aim) = m.treads(f, here, r.y.to_f32(), r.on == .Air, wish.go, wish.aim, dt)
     let w = rules.Wish { turn: wish.turn, climb: wish.climb, flap: wish.flap, dive: wish.dive, go, aim }
     let under = here.water - coralray_moves.draft(f) - r.y.to_f32()
     w = m.dive(w, wish.free, r.on == .Water, under, r.yaw)
@@ -118,10 +119,6 @@ fn Limbs.step_ray(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack
         m.ready = false
         w.flap = 0.0
     }
-    let feet = r.feet()
-    m.homeward(mut feet, mut w)
-    r.put(feet)
-    m.ray_is(r)
     if a.mark != m.mark && dash_of(a.kind) is .Some(_) && a.time < a.of.busy {
         m.mark = a.mark
         m.leapt(a)
@@ -149,7 +146,7 @@ fn Limbs.step_ray(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack
         if r.on != .Air {
             let l = floor.lies(wood.above, r.x, was.y.to_f32() + 0.2, r.z, f)
             let high = std.f32.max(l.top(), was.y.to_f32()) + 0.35
-            if l.some && l.ground > was.y.to_f32() + 0.8 || wood.taken(r.x, high, r.z, 0.6, 0.35) && !wood.taken(was.x, high, was.z, 0.6, 0.35) {
+            if l.ground > was.y.to_f32() + 0.8 || wood.taken(r.x, high, r.z, 0.6, 0.35) && !wood.taken(was.x, high, was.z, 0.6, 0.35) {
                 r.x = was.x
                 r.y = was.y
                 r.z = was.z
@@ -162,7 +159,7 @@ fn Limbs.step_ray(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack
     }
     if !spent { b.breathe(dt) }
     let moved = m.feet
-    m.saved(mut moved, here)
+    m.rests(moved)
     m.driven(mut moved, mut b, false, mut floor, wood, dt)
     r = m.own.coralray.body
     r.put(moved)
@@ -176,12 +173,12 @@ fn Limbs.step_ray(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack
 priv fn seabed(known: bool, mut floor: Floor, above: echospire.Above, x: f64, y: f32, z: f64) -> (f32, f32) {
     if known {
         let l = floor.lies(above, x, y + 0.2, z, coralray_moves.form(0))
-        return if l.some { (l.ground, l.water) } else { (-1000.0, -1000.0) }
+        return (l.ground, l.water)
     }
     let biome = border.here(x, z)
     if biome == border.VOLTWOOD { return (under(x, (y + 1.0).to_f64(), z), -1000.0) }
-    let s = spot(biome, x, z)
-    if s.kind == rules.WATERY && s.depth > 0.0 { (s.height, s.top()) } else { (s.top(), -1000.0) }
+    let l = lie(biome, x, z).bears(coralray_moves.form(0))
+    (l.ground, l.water)
 }
 
 /// Lets its dash carry it, here and for other players, as [[Limbs.rides]] does, but over the water and not over the ground
@@ -335,7 +332,7 @@ pub fn ripple(a: hoozap_moves.Attack) -> puddrake_moves.Attack {
         out.far = a.far * flat
         out.high = k.arc * out.far
         // It comes out of the water and goes back into it.
-        out.ground = std.f64.max(std.f32.max(under(a.from[0], a.from[1], a.from[2]), SEA).to_f64(), soles)
+        out.ground = std.f64.max(under(a.from[0], a.from[1], a.from[2]).to_f64(), soles)
         return out
     }
     let at = if a.kind == coralray_moves.UNDERTOW { struck_at(a) } else { a.now }
@@ -347,7 +344,7 @@ pub fn ripple(a: hoozap_moves.Attack) -> puddrake_moves.Attack {
         out.high = 1.0
     } else {
         // The disc skips at the height of what it is sent to.
-        out.ground = std.f64.max(std.f32.max(under(at[0], at[1] + 0.5, at[2]), SEA).to_f64(), at[1] - 1.0)
+        out.ground = std.f64.max(under(at[0], at[1] + 0.5, at[2]).to_f64(), at[1] - 1.0)
     }
     out
 }

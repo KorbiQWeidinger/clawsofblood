@@ -89,7 +89,7 @@ fn Limbs.step_lynx(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attac
         m.lynx_on(m.feet)
         m.own.joltlynx.body.calm(dt)
     } else {
-        let trunk = if m.climbs && (hung || !m.thrown) { wood.trunk(m.feet) } else { joltlynx_moves.Trunk {} }
+        let trunk = if m.climbs { wood.trunk(m.feet) } else { joltlynx_moves.Trunk {} }
         m.lynx_on(m.feet)
         if hung && m.feet.leaps {
             // Off the trunk, to where the stick points, but never into it.
@@ -111,11 +111,10 @@ fn Limbs.step_lynx(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attac
     }
     let l = m.own.joltlynx.body
     m.feet = Feet { x: l.x, y: l.y, z: l.z, yaw: l.yaw, speed: l.speed, leaps: l.on == .Leap, rise: l.rise }
-    if l.on == .Trunk { m.thrown = false }
     // The ground and a trunk make its leaps cheap again.
     if l.on != .Leap && !m.rides(a) { m.leaps = 0 }
-    m.arrives(mut b, here, mut floor, wood, dt)
-    // It may have been thrown out of something, or pushed.
+    m.arrives(mut b, mut floor, wood, dt)
+    // It may have been pushed.
     m.lynx_on(m.feet)
     m.lynx_tells(mut b)
     m.own.joltlynx.pose.follow(m.own.joltlynx.body, struck(a), dt)
