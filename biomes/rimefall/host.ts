@@ -1,5 +1,5 @@
 // Draws Rimefall with WebGL 2: carries what the Blood module makes to the graphics card. Used by the page of the endless fjord
-// (world.ts), the page of one asset (parts/assets.ts) and the live tiles of the index (parts/tiles.ts). Whoever calls
+// (world.ts), the page of one asset (parts/stage.ts) and the live tiles of the index (parts/tiles.ts). Whoever calls
 // `Rimefall` says where the files are; nothing on the page is known here.
 
 declare namespace Rime {

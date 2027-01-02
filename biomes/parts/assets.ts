@@ -1,98 +1,111 @@
-// The stage of the page that shows an asset from all sides: which versions, where they stand and where the camera is.
-// pieces.ts has them carved, biomes/voltwood/host.ts draws them; what there is to see comes from biomes/voltwood/gallery.blood.
+// The page that shows an asset of a biome from all sides: which versions, where they stand, where the camera is, and all buttons,
+// touches and keys. It is the same for every biome. What differs, above all how things are made and drawn, is a `Stage` that the
+// biome's own parts/stage.ts brings. What there is to see comes from ASSETS in the biome's gallery.blood.
 //
 //   ?fern=4821              one version alone
 //   ?fern=4821,77,1203      several side by side
 //   nothing                 leads to the biome's page, where all assets are
 
-{
+/** One line of ASSETS. */
+interface Asset { id: number; word: string; name: string; wide: number; tall: number; how: string; own: number[] }
+
+declare namespace AssetPage {
+  /** One version of an asset. `r`, `lo` and `hi` are its reach sideways, down and up, guessed until it has been made. */
+  interface Piece { asset: Asset; readonly r: number; readonly lo: number; readonly hi: number; number: number }
+  /** Where a version stands, and how far below that its number is shown. */
+  interface Spot<P> { p: P; x: number; y: number; z: number; low: number }
+  interface Words { count(n: number): string; metres(m: number): string }
+  /** What a biome brings. */
+  interface Stage<P extends Piece> {
+    /** The name of the biome, and what its land is called: 'In the sea:' stands before the versions that grow there. */
+    biome: string; land: string;
+    cam: { x: number; y: number; z: number; yaw: number; pitch: number };
+    /** The numbers of the last picture's camera, and which of them is its opening angle for this shape of window. */
+    uni(): Float32Array; angle: number;
+    assets: Asset[]; grow(a: Asset, number: number): P;
+    /** From where things are seen first. */
+    yaw: number; tilt(a: Asset): number;
+    /** How high the middle of the picture lies, where `half` is the way from there to the lowest row. */
+    level(half: number): number;
+    /** How far a version reaches sideways and down, with the ground it stands on. */
+    reach(p: P): number; below(p: P): number;
+    /** A version that is a piece of the land stays where it is, if it is alone. */
+    home?(p: P): { x: number; y: number; z: number } | undefined;
+    /** The side from which a version has to be seen, if it has one. */
+    front?(p: P): number | undefined;
+    /** The land has each of these at one place only, so there is nothing to put beside it. */
+    single?(a: Asset): boolean;
+    /** There is no such version. */
+    lost?(p: P): boolean;
+    /** What the line at the top says: triangles in the picture, something about a version that is alone, and whether anything is still being made. */
+    triangles(): number; facts(p: P, words: Words): string[]; growing(): boolean;
+  }
+}
+
+/** Opens the page on what its address says. `step` moves the camera, `tell` renews the numbers, and `run` draws picture after picture, with `sharp` pixels for each of the page's. */
+const AssetPage = <P extends AssetPage.Piece>(stage: AssetPage.Stage<P>) => {
   const $ = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
-  const canvas = $<HTMLCanvasElement>('view'), field = $<HTMLInputElement>('number'), tags = $('tags');
-  const /* Metres above the haze that lies over the mist. */ HIGH = 45, MOST = 9999, clamp = (a: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, a));
-  const START = { yaw: 2.35, tilt: .3, zoom: 1 };
-  const cam = { x: 0, y: 2, z: 0, yaw: START.yaw, pitch: 0, step };
-  const eye = { ...START };
-  let host: Forest.Workshop, made: Pieces, asset: Asset, numbers: number[] = [], pieces: Piece[] = [], many = false;
+  const canvas = $<HTMLCanvasElement>('view'), field = $<HTMLInputElement>('number'), tags = $('tags'), { cam } = stage;
+  const MOST = 9999, clamp = (a: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, a));
+  const eye = { tilt: 0, zoom: 1 };
+  let asset: Asset, numbers: number[] = [], pieces: P[] = [], many = false;
 
   // Where everything stands. Seen from the camera, versions side by side keep their places when it turns, so each turns where it is.
 
-  const spots: { p: Piece; x: number; y: number; z: number; low: number }[] = [];
-  const box = { r: 1, lo: 0, hi: 1, cols: 1, rows: 1, wide: 1, high: 1 };
+  const spots: AssetPage.Spot<P>[] = [], box = { r: 1, lo: 0, hi: 1, cols: 1, rows: 1, wide: 1, high: 1 };
+  const level = () => stage.level((box.rows - 1) * box.high * .5);
   const arrange = () => {
     const wide = canvas.clientWidth > canvas.clientHeight, n = pieces.length;
-    const lift = (p: Piece) => p.isle ? -p.lo : Math.max(p.r * .55, -p.lo);
-    box.r = Math.max(...pieces.map(p => p.r)); box.hi = Math.max(...pieces.map(p => p.hi)); box.lo = Math.max(...pieces.map(lift));
+    box.r = Math.max(...pieces.map(stage.reach)); box.hi = Math.max(...pieces.map(p => p.hi)); box.lo = Math.max(...pieces.map(stage.below));
     box.cols = n === 1 ? 1 : canvas.clientWidth > canvas.clientHeight * 1.8 ? 6 : wide ? 3 : 2; box.rows = Math.ceil(n / box.cols);
     const t = eye.tilt, sn = Math.sin(t), cs = Math.cos(t), sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw);
     box.wide = box.r * 2.15; box.high = (box.hi + box.lo) * cs + 2 * box.r * Math.abs(sn) + (n > 1 ? .3 * box.r : 0);
-    const high = level(); spots.length = 0;
+    const middle = { x: 0, y: level(), z: 0 }; spots.length = 0;
     pieces.forEach((p, i) => {
-      const row = Math.floor(i / box.cols), inRow = Math.min(box.cols, n - row * box.cols), a = (i % box.cols - (inRow - 1) / 2) * box.wide, b = ((box.rows - 1) / 2 - row) * box.high;
       // Rows climb away from the camera, square to its view.
-      const home = n === 1 && p.isle ? { ...p.isle, y: high } : { x: 0, y: high, z: 0 };
-      spots.push({ p, x: home.x + cy * a + sy * sn * b, y: home.y + cs * b, z: home.z + sy * a - cy * sn * b, low: lift(p) });
+      const row = Math.floor(i / box.cols), inRow = Math.min(box.cols, n - row * box.cols), a = (i % box.cols - (inRow - 1) / 2) * box.wide, b = ((box.rows - 1) / 2 - row) * box.high;
+      const home = n === 1 && stage.home?.(p) || middle;
+      spots.push({ p, x: home.x + cy * a + sy * sn * b, y: home.y + cs * b, z: home.z + sy * a - cy * sn * b, low: stage.below(p) });
     });
   };
-  /** The height of the middle, so that the lowest row is above the haze as well. */
-  const level = () => HIGH + (box.rows - 1) * box.high * .5;
-  /** The part of the page that no buttons cover, in its pixels. */
-  const room = () => ({ top: document.querySelector('header')!.getBoundingClientRect().bottom, bottom: document.querySelector('footer')!.getBoundingClientRect().top });
-  function step() {
-    if (!host || !pieces.length) return;
-    keysTurn();
-    arrange();
-    const W = canvas.clientWidth, H = canvas.clientHeight, { top, bottom } = room(), free = Math.max(80, bottom - top);
-    // The forest's own opening angle, as `look` in sky.blood has it for this shape of window.
-    const seen = host.uni()[27] || .6, tan = seen;
-    const high = box.rows * box.high, wide = box.cols * box.wide;
-    const fit = Math.max(high / 2 / (tan * free / H), wide / 2 / (tan * W / H)) * 1.06 + box.r * .6;
-    const d = Math.max(.2, fit * eye.zoom), shift = ((top + bottom) / 2 - H / 2) / (H / 2) * tan * d;
-    const cs = Math.cos(eye.tilt), sn = Math.sin(eye.tilt), sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw);
-    const one = spots.length === 1 ? spots[0] : null, mid = (box.hi - box.lo) / 2, home = one ?? { x: 0, y: level(), z: 0 };
+  const step = () => {
+    if (!pieces.length) return; keysTurn(); arrange();
+    // The part of the page that no buttons cover, in its pixels.
+    const W = canvas.clientWidth, H = canvas.clientHeight, top = document.querySelector('header')!.getBoundingClientRect().bottom, bottom = document.querySelector('footer')!.getBoundingClientRect().top, free = Math.max(80, bottom - top);
+    const tan = stage.uni()[stage.angle] || .6, high = box.rows * box.high, wide = box.cols * box.wide;
+    const fit = Math.max(high / 2 / (tan * free / H), wide / 2 / (tan * W / H)) * 1.06 + box.r * .6, d = Math.max(.2, fit * eye.zoom), shift = ((top + bottom) / 2 - H / 2) / (H / 2) * tan * d;
+    const cs = Math.cos(eye.tilt), sn = Math.sin(eye.tilt), sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw), mid = (box.hi - box.lo) / 2, home = spots.length === 1 ? spots[0] : { x: 0, y: level(), z: 0 };
     cam.pitch = -eye.tilt;
     // Back along the view, then up by what the buttons cover.
     cam.x = home.x - sy * cs * d + sy * sn * shift; cam.y = home.y + mid + sn * d + cs * shift; cam.z = home.z + cy * cs * d - cy * sn * shift;
-    label(); tell();
-    // The host counts what the forest needs; how far a version is stands beside its triangles.
-    $('note').hidden = $('note').textContent!.startsWith('Growing');
-  }
-  const plan: Forest.Stage['plan'] = (stand, chosen) => {
-    made.begin();
-    // Drifting mist would hide what is to be judged here.
-    window.voltwood!.parts.mist = 0;
-    for (const s of spots) made.put(s.p, s.x, s.y, s.z, cam, stand, chosen);
   };
-  const arrive = (m: Forest.Carved) => { if (!made.arrive(m)) { $('note').textContent = 'This one is too large to be shown.'; $('note').style.opacity = '1'; } };
 
   // Words and numbers
 
   const count = (n: number) => Math.round(n).toLocaleString('en');
   const metres = (m: number) => m < 1 ? `${Math.round(m * 100)} cm` : `${m.toFixed(m < 10 ? 1 : 0)} m`;
   let gaps: number[] = [], last = 0, renewed = 0;
-  const tell = () => {
+  const fact = () => {
     const now = performance.now(); if (last && now - last < 1000) gaps.push(now - last); last = now;
     if (now - renewed < 500 || !gaps.length) return;
     renewed = now;
     const fps = 1000 * gaps.length / gaps.reduce((a, b) => a + b, 0); gaps = [];
-    const facts = [`${fps.toFixed(0)} fps`, `${count(window.voltwood!.drawn.triangles)} triangles in view`];
-    const p = pieces[0];
-    if (pieces.length === 1) {
-      if (p.triangles) facts.push(`${count(p.triangles)} for it alone${p.stand!.beat < 0 ? '' : ', up close'}`, p.asset.how === 'hang' ? `${metres(p.hi - p.lo)} long` : `${metres(p.hi)} tall`);
-      if (p.isle) facts.push(`${metres(Math.max(p.isle.x1 - p.isle.x0, p.isle.z1 - p.isle.z0))} wide`, `in the forest at ${p.isle.x.toFixed(0)}, ${p.isle.z.toFixed(0)}`);
-    }
+    const facts = [`${fps.toFixed(0)} fps`, `${count(stage.triangles())} triangles in view`];
+    if (pieces.length === 1) facts.push(...stage.facts(pieces[0], { count, metres }));
     const sharp = canvas.width / canvas.clientWidth / Math.min(devicePixelRatio, 3); if (sharp < .98) facts.push(`${Math.round(sharp * 100)}% resolution`);
-    if (made.growing) facts.push('growing');
+    if (stage.growing()) facts.push('growing');
     $('facts').textContent = facts.join(' · ');
   };
   const label = () => {
     if (!tags.childElementCount) return;
-    const m = host.uni(), W = canvas.clientWidth, H = canvas.clientHeight;
+    const m = stage.uni(), W = canvas.clientWidth, H = canvas.clientHeight;
     spots.forEach((s, i) => {
       const x = s.x - cam.x, y = s.y - s.low * 1.25 - cam.y, z = s.z - cam.z, w = m[3] * x + m[7] * y + m[11] * z + m[15], tag = tags.children[i] as HTMLElement; if (!tag) return;
       const px = ((m[0] * x + m[4] * y + m[8] * z + m[12]) / w * .5 + .5) * W, py = (.5 - (m[1] * x + m[5] * y + m[9] * z + m[13]) / w * .5) * H;
       tag.hidden = w <= 0; tag.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px) translate(-50%,-50%)`;
     });
   };
+  const tell = () => { label(); fact(); };
 
   // Choosing
 
@@ -101,23 +114,23 @@
   const address = () => `?${asset.word}=${numbers.join(',')}`;
   const show = (a: Asset, list: number[], push = true) => {
     const other = a !== asset;
-    asset = a; numbers = list; many = list.length > 1; 
+    asset = a; numbers = list; many = list.length > 1;
     if (push) history.pushState({ deep: (history.state?.deep ?? 0) + 1 }, '', address() + location.hash);
-    pieces = list.map(n => made.grow(a, n));
-    if (other) Object.assign(eye, START, { tilt: a.how === 'isle' ? .42 : .3 });
+    const wanted = list.map(n => stage.grow(a, n)); pieces = wanted.filter(p => !stage.lost?.(p));
+    const front = pieces.length ? stage.front?.(pieces[0]) : undefined;
+    if (other) eye.tilt = stage.tilt(a); if (other || front !== undefined) cam.yaw = front ?? stage.yaw;
     eye.zoom = 1;
-    const found = pieces.every(p => p.asset.how !== 'isle' || p.isle);
-    document.title = `${name()} · Voltwood · Claws of Blood`; $('title').textContent = found ? name() : `No ${a.name.toLowerCase()} found for this number`;
-    pieces = pieces.filter(p => p.asset.how !== 'isle' || p.isle);
+    document.title = `${name()} · ${stage.biome} · Claws of Blood`; $('title').textContent = pieces.length === wanted.length ? name() : `No ${a.name.toLowerCase()} found for this number`;
     tags.replaceChildren(...(pieces.length > 1 ? pieces.map(p => {
       const b = document.createElement('button'); b.textContent = String(p.number); b.onclick = () => show(p.asset, [p.number]); return b;
     }) : []));
     field.value = many ? '' : String(list[0] ?? ''); field.placeholder = 'Number';
+    $('many').hidden = !!stage.single?.(a);
     $('many').setAttribute('aria-pressed', String(many)); $('random').setAttribute('aria-label', many ? 'Six random versions' : 'A random version');
     ($('back') as HTMLButtonElement).disabled = !history.state?.deep;
     const own = $('own'); own.hidden = !a.own.length || a.how === 'isle'; const held = own.contains(document.activeElement); own.replaceChildren();
     if (!own.hidden) {
-      own.append('In the forest:');
+      own.append(`In the ${stage.land}:`);
       for (const n of a.own) { const b = document.createElement('button'); b.textContent = String(n); b.setAttribute('aria-pressed', String(!many && list[0] === n)); b.onclick = () => show(a, [n]); own.append(b); }
     }
     if (held) own.querySelector<HTMLElement>('[aria-pressed=true]')?.focus();
@@ -126,15 +139,13 @@
   const name = () => many ? `${asset.name}, ${numbers.length} versions` : `${asset.name} ${numbers[0]}`;
   const read = () => {
     for (const [word, value] of new URLSearchParams(location.search)) {
-      const a = made.assets.find(q => q.word === word); if (!a) continue;
-      const list = [...new Set(value.split(',').map(v => parseInt(v, 10)).filter(v => v >= 1 && v <= MOST))].slice(0, 6);
+      const a = stage.assets.find(q => q.word === word); if (!a) continue;
+      const list = [...new Set(value.split(',').map(v => parseInt(v, 10)).filter(v => v >= 1 && v <= MOST))].slice(0, stage.single?.(a) ? 1 : 6);
       return show(a, list.length ? list : [a.own[0] ?? random()], false);
     }
     location.replace('../');
   };
-  const open = (h: Forest.Workshop) => {
-    host = h;
-    made = Pieces(h);
+  const open = () => {
     $('random').onclick = () => show(asset, some(many ? 6 : 1));
     $('many').onclick = () => many ? show(asset, [numbers[0]]) : show(asset, [...new Set([numbers[0], ...asset.own, 1, 2, 3, 4, 5, 6])].slice(0, 6));
     $('back').onclick = () => history.back();
@@ -187,5 +198,16 @@
     turn((on('ArrowRight') - on('ArrowLeft')) * 4, (on('ArrowDown') - on('ArrowUp')) * 4); zoom(1 - .02 * (on('+') - on('-')));
   }
 
-  window.Stage = { cam, open, arrive, plan };
-}
+  const run = (world: { clock: number }, sharp: (gap: number) => number, draw: (w: number, h: number) => void) => {
+    let before = 0;
+    const tick = (now: number) => {
+      requestAnimationFrame(tick); const gap = before ? now - before : 16; before = now; world.clock += Math.min(.1, gap / 1000);
+      const r = sharp(gap), w = Math.max(2, Math.round(canvas.clientWidth * r)), h = Math.max(2, Math.round(canvas.clientHeight * r)); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+      draw(w, h);
+    };
+    requestAnimationFrame(tick);
+  };
+
+  open();
+  return { get pieces() { return pieces; }, spots, step, tell, run };
+};
