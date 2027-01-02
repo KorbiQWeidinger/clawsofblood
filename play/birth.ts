@@ -11,11 +11,8 @@ type Paint = { p: WebGLProgram; u(n: string): WebGLUniformLocation | null };
 type Painter = (vertex: number, fragment: number) => Paint;
 
 const Births = (() => {
-  // One line for each species that is not plugged in, `Way` is told in plugs.ts; its shaders stand in creatures/<name>/moves/birth.blood and death.blood. `birth` in birth.blood keeps the time.
-  const WAYS: Record<string, Way> = {
-    hoozap: { sparks: 2, count: 1300, threads: 3, many: 44, call: 'hoozap.hello', gone: 300, dust: 500 },
-  };
-  for (const p of Plugs.all) WAYS[p.forms[0].key] = p.way;
+  // One way for each species, `Way` is told in plugs.ts; its shaders stand in creatures/<name>/moves/birth.blood and death.blood. `birth` in birth.blood keeps the time.
+  const WAYS: Record<string, Way> = Object.fromEntries(Plugs.all.map(p => [p.forms[0].key, p.way]));
   const PIECES = 6000, LONG = 16, STRIKE = 2.4, WHOLE = 4.7, LEAD = .3, PARTS = 2.4;
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 0;
 

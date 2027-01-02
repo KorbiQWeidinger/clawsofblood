@@ -4,21 +4,19 @@ namespace play
 test "every line in the game has its entrance, and there are no others" {
     // Plugged creatures bring their own, by their own count: after the last one there is nothing.
     let long: [u8; 65536] = [0; 65536]
-    for (family, many) in [(DRAGONS, 5u32), (SNAKES, 5), (LYNXES, 4)] {
+    let many: u32 = 5
+    for family in [OWLS, DRAGONS, SNAKES, LYNXES] {
         for n in 0..many { assert shader_text(PLUGGED + 16 * family + n, mut long) > 500 }
         assert shader_text(PLUGGED + 16 * family + many, mut long) == 0
     }
     for n in 0u32..2 {
-        let (dragon, snake, lynx) = ((kin(DRAGONS).shader)(n + 2), (kin(SNAKES).shader)(n + 2), (kin(LYNXES).shader)(n + 2))
-        assert snake != dragon && snake != lynx && dragon != lynx
+        let all = [(kin(family).shader)(n + 2) for family in [OWLS, DRAGONS, SNAKES, LYNXES]]
+        for i in 0..all.len() { for k in 0..i { assert all[i] != all[k] } }
     }
-    assert shader_text(200, mut long) == 0
+    assert shader_text(2, mut long) == 0 && shader_text(200, mut long) == 0
 }
 
 test "every line in the game has its departure, and they differ" {
-    let text: [u8; 8192] = [0; 8192]
-    assert shader_text(300, mut text) > 500
-    assert shader_text(301, mut text) == 0
-    let (dragon, snake) = ((kin(DRAGONS).shader)(4), (kin(SNAKES).shader)(4))
-    assert departure(0) != snake && departure(0) != dragon && snake != dragon
+    let (owl, dragon, snake) = ((kin(OWLS).shader)(4), (kin(DRAGONS).shader)(4), (kin(SNAKES).shader)(4))
+    assert owl.len() > 500 && owl != snake && owl != dragon && snake != dragon
 }

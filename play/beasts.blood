@@ -5,14 +5,18 @@
 /// those move who are no birds is in limbs.blood.
 namespace play
 
-/// The body of a form that is no owl, as its family tells it.
+/// The body of a form, as its family tells it.
 priv fn frame_of(form: u32) -> Option<hoozap_moves.Body> { (kin(family_of(form)).frame)(form) }
 
 /// Gives him the body of form `which`, where he is.
 pub fn dress(mut b: hoozap_moves.Bird, which: u32) {
     if which == b.form { return }
-    if family_of(which) == OWLS && family_of(b.form) == OWLS {
-        b.become(which)
+    if soars(family_of(which)) && soars(family_of(b.form)) {
+        // Who flies changes around his middle, who stands does so on his soles.
+        let lift = b.body().stand()
+        b.form = which
+        b.frame = frame_of(which)
+        if b.on == .Ground { b.y += (b.body().stand() - lift).to_f64() }
         return
     }
     let feet = b.y - b.body().stand().to_f64()
@@ -23,7 +27,7 @@ pub fn dress(mut b: hoozap_moves.Bird, which: u32) {
     b.bank = 0.0
     b.beating = false
     // Whoever has no wings stands where he is, or falls from there.
-    if winged(which) && b.on == .Air {} else if family_of(which) != OWLS { b.on = .Ground } else if b.on == .Ground { b.on = .Air }
+    if winged(which) && b.on == .Air {} else if walks(b) { b.on = .Ground } else if b.on == .Ground { b.on = .Air }
 }
 
 /// Where the middle of what he drags along behind him lies, seen from his own middle.
@@ -36,7 +40,7 @@ pub fn tail_of(b: hoozap_moves.Bird) -> math.Vec3 {
 
 /// Whether a form can fly in a biome (their numbers are in biomes/border). Everything that differs between those who can and
 /// those who can't asks here, so a new creature or biome only has to answer this.
-pub fn can_fly(form: u32, _biome: u32) -> bool { family_of(form) == OWLS || winged(form) }
+pub fn can_fly(form: u32, _biome: u32) -> bool { winged(form) }
 
 /// How much more a leap into the air costs him who has made `leaps` of them since he last stood somewhere: whoever can't fly
 /// where he is pays twice as much for each further one (Korbi, 31 December 2026).
@@ -46,8 +50,8 @@ pub fn dearer(b: hoozap_moves.Bird, leaps: u32) -> f32 {
     k
 }
 
-/// Whether he is no owl, so that [[Limbs]] move him, on his wings too if he has any.
-pub fn walks(b: hoozap_moves.Bird) -> bool { family_of(b.form) != OWLS }
+/// Whether [[Limbs]] move him, on his wings too if he has any, and not the flight of those who are at home in the air, see [[soars]].
+pub fn walks(b: hoozap_moves.Bird) -> bool { !soars(family_of(b.form)) }
 /// Whether he goes where the stick points, by those rules: on the ground, in the water and in a leap.
 pub fn afoot(b: hoozap_moves.Bird) -> bool { walks(b) && b.on != .Air }
 

@@ -1,0 +1,81 @@
+/// The owls in the game: Hoozap, Hoovolt and Thunderhoo. They are at home in the air and fly by the flight that everybody has in
+/// his [[hoozap_moves.Bird]], so they need no [[Gait]]. What only they have stands here: how their two dashes find a free way, when a
+/// wild one takes which attack, and their shaders. What the page has to know of them is in plug.ts beside this file, the
+/// creatures themselves are creatures/hoozap, creatures/hoovolt and creatures/thunderhoo.
+namespace play
+
+/// Their row in the one list, see kin.blood.
+pub fn hoozap() -> Kin {
+    Kin { facts: hoozap_moves.facts, plan: plan_owl, way_of: way_of_owl, shader: owl_shader, chooses: choose_in_flight, learns: false, ..plain(OWLS) }
+}
+
+/// Their shaders: the two halves their attacks are drawn with, the two they come into the world with, and the one they leave it with.
+fn owl_shader(n: u32) -> str { if n < 2 { hoozap_moves.bolt_shader(n) } else if n < 4 { hoozap_moves.birth_shader(n - 2) } else if n == 4 { hoozap_moves.death_shader() } else { "" } }
+
+/// Their own book says whom an attack of theirs is aimed at, see `Attack.plan_at` in creatures/hoozap/moves.
+fn plan_owl(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hoozap_moves.Wish, lives: [hoozap_moves.Life], kept: u32) -> hoozap_moves.Plan { a.plan_at(kind, b, wish, lives, kept) }
+
+/// So close to his target the free way may end: he keeps this far from the ground when he looks along it.
+const NEAR_ENOUGH: f32 = 4.5
+/// With so many metres before him he dives where he is asked to, though the way ends there.
+const ROOMY: f32 = 6.0
+
+/// Which way of `plan` he takes from `b`, and how many metres of it are free. A jump goes round what stands in the way, but
+/// not when it gets to its target before that, or nobody on the ground could be hit.
+fn way_of_owl(_m: Limbs, mut plan: hoozap_moves.Plan, b: hoozap_moves.Bird, mut _floor: Floor, wood: Wood, lives: [hoozap_moves.Life]) -> Option<(u64, f32)> {
+    if plan.kind == hoozap_moves.STORM_DIVE { return .Some(free_dive(plan, b, wood)) }
+    if plan.kind != hoozap_moves.THUNDER { return .Some(free_way(plan, b, wood)) }
+    let room: [f32; 4] = [plan.far; 4]
+    for i in 0..4 {
+        room[i] = wood.room(b, plan.ways[i], plan.far)
+        if room[i] >= hoozap_moves.JUMP { return .Some((i, room[i])) }
+        if i > 0 { continue }
+        for l in lives {
+            if l.who != plan.aimed { continue }
+            // Where the target stands there is room, so only what lies clearly before it is in the way.
+            let far = math.Vec3.new((l.x - b.x).to_f32(), (l.y - b.y).to_f32(), (l.z - b.z).to_f32()).length()
+            if room[0] > far - NEAR_ENOUGH { return .Some((0, std.f32.max(std.f32.max(room[0], far - 0.5), hoozap_moves.SHORT))) }
+        }
+    }
+    let k = hoozap_moves.best(room)
+    .Some((k, room[k]))
+}
+
+/// The same for a dive. It ends where there is still room to pull up. Without enough of it below him he takes the first
+/// flatter way that has some.
+priv fn free_dive(plan: hoozap_moves.Plan, b: hoozap_moves.Bird, wood: Wood) -> (u64, f32) {
+    let room: [f32; 4] = [0.0; 4]
+    for i in 0..4 {
+        let want = if i == 0 { plan.far } else { std.f32.min(plan.far, hoozap_moves.dive_reach(plan.ways[i])) }
+        room[i] = std.f32.min(wood.room(b, plan.ways[i], want), want)
+        if i == 0 && plan.aimed != 0 {
+            // Down to somebody close to the ground or a wall there is room as far as he himself is, if he does not leave until then.
+            if room[0] < plan.meets && room[0] > plan.meets - NEAR_ENOUGH && wood.open(b, plan.ways[0], plan.meets) { room[0] = plan.meets }
+            if room[0] >= std.f32.max(plan.meets - 2.0, hoozap_moves.DIVES) { return (0, room[0]) }
+            continue
+        }
+        if room[i] >= std.f32.min(want, ROOMY) { return (i, room[i]) }
+    }
+    let k: u64 = 1
+    for i in 0..4 { if room[i] > room[k] { k = i } }
+    (k, room[k])
+}
+
+/// The distances a wild one strikes from.
+const CLOSE: f32 = 3.5
+const STRIKES: f32 = 9.0
+/// How far to the side one may be to be struck at, as a cosine. A jump can be steered as far as that.
+const AHEAD_OF: f32 = 0.45
+
+/// The attack that fits where the other one will be when he has glowed, 0 for none. `k` is a die from 0 to 1.
+fn choose_in_flight(_set: [u32; 4], b: hoozap_moves.Bird, o: hoozap_moves.Bird, k: f32) -> u32 {
+    let to = lead(b, o, WIND)
+    let far = to.length()
+    let ahead = to.dot(b.way()) / std.f32.max(far, 0.1)
+    // Feathers from afar, now and then on the way to him. The other attacks when he is close.
+    if far > STRIKES + 2.0 && far < 24.0 { return if ahead > 0.9 && k < 0.12 { hoozap_moves.VOLLEY } else { 0 } }
+    if far > STRIKES { return 0 }
+    if far < 5.0 && k < 0.25 { return hoozap_moves.SHOCK }
+    if far < CLOSE || ahead < AHEAD_OF { return 0 }
+    if ahead > 0.85 && k > 0.85 { hoozap_moves.STRIKE } else { hoozap_moves.THUNDER }
+}

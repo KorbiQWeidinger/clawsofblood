@@ -1,0 +1,66 @@
+/// How a Hoozap comes into the world: lightning strikes out of the sky, and out of the ball of light it leaves he is knitted.
+/// The game gives the place and the time and draws both with the ribbons of play/look.blood (VESSEL_F). The entrances of all
+/// other creatures have the same uniforms.
+namespace hoozap_moves
+
+/// Sparks rise out of the ground around, whirl into a ball, and drift away once he is whole.
+const RISE_V: str = """
+#version 300 es
+precision highp float;
+uniform mat4 lens;
+// Where he appears, from the camera, and how high the picture is at one metre; the seconds since the birth began and when
+// lightning strikes; how high he is above the ground; his number.
+uniform vec4 heart, when; uniform vec3 tint;
+out float vK; out float vA; out float vZ; flat out float vHot; flat out vec3 vC;
+float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+vec3 at(float s,vec4 h){
+  float a=h.x*6.2832, t=s-when.y;
+  // Each has its own time to set out; the last ones arrive with the stroke.
+  float u=clamp((s-.9*h.y)/(when.y-.9*h.y),0.,1.), far=1.-u*u*(3.-2.*u), r=.42+(1.5+11.*h.z*h.z)*far; a+=7.*u*u+1.2*max(t,0.)*(1.-h.z*.6);
+  vec3 p=vec3(cos(a)*r,-when.z*pow(far,1.6)+(h.w-.5)*(.9+1.6*far*(1.-far)),sin(a)*r);
+  if(t>0.){ float up=h.y*2.-1.; p+=normalize(vec3(p.x,up*.8+.1,p.z)+1e-3)*mix(.5,3.4,h.z*h.z)*(1.-exp(-t*1.3)); p.y-=.10*t*t*h.w; }
+  return p;
+}
+void main(){
+  int c=gl_VertexID; vec2 k=vec2(c==1||c==3?1.:-1.,c>1?1.:0.); vK=k.x; float n=float(gl_InstanceID)+when.w; vec4 h=vec4(hash(vec2(n,1.)),hash(vec2(n,2.)),hash(vec2(n,3.)),hash(vec2(n,4.)));
+  float s=when.x, t=s-when.y, back=.05*(1.-k.y);
+  vec3 p=heart.xyz+at(max(0.,s-back),h), way=at(s,h)-at(max(0.,s-.03),h); float d=length(p);
+  float life=smoothstep(.9*h.y,.9*h.y+.5,s)*(t<0.?1.:exp(-t*mix(.45,1.7,h.y)))*(.65+.35*sin(s*(9.+20.*h.w)+n));
+  float wide=mix(.012,.040,h.w), w=max(wide,1.4*d/heart.w); vA=life*min(1.,wide/w*2.)*(.5+.5*k.y)*mix(.7,2.0,h.y); vHot=.4;
+  // His own light; once he is there, half of them take on the gold of his feathers.
+  vC=mix(tint,vec3(1.,.50,.13),step(.5,h.x)*smoothstep(.2,1.4,t));
+  p+=normalize(cross(way,p)+1e-5)*k.x*w*.5; gl_Position=lens*vec4(p,1.); vZ=gl_Position.w; if(life<.01) gl_Position=vec4(2.,2.,2.,1.);
+}
+"""
+
+/// Thin lightning that jumps from the ground and out of the air to the ball of light, and runs over him while he is knitted.
+const THREAD_V: str = """
+#version 300 es
+precision highp float;
+uniform mat4 lens; uniform vec4 heart, when; uniform vec3 tint;
+out float vK; out float vA; out float vZ; flat out float vHot; flat out vec3 vC;
+float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+const float LONG=16.;
+vec3 at(float i,float n,float f,vec4 h,float near){
+  float u=i/LONG, a=h.x*6.2832; vec3 from=near>0.?vec3(cos(a),h.y*1.6-.8,sin(a))*mix(.9,1.9,h.z):vec3(cos(a)*mix(1.,5.,h.z),-when.z,sin(a)*mix(1.,5.,h.z)), to=near>0.?vec3(cos(a+2.+h.w*2.)*.7,h.w*1.2-.6,sin(a+2.+h.w*2.)*.7):vec3(0.);
+  vec3 j=vec3(hash(vec2(i+f*7.,n)),hash(vec2(i+f*7.,n+31.)),hash(vec2(i+f*7.,n+67.)))-.5; float l=length(to-from);
+  return mix(from,to,u)+vec3(0.,sin(u*3.14159)*l*.12,0.)+j*l*mix(.15,.22,near)*smoothstep(0.,.15,u)*smoothstep(1.,.85,u);
+}
+void main(){
+  int c=gl_VertexID; vec2 k=vec2(c==1||c==3?1.:-1.,c>1?1.:0.); vK=k.x; float i=mod(float(gl_InstanceID),LONG), n=floor(float(gl_InstanceID)/LONG)+when.w, s=when.x, t=s-when.y;
+  // Each lives for a moment, then the next one jumps somewhere else.
+  float f=floor(s*mix(5.,9.,hash(vec2(n,9.)))+n*.37), near=step(0.,t); vec4 h=vec4(hash(vec2(f,n)),hash(vec2(f,n+3.)),hash(vec2(f,n+5.)),hash(vec2(f,n+7.)));
+  float often=near>0.?.75*smoothstep(2.6,.3,t):.10+.55*smoothstep(.4,when.y,s), on=step(h.w*.999,often)*fract(1.-(s*mix(5.,9.,hash(vec2(n,9.)))+n*.37));
+  vec3 a=heart.xyz+at(i,n,f,h,near), b=heart.xyz+at(i+1.,n,f,h,near), p=mix(a,b,k.y); float d=length(p), wide=near>0.?.016:.030, w=max(wide,1.3*d/heart.w);
+  vA=on*min(1.,wide/w*2.)*mix(2.2,1.1,near); vHot=.5; vC=tint; p+=normalize(cross(b-a,p)+1e-5)*k.x*w*.5; gl_Position=lens*vec4(p,1.); vZ=gl_Position.w; if(on<.01) gl_Position=vec4(2.,2.,2.,1.);
+}
+"""
+
+/// The two vertex shaders of his entrance: the sparks, and the threads of lightning.
+pub fn birth_shader(id: u32) -> str {
+    match id {
+        0 => RISE_V,
+        1 => THREAD_V,
+        _ => "",
+    }
+}

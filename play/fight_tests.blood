@@ -239,23 +239,6 @@ test "a shock hurts and pushes everyone around, and feathers all count" {
     assert f.all[0].me.health == before - 6
 }
 
-test "somebody who stands on the ground is no safer: a jump down at him takes the straight way" {
-    let tried: u32 = 0
-    for i in 0..60u32 {
-        let x = (i % 10).to_f64() * 9.0
-        let z = (i / 10).to_f64() * 9.0
-        let ground = height(x, z, SEA)
-        if ground < SEA + 3.0 || (height(x, z + 6.0, SEA) - ground).abs() > 0.6 || (height(x, z + 3.0, SEA) - ground).abs() > 0.6 { continue }
-        let b = hoozap_moves.Bird { x, y: ground.to_f64() + 4.0, z: z + 6.0, speed: 9.0 }
-        let life = Fighter { who: 5 }.life(hoozap_moves.Bird { x, y: ground.to_f64() + 0.8, z, speed: 0.0 }, hoozap_moves.Attack {})
-        let plan = first_attack(6, 1.0).plan(hoozap_moves.THUNDER, b, at_foe(b, hoozap_moves.Bird { x, y: life.y, z, speed: 0.0 }), [life])
-        let (k, room) = free_way(plan, b, Wood {}, [life])
-        assert plan.aimed == 5 && k == 0 && room > 4.0
-        tried += 1
-    }
-    assert tried > 3
-}
-
 test "a target pulls him round when nobody steers, and lets go of him at once when somebody does" {
     let b = hoozap_moves.Bird { x: 0.0, y: 40.0, z: 0.0 }
     let right = hoozap_moves.Bird { x: 15.0, y: 40.0, z: -5.0 }
@@ -819,9 +802,9 @@ test "every family of the game has a complete row in the one list" {
         if row.family != family { said.push("family $family is known in families.blood but has no row in kin.blood; "); continue }
         let first = family * 3
         let b = hoozap_moves.Bird { form: first }
-        // Whoever walks says how, and has a body of its own; an owl has neither.
+        // Whoever walks says how, and has a body of its own; who is at home in the air has neither.
         if walks(b) != (row.gait is .Some(_)) { said.push("family $family walks but its row says nothing of how, or the other way round; ") }
-        if ((row.frame)(first) is .Some(_)) != walks(b) { said.push("family $family needs a body in its row exactly if it is no owl; ") }
+        if ((row.frame)(first) is .Some(_)) != walks(b) { said.push("family $family needs a body in its row exactly if it walks; ") }
         // Its book answers for its own attacks, with numbers that fit a type.
         let of = form_of(first)
         if rules.family_of(of.number) != family { said.push("family $family has no forms of its own in form_of; ") }

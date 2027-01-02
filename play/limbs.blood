@@ -71,13 +71,12 @@ pub fn Floor.bears(mut floor: Floor, above: echospire.Above, x: f64, y: f32, z: 
 /// Which way of plan `p` he takes from `b`, and how many metres of it are free, or nothing when he can't begin it here. The
 /// dashes of those without wings lead over the ground, or up from it.
 pub fn Limbs.way_of(m: Limbs, mut p: hoozap_moves.Plan, b: hoozap_moves.Bird, mut floor: Floor, wood: Wood, lives: [hoozap_moves.Life]) -> Option<(u64, f32)> {
-    let .Some(g) = kin(family_of(b.form)).gait else { return .Some(free_way(p, b, wood, lives)) }
-    (g.way_of)(m, mut p, b, mut floor, wood, lives)
+    (kin(family_of(b.form)).way_of)(m, mut p, b, mut floor, wood, lives)
 }
 
 /// Makes them those of `b` where he is, if they are somebody else's or he was put somewhere else.
 pub fn Limbs.fit(mut m: Limbs, b: hoozap_moves.Bird) {
-    // An owl has no limbs of its own: what was somebody else's is put away.
+    // Who is at home in the air has no limbs of his own: what was somebody else's is put away.
     if kin(family_of(b.form)).gait is .Some(g) { (g.mirror)(mut m, b, hoozap_moves.Attack {}, 0.0) } else if m.form != b.form { m = Limbs { form: b.form } }
 }
 
@@ -102,7 +101,7 @@ pub fn Limbs.trail(mut m: Limbs, mut b: hoozap_moves.Bird, dt: f32) {
 /// How far his head is ahead of the middle of his body as it lies there, in metres.
 pub fn Limbs.trails(m: Limbs) -> math.Vec3 { if long_of(m.form) is .Some(l) { (l.trails)(m) } else { math.Vec3.new(0.0, 0.0, 0.0) } }
 
-/// Moves him by `dt` seconds. `a` is his latest attack. An owl flies by its own rules.
+/// Moves him by `dt` seconds. `a` is his latest attack. Who is at home in the air flies, see `Bird.step`.
 pub fn Limbs.step(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack, wish: hoozap_moves.Wish, near: hoozap_moves.Around, mut floor: Floor, wood: Wood, dt: f32) {
     let .Some(g) = kin(family_of(b.form)).gait else {
         b.step(wish, near, dt)
@@ -118,7 +117,7 @@ pub fn Limbs.follow(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Atta
     (g.follow)(mut m, mut b, a, dt)
 }
 
-/// How he holds himself: what the drawing of an owl gets from [[hoozap_moves.Pose]], here only which way he looks and that his
+/// How he holds himself: what the drawing of those who fly gets from [[hoozap_moves.Pose]], here only which way he looks and that his
 /// place is where he touches the ground.
 pub fn Limbs.pose(m: Limbs, mut p: hoozap_moves.Pose, b: hoozap_moves.Bird) {
     if long_of(b.form) is .Some(l) {

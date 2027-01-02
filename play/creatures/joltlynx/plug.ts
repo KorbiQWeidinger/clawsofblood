@@ -6,7 +6,7 @@ Plugs.add({
   forms: [{ key: 'joltlynx', name: 'Joltlynx', level: 1, unit: .30, large: 1, from: 'joltlynx', stage: 0, soles: 1.5, sizes: [59400, 18000, 7100], walks: true }],
   looks: [['Gold', 0], ['Silver', 1], ['Ember', 1], ['Night', 2], ['Snow', 3]].map(([name, rarity]) => ({ name: String(name), rarity: Number(rarity) })),
   element: 1,
-  way: { sparks: Plugs.shader(3, 2), count: 1300, threads: Plugs.shader(3, 3), many: 40, call: 'lynx.pounce', sky: false, strike: 'lynx.landing', lead: 0, gone: 300, dust: 500 },
+  way: { sparks: Plugs.shader(3, 2), count: 1300, threads: Plugs.shader(3, 3), many: 40, call: 'lynx.pounce', sky: false, strike: 'lynx.landing', lead: 0, gone: Plugs.shader(3, 4), dust: 500 },
   moves: [{ kind: 48, name: 'Spark Claws', place: 0, level: 1 }, { kind: 50, name: 'Tail Orb', place: 0, level: 5 }, { kind: 49, name: 'Branch Pounce', place: 1, level: 1 }],
   borrows: [3, 4, 7, 8],
   cries: { 48: 'lynx.claws', 49: 'lynx.pounce', 50: 'lynx.orb' },

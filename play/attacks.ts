@@ -5,14 +5,7 @@
 type AttackMove = { kind: number; name: string; place: number; level: number; /** The first form of its species that has it, if that is not the first of all. Mirrored in `open_to` in play/beasts.blood. */ form?: number };
 
 const Attacks = (() => {
-  const KEY = 'wildbeat.attacks', TYPES = ['Shot', 'Dash', 'Burst', 'Strike'], EACH = 16, ALL: AttackMove[] = [
-    { kind: 2, name: 'Feather Volley', place: 0, level: 1 }, { kind: 5, name: 'Static Feather', place: 0, level: 5 },
-    { kind: 1, name: 'Thunder Jump', place: 1, level: 1 }, { kind: 6, name: 'Storm Dive', place: 1, level: 10 },
-    { kind: 3, name: 'Storm Burst', place: 2, level: 1 }, { kind: 7, name: 'Static Shield', place: 2, level: 20 },
-    { kind: 4, name: 'Lightning Strike', place: 3, level: 1 }, { kind: 8, name: 'Chain Lightning', place: 3, level: 30 },
-    // The plugged creatures bring their own, see plugs.ts.
-    ...Plugs.all.flatMap(p => p.moves),
-  ], listeners: (() => void)[] = [];
+  const KEY = 'wildbeat.attacks', TYPES = ['Shot', 'Dash', 'Burst', 'Strike'], EACH = 16, ALL: AttackMove[] = Plugs.all.flatMap(p => p.moves), listeners: (() => void)[] = [];
   /** What a species has from the book of another one. Together with its own, the first of each type is what it begins with. */
   const BORROWS: Record<number, number[]> = Object.fromEntries(Plugs.all.flatMap(p => p.borrows ? [[p.family, p.borrows]] : [])), has = (species: number, kind: number) => Math.floor(kind / EACH) === species || !!BORROWS[species]?.includes(kind);
   // The device remembers it, for each species. Whoever falls back to a lower level has the first ones again until he is back up.

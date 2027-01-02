@@ -76,7 +76,7 @@ priv fn heard_attack(who: u32, form: u32, level: u32, w: [u32; 7]) -> Option<hoo
     let way = math.Vec3.new(sy * cu, su, -cy * cu)
     // A dive hits as hard as its way leads down. A step more, because the way was rounded.
     let finds = (w[0] >> 24) & 0x3f
-    if kind == hoozap_moves.STORM_DIVE { finds = std.num.min(finds, hoozap_moves.dive_force(way, far) + 1) }
+    if of.weak > 0 { finds = std.num.min(finds, hoozap_moves.dive_force(way, far) + 1) }
     let value = std.num.clamp((w[0] >> 16) & 0x7f, BEGINS[5], BEGINS[5] + all_in(level, 5))
     .Some(hoozap_moves.Heard { kind, of, scene: rules.Scene { site: std.num.min((w[0] >> 4) & 7, rules.SITES - 1) }, mark: who.to_u64() * 4294967296 + w[1].to_u64(), way, far, speed: widen(w[4] >> 16, 0.0, 65.535, 65535.0), aimed: w[2], might: value.to_f32() / BEGINS[5].to_f32(), missed: w[0] & 0x1000 != 0, walled: w[0] & 0x2000 != 0, more: [w[5], w[6]], finds })
 }
@@ -147,7 +147,7 @@ priv fn Other.begins(mut o: Other, h: hoozap_moves.Heard, me: u32, b: hoozap_mov
     // Whom it hit is known only there, so it counts as if it had hit.
     o.purse -= price * (1.0 - BACK)
     if h.aimed == me {
-        // A dash goes to where I will be when he comes by. One that says how fast it is tells when that is; the two without are the owls'.
+        // A dash goes to where I will be when he comes by. One that says how fast it is tells when that is; those without belong to who flies.
         let dash = h.of.place == hoozap_moves.DASH
         let plunges = dash && h.of.weak > 0
         let soon = if dash_of(h.kind) is .Some(d) { d.starts + std.f32.min(apart(b, o.bird), h.of.reach) / d.fast } else if plunges { hoozap_moves.dive_lands(h.far) } else { hoozap_moves.APART + hoozap_moves.GONE * 0.4 }

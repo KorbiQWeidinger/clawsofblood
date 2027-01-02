@@ -1,5 +1,5 @@
 // The menu, one screen: your creature with its values and its looks, and below that the few rows there are. Nothing
-// belongs here that Korbi has not asked for. The game goes on while it is open: Hoozap turns to you and
+// belongs here that Korbi has not asked for. The game goes on while it is open: your creature turns to you and
 // flies by himself. Every button works with a finger, a mouse, the keyboard and a controller,
 // because Look.glide moves the selection. A script loaded after this one adds a page of its own with `Menu.add`.
 
@@ -193,7 +193,7 @@ const Menu = (() => {
     build(page) {
       const link = (name: string, to: string) => { const e = document.createElement('a'); e.className = 'row on-to'; e.href = ROOT + to; e.innerHTML = '<b></b>'; e.firstElementChild!.textContent = name; return e; };
       page.append(pane(...pages.filter(p => p.under === 'settings' && p.says?.() !== '').map(p => { const b = row(p.says?.() ?? p.name, p.go ?? (() => go(p.key))); b.classList.add('on-to'); b.dataset.key = p.key; return b; }),
-        link('What beats what', 'assets/types/'), link('Assets', `assets/${WILD ? '' : 'creatures/hoozap/'}`)), pane(
+        link('What beats what', 'assets/types/'), link('Assets', `assets/${WILD ? '' : `creatures/${Forms.of(Beast.species(Collection.worn()) * 3).key}/`}`)), pane(
         toggle('Sound', () => !window.Sound?.muted, on => window.Sound?.mute(!on)),
         toggle('Show fps', () => fps, on => { fps = on; keep('wildbeat.fps', on); $('stats').hidden = !on; }),
         ...Together.on ? [toggle('Closest player', () => closest, on => { closest = on; keep('wildbeat.noclosest', !on); })] : [],
