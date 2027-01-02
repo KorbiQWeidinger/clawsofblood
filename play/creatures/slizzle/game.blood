@@ -610,7 +610,12 @@ priv fn burning(a: hoozap_moves.Attack, m: Limbs, c: hoozap_moves.Camera, who: u
     if rules.family_of_attack(a.kind) != SNAKES || a.time > a.of.lasts { return }
     let l = slizzle_moves.Lights {}
     // The latest one moves its owner; the others have let go of it.
-    if m.snake_does(a) { m.own.slizzle.act.show(m.own.slizzle.body, mut l) } else { fire(a, 1.0).show(snake_of(a, 1.0), mut l) }
+    if m.snake_does(a) {
+        let act = m.own.slizzle.act
+        // What spreads from her goes with her until it does, as the hit does.
+        if a.of.place == hoozap_moves.BURST { act.from = [a.from[0], a.from[1] - (if frame_of(a.form) is .Some(f) { f.stand().to_f64() } else { 0.0 }), a.from[2]] }
+        act.show(m.own.slizzle.body, mut l)
+    } else { fire(a, 1.0).show(snake_of(a, 1.0), mut l) }
     if l.n == 0 { return }
     all.push(l.n.to_f32())
     all.push(a.form.to_f32())
