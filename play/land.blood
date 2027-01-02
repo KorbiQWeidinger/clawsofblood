@@ -1,5 +1,6 @@
 /// The world as a creature meets it: how high the ground reaches, which way round a cliff or a trunk is free, what he bumps
-/// into, and how the air moves. The biomes themselves come from biomes/, and biomes/border says which of them lies where.
+/// into, and how the air moves. The biomes themselves come from biomes/, biomes/border says which of them lies where, and
+/// biomes.blood has a row for each with what it answers.
 namespace play
 
 /// From here down lies the mist between the islands of Voltwood. Nobody lives in it, but everybody can go there.
@@ -8,24 +9,6 @@ pub const SEA: f32 = -11.0
 const ROOF: [f32; 2] = [85.0, 125.0]
 /// How much room his body needs around it in the air. His wings give way.
 const GIRTH: f32 = 0.95
-
-/// The ground at a place outside Voltwood, with the water or the lava on it. What hangs over it is in [[Wood.above]].
-pub fn spot(biome: u32, x: f64, z: f64) -> rules.Spot {
-    match biome {
-        border.CORALMERE => coralmere.spot(x, z),
-        border.CINDERSCAR => cinderscar.spot(x, z),
-        border.RIMEFALL => rimefall.spot(x, z),
-        _ => echospire.spot(x, z),
-    }
-}
-priv fn summit(biome: u32) -> f32 {
-    match biome { border.CORALMERE => coralmere.SUMMIT, border.CINDERSCAR => cinderscar.SUMMIT, border.RIMEFALL => rimefall.SUMMIT, _ => echospire.SUMMIT }
-}
-
-/// How warm a biome is, see engine/rules/fare.blood.
-fn heat(biome: u32) -> u32 {
-    match biome { border.CORALMERE => coralmere.HEAT, border.CINDERSCAR => cinderscar.HEAT, border.RIMEFALL => rimefall.HEAT, border.ECHOSPIRE => echospire.HEAT, _ => rules.MILD }
-}
 
 /// The ground below somebody at height `y`. The sea and the lava count.
 pub fn under(x: f64, y: f64, z: f64) -> f32 {
@@ -81,31 +64,36 @@ const PILLAR: u32 = 1000
 /// The trunks around him, and the bridges and floating rocks he can stand on.
 pub struct Wood { pub all: Vec<Trunk> = [], pub above: echospire.Above = echospire.Above {}, plots: Vec<Plot> = [], roots: Vec<Vec<voltwood.Root>> = [] }
 
-/// A square of Echospire: what stands there and what hangs over it. Finding that out takes a few milliseconds, so it is kept, and
-/// new squares are looked at one after the other before he gets there, see [[Wood.ahead]].
-struct Plot { i: i64, j: i64, all: Vec<border.Pillar>, above: echospire.Above }
+/// A square of a biome where something hangs over the ground, see `hangs` in [[Land]]: what stands there and what hangs over it. Finding
+/// that out takes a few milliseconds, so it is kept, and new squares are looked at one after the other before he gets there,
+/// see [[Wood.ahead]].
+struct Plot { biome: u32, i: i64, j: i64, all: Vec<border.Pillar>, above: echospire.Above }
 const PLOT: f64 = 32.0
 
-priv fn Wood.plot(mut w: Wood, i: i64, j: i64) -> bool {
-    for p in w.plots { if p.i == i && p.j == j { return false } }
+priv fn Wood.plot(mut w: Wood, biome: u32, i: i64, j: i64) -> bool {
+    for p in w.plots { if p.i == i && p.j == j && p.biome == biome { return false } }
     let x = i.to_f64() * PLOT
     let z = j.to_f64() * PLOT
-    if border.within(border.ECHOSPIRE, x + PLOT * 0.5, z + PLOT * 0.5) < -40.0 { return false }
-    let above = echospire.above_in(x, z, x + PLOT, z + PLOT)
-    w.plots.push(Plot { i, j, all: echospire.pillars_in(above, x, z, x + PLOT, z + PLOT), above })
+    if border.within(biome, x + PLOT * 0.5, z + PLOT * 0.5) < -40.0 { return false }
+    let .Some(hangs) = land_of(biome).hangs else { return false }
+    let (above, all) = hangs(x, z, x + PLOT, z + PLOT)
+    w.plots.push(Plot { biome, i, j, all, above })
     true
 }
 
 /// Looks at one new square around him. Once in every step.
 pub fn Wood.ahead(mut w: Wood, x: f64, z: f64) {
-    if !border.OPEN || border.within(border.ECHOSPIRE, x, z) < -110.0 { return }
+    if !border.OPEN { return }
     let far = REACH + 26.0
-    for j in std.f64.floor((z - far) / PLOT).to_i64()..=std.f64.floor((z + far) / PLOT).to_i64() {
-        for i in std.f64.floor((x - far) / PLOT).to_i64()..=std.f64.floor((x + far) / PLOT).to_i64() { if w.plot(i, j) { return } }
+    for biome in border.ALL {
+        if land_of(biome).hangs is .None || border.within(biome, x, z) < -110.0 { continue }
+        for j in std.f64.floor((z - far) / PLOT).to_i64()..=std.f64.floor((z + far) / PLOT).to_i64() {
+            for i in std.f64.floor((x - far) / PLOT).to_i64()..=std.f64.floor((x + far) / PLOT).to_i64() { if w.plot(biome, i, j) { return } }
+        }
     }
 }
 
-/// The trunks of `new`, with what is already known of Echospire.
+/// The trunks of `new`, with the squares that are already known.
 pub fn Wood.renew(mut w: Wood, new: Wood) {
     w.all = new.all.clone()
     if w.roots.len() == 0 { w.roots = new.roots.clone() }
@@ -118,32 +106,29 @@ pub const REACH: f64 = 44.0
 /// What stands around a place in the other biomes.
 pub fn Wood.beyond(mut w: Wood, x: f64, z: f64) {
     if !border.OPEN || border.within(border.VOLTWOOD, x, z) > REACH.to_f32() + 60.0 { return }
-    if border.within(border.CORALMERE, x, z) > -70.0 {
-        for p in coralmere.pillars_in(x - REACH, z - REACH, x + REACH, z + REACH) { w.pillar(border.CORALMERE, p) }
+    for biome in border.ALL {
+        if biome == border.VOLTWOOD || border.within(biome, x, z) <= -70.0 { continue }
+        let land = land_of(biome)
+        if land.hangs is .Some(_) { w.hanging(biome, x, z) } else { for p in (land.pillars)(x - REACH, z - REACH, x + REACH, z + REACH) { w.pillar(biome, p) } }
     }
-    if border.within(border.CINDERSCAR, x, z) > -70.0 {
-        for p in cinderscar.pillars_in(x - REACH, z - REACH, x + REACH, z + REACH) { w.pillar(border.CINDERSCAR, p) }
+}
+/// The same for a biome where something hangs over the ground, from the squares that are kept.
+priv fn Wood.hanging(mut w: Wood, biome: u32, x: f64, z: f64) {
+    for j in std.f64.floor((z - REACH) / PLOT).to_i64()..=std.f64.floor((z + REACH) / PLOT).to_i64() {
+        for i in std.f64.floor((x - REACH) / PLOT).to_i64()..=std.f64.floor((x + REACH) / PLOT).to_i64() { let _ = w.plot(biome, i, j) }
     }
-    if border.within(border.RIMEFALL, x, z) > -70.0 {
-        for p in rimefall.pillars_in(x - REACH, z - REACH, x + REACH, z + REACH) { w.pillar(border.RIMEFALL, p) }
-    }
-    if border.within(border.ECHOSPIRE, x, z) > -70.0 {
-        for j in std.f64.floor((z - REACH) / PLOT).to_i64()..=std.f64.floor((z + REACH) / PLOT).to_i64() {
-            for i in std.f64.floor((x - REACH) / PLOT).to_i64()..=std.f64.floor((x + REACH) / PLOT).to_i64() { let _ = w.plot(i, j) }
+    let k: u64 = 0
+    while k < w.plots.len() {
+        let far = std.f64.max(((w.plots[k].i.to_f64() + 0.5) * PLOT - x).abs(), ((w.plots[k].j.to_f64() + 0.5) * PLOT - z).abs())
+        if far > REACH + 80.0 {
+            try { let _ = w.plots.remove(k)? } catch { std.NotFound { .. } => return }
+            continue
         }
-        let k: u64 = 0
-        while k < w.plots.len() {
-            let far = std.f64.max(((w.plots[k].i.to_f64() + 0.5) * PLOT - x).abs(), ((w.plots[k].j.to_f64() + 0.5) * PLOT - z).abs())
-            if far > REACH + 80.0 {
-                try { let _ = w.plots.remove(k)? } catch { std.NotFound { .. } => return }
-                continue
-            }
-            if far < REACH + PLOT * 0.5 {
-                w.above.add(w.plots[k].above)
-                for q in w.plots[k].all { w.pillar(border.ECHOSPIRE, q) }
-            }
-            k += 1
+        if far < REACH + PLOT * 0.5 && w.plots[k].biome == biome {
+            w.above.add(w.plots[k].above)
+            for q in w.plots[k].all { w.pillar(biome, q) }
         }
+        k += 1
     }
 }
 priv fn Wood.pillar(mut w: Wood, biome: u32, p: border.Pillar) {
@@ -510,11 +495,9 @@ pub fn Sky.near(mut s: Sky, x: f64, z: f64) {
             if s.cells.contains((i + a, j + b)) { continue }
             s.cells.push((i + a, j + b))
             if lift_in(i + a, j + b) is .Some(l) { s.all.push(l) }
-            // In Echospire the light below a floating rock carries him up to it.
+            // What else rises there belongs to the biome of that square.
             let (x0, z0) = ((i + a).to_f64() * CELL, (j + b).to_f64() * CELL)
-            if border.here(x0 + CELL * 0.5, z0 + CELL * 0.5) == border.ECHOSPIRE {
-                for p in echospire.floaters_in(x0, z0, x0 + CELL, z0 + CELL) { s.all.push(Lift { x: p.x, z: p.z, wide: echospire.floater_reach(p.shape) * p.size * 0.62, fast: 4.5, top: p.y }) }
-            }
+            for l in (land_of(border.here(x0 + CELL * 0.5, z0 + CELL * 0.5)).lifts)(x0, z0, x0 + CELL, z0 + CELL) { s.all.push(l) }
             if some { return }
         }
     }
@@ -541,12 +524,8 @@ pub fn Sky.air(s: Sky, x: f64, y: f64, z: f64, t: f64) -> math.Vec3 {
         let steep = hoozap_moves.sat((wall - here) / 7.0)
         up = std.f32.max(up, (1.2 + w) * steep * hoozap_moves.smooth(wall - 9.0, wall - 1.0, h) * (1.0 - hoozap_moves.smooth(wall + 6.0, wall + 22.0, h)))
     }
-    // The other biomes carry him too: Coralmere over its pale islands, Cinderscar over its lava.
-    let biome = border.here(x, z)
-    if biome == border.CORALMERE { up = std.f32.max(up, 3.2 * coralmere.rising(x, y, z)) }
-    if biome == border.CINDERSCAR { up = std.f32.max(up, cinderscar.rising(x, y, z)) }
-    if biome == border.RIMEFALL { up = std.f32.max(up, rimefall.rising(x, y, z)) }
-    if biome == border.ECHOSPIRE { up = std.f32.max(up, echospire.rising(x, y, z)) }
+    // The other biomes carry him too: Coralmere over its pale islands, Cinderscar over its lava, each as its row says.
+    up = std.f32.max(up, (land_of(border.here(x, z)).rising)(x, y, z))
     let still: f32 = 0.0
     for l in s.all {
         let dx = (x - l.x).to_f32()

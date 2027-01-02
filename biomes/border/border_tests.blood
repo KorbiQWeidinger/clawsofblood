@@ -47,14 +47,14 @@ test "it never jumps" {
 }
 
 test "every biome has its share, and the common ground lies above the sea" {
-    let n: [i64; 6] = [0; 6]
+    let n = Vec.filled(ALL.len() + 1, 0i64)
     for k in 0..6000i64 {
         let (x, z) = spread(k)
         n[biome_at(x, z).to_u64()] += 1
         let g = ground(x, z)
         assert g > 0.6 && g < 7.6
     }
-    for a in ALL { assert n[a.to_u64()] > 800 }
+    for a in ALL { assert n[a.to_u64()] > 4000 / ALL.len().to_i64() }
 }
 
 test "the common ground is no plate: it has knolls and flat country, and nowhere is it steep" {
@@ -67,4 +67,19 @@ test "the common ground is no plate: it has knolls and flat country, and nowhere
         assert (ground(x + 1.0, z) - g).abs() < 0.14 && (ground(x, z + 1.0) - g).abs() < 0.14
     }
     assert high > 300 && low > 2400
+}
+
+test "every biome has its look" {
+    // The browser counts the biomes from 1, and the shaders have room for seven: B[24] and three of B[25].
+    assert LOOKS.len() == ALL.len() && ALL.len() <= 7
+    for k in 0..LOOKS.len() {
+        let l = LOOKS[k]
+        assert ALL[k].to_u64() == k + 1 && l.biome == ALL[k]
+        for text in [l.unit, l.gives, l.shine, l.before, l.end, l.patch, l.paint, l.hands] { assert text != "" }
+        assert std.text.split(l.fill, "vec3 fill${l.biome}(vec3 n)").len() == 2 && std.text.split(l.far, "vec3 far${l.biome}(vec3 d)").len() == 2
+        // The way to its sun is as long as 1.
+        let long: f64 = 0.0
+        for text in l.from { let v = std.num.parse_f64(text)?; long += v * v }
+        assert (long - 1.0).abs() < 0.001 && l.bright > 0.0
+    }
 }

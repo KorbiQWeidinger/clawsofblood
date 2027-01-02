@@ -625,7 +625,7 @@
       window.Sound.keep?.('forest.fall', f && { metres: f.metres, pan: f.pan, strength: Math.min(1, .5 + f.width / 3) * own });
       window.Sound.keep?.('forest.wind', { strength: wind() / 1.3 * own });
       window.Sound.felt?.(own);
-      if (lands) { const far = (b: number) => { const s = lands.share(b); return s > .01 ? { strength: s } : null; }; window.Sound.keep?.('reef.surf', far(CORALMERE)); window.Sound.keep?.('cinder.lava', far(CINDERSCAR)); window.Sound.keep?.('fjord.wind', far(RIMEFALL)); window.Sound.keep?.('canyon.wind', far(ECHOSPIRE)); window.Sound.keep?.('canyon.crystals', lands.hear(ECHOSPIRE)); }
+      if (lands) for (const l of LANDS) { const s = lands.share(l.biome); if (l.sound) window.Sound.keep?.(l.sound, s > .01 ? { strength: s } : null); if (l.near) window.Sound.keep?.(l.near, lands.hear(l.biome)); }
     };
     const tick = (now: number) => {
       requestAnimationFrame(tick);

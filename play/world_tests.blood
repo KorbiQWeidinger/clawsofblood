@@ -53,10 +53,11 @@ test "the one world: brooks run and air rises in the forest around the start" {
 
 test "the one world: nothing stands on a border" {
     for (x, z, _, _) in on_borders() {
-        for p in coralmere.pillars_in(x - 3.0, z - 3.0, x + 3.0, z + 3.0) { assert border.biome_at(p.x, p.z) != border.CORALMERE }
-        for p in cinderscar.pillars_in(x - 3.0, z - 3.0, x + 3.0, z + 3.0) { assert border.biome_at(p.x, p.z) != border.CINDERSCAR }
-        for p in rimefall.pillars_in(x - 3.0, z - 3.0, x + 3.0, z + 3.0) { assert border.biome_at(p.x, p.z) != border.RIMEFALL }
-        for p in echospire.pillars_in(echospire.above_in(x - 3.0, z - 3.0, x + 3.0, z + 3.0), x - 3.0, z - 3.0, x + 3.0, z + 3.0) { assert border.biome_at(p.x, p.z) != border.ECHOSPIRE }
+        for biome in border.ALL {
+            let land = land_of(biome)
+            let all = if land.hangs is .Some(hangs) { hangs(x - 3.0, z - 3.0, x + 3.0, z + 3.0).1 } else { (land.pillars)(x - 3.0, z - 3.0, x + 3.0, z + 3.0) }
+            for p in all { assert border.biome_at(p.x, p.z) != biome }
+        }
         for p in voltwood.props_in(x - 3.0, z - 3.0, x + 3.0, z + 3.0) { assert border.biome_at(p.x, p.z) != border.VOLTWOOD }
     }
 }
@@ -90,9 +91,9 @@ test "the one world: he flies over every border, and never through the ground" {
 
 test "the one world: a new visit begins in every biome equally often, and there one can fly, stand and walk" {
     if !border.OPEN { return }
-    let n: [u32; 6] = [0; 6]
+    let n = Vec.filled(border.ALL.len() + 1, 0u32)
     for seed in 0..1000u32 { n[lot(seed).to_u64()] += 1 }
-    for a in border.ALL { assert n[a.to_u64()] > 150 }
+    for a in border.ALL { assert n[a.to_u64()].to_u64() > 750 / border.ALL.len() }
     let nobody: [f64; 0] = []
     for seed in 0..25u32 {
         let out: [f64; 4] = [0.0; 4]
@@ -165,7 +166,7 @@ test "the one world: beside a friend one appears wherever that one is, over firm
 /// A snake goes over every border one way, 1 to the east and -1 to the west. Both ways in one test take longer than a test may.
 priv fn crosses(way: f64) {
     let n: u64 = 0
-    let seen: [bool; 6] = [false; 6]
+    let seen = Vec.filled(border.ALL.len() + 1, false)
     for (x, z, _, _) in on_borders() {
         n += 1
         if n % 30 != 1 { continue }
@@ -188,7 +189,7 @@ priv fn crosses(way: f64) {
             seen[border.here(b.x, b.z).to_u64()] = true
         }
     }
-    if border.OPEN { assert seen[border.CORALMERE.to_u64()] && seen[border.CINDERSCAR.to_u64()] && seen[border.RIMEFALL.to_u64()] && seen[border.ECHOSPIRE.to_u64()] && seen[border.VOLTWOOD.to_u64()] }
+    if border.OPEN { for biome in border.ALL { assert seen[biome.to_u64()] } }
 }
 test "the one world: a snake crosses every border to the east, goes over lava, and no water keeps it" { crosses(1.0) }
 test "the one world: a snake crosses every border to the west, goes over lava, and no water keeps it" { crosses(-1.0) }
@@ -263,7 +264,7 @@ const FEET: [u32; 4] = [3, 4, 5, 9]
 
 test "the one world: whoever has feet crosses every border, and no sea and no lava keeps it" {
     let n: u64 = 0
-    let seen: [bool; 8] = [false; 8]
+    let seen = Vec.filled(border.ALL.len() + 1, false)
     for (x, z, _, _) in on_borders() {
         n += 1
         if n % 45 != 1 { continue }
@@ -448,7 +449,7 @@ test "the one world: a snake finds its way through Cinderscar from anywhere" {
 test "the one world: through a fire portal a snake passes over the land without falling, and comes out on it where the second ring stands" {
     if !border.OPEN { return }
     let still = hoozap_moves.Around { air: math.Vec3.new(0.0, 0.0, 0.0), ground: 0.0, ahead: [0.0; 6] }
-    let done: [u32; 6] = [0; 6]
+    let done = Vec.filled(border.ALL.len() + 1, 0u32)
     for q in 0..400u32 {
         let x = (voltwood.rnd(q.to_i64(), 5, 91).to_f64() - 0.5) * 3600.0
         let z = (voltwood.rnd(q.to_i64(), 9, 92).to_f64() - 0.5) * 3600.0
@@ -492,8 +493,7 @@ test "the one world: through a fire portal a snake passes over the land without 
         // In water and lava it lies deeper.
         assert near < 0.5 || lie(border.here(ring[0], ring[2]), ring[0], ring[2]).deep > 0.0
     }
-    let text = "${done[5]} ${done[1]} ${done[2]} ${done[3]} ${done[4]}"
-    for n in 1..6u64 { assert done[n] >= 3 || text == "" }
+    for biome in border.ALL { assert done[biome.to_u64()] >= 3 || "biome $biome: ${done[biome.to_u64()]}" == "" }
 }
 
 test "the one world: from the sea a dragon's dash skims the surface and it swims on, or it leaps out of it" {
@@ -576,4 +576,111 @@ test "the one world: snow and ice lie in Rimefall and nowhere else, and both car
         }
     }
     assert seen[rules.SNOWY.to_u64()] > 20 && seen[rules.ICY.to_u64()] > 5
+}
+
+/// One number out of many: every answer changes it, and so does their order.
+struct Sum { n: u64 = 1469598103934665603 }
+@overflow(wrap)
+fn Sum.take(mut s: Sum, v: u64) { s.n = (s.n ^ v) * 1099511628211 }
+fn Sum.add(mut s: Sum, v: f32) { s.take(v.to_bits().to_u64()) }
+fn Sum.yes(mut s: Sum, v: bool) { s.take(if v { 1 } else { 2 }) }
+
+/// Everything the game asks the land, added up around the middles of fields of a biome, far apart, and over the borders of them.
+fn answers(biome: u32) -> str {
+    let (land, air, wood, lives) = (Sum {}, Sum {}, Sum {}, Sum {})
+    let fields: u32 = 0
+    for k in 0..49i64 {
+        let at = border.field(k % 7 * 3 - 9, k / 7 * 4 - 12)
+        if at.biome != biome || fields == 4 { continue }
+        fields += 1
+        // Steps of a prime number of metres reach past the border on every side.
+        for q in 0..49i64 {
+            let (x, z) = (at.x + (q % 7 - 3).to_f64() * 263.0, at.z + (q / 7 - 3).to_f64() * 241.0)
+            let here = border.here(x, z)
+            land.take(here.to_u64())
+            for y in [-8.0f64, 3.0, 14.0, 41.0, 90.0] {
+                land.add(under(x, y, z))
+                land.yes(rock(x, y, z))
+                land.yes(bed(x, y, z))
+            }
+            for low in [-11.0f32, 5.0, 30.0] { land.add(height(x, z, low)) }
+            land.yes(too_deep(x, z))
+            land.take(heat(here).to_u64())
+            if here != border.VOLTWOOD {
+                let s = spot(here, x, z)
+                land.add(s.height)
+                land.add(s.depth)
+                land.take(s.kind.to_u64())
+                land.add(summit(here))
+            }
+            let h = habitat_at(x, z)
+            for n in [h.flown().to_u64(), h.walked().to_u64(), h.flyers, h.others] { lives.take(n) }
+            for seed in [5u32, 77, 300, 611] { for fly in [true, false] { lives.take((dweller(seed, x, z, fly) ?? 99).to_u64()) } }
+        }
+        for q in 0..9i64 {
+            let (x, z) = (at.x + (q % 3 - 1).to_f64() * 331.0, at.z + (q / 3 - 1).to_f64() * 307.0)
+            let (w, sky) = (Wood {}, Sky {})
+            w.ahead(x, z)
+            w.beyond(x, z)
+            wood.take(w.all.len())
+            for t in w.all { for v in [t.x.to_f32(), t.z.to_f32(), t.foot, t.tall, t.wide, t.top] { wood.add(v) } }
+            for i in 0..25 {
+                let (px, pz) = (x + (i % 5).to_f64() * 9.0 - 18.0, z + (i / 5).to_f64() * 9.0 - 18.0)
+                wood.add(w.above.top(px, 200.0, pz) ?? -1000.0)
+                wood.yes(w.taken(px, under(px, 90.0, pz) + 2.0, pz, 0.0, GIRTH))
+            }
+            for _ in 0..49 { sky.near(x, z) }
+            air.take(sky.all.len())
+            for l in sky.all { for v in [l.x.to_f32(), l.z.to_f32(), l.wide, l.fast, l.top] { air.add(v) } }
+            for y in [2.0f64, 12.0, 33.0, 60.0] {
+                let a = sky.air(x, y, z, 7.0)
+                for v in [a.x, a.y, a.z] { air.add(v) }
+            }
+        }
+    }
+    "${land.n} ${air.n} ${wood.n} ${lives.n}"
+}
+
+/// What [[answers]] says for each biome in the order of `border.ALL`: land, air, what stands and hangs there, and who lives there.
+const PINNED: [str; 5] = [
+    "13505053078230891578 11213268395143043807 7463154183335614698 996230565124119079",
+    "595728203230888783 3533890868935912181 18337652752486644501 16666683016033003267",
+    "18410687505152960971 500241465652424354 12466781298947385002 11499198504784477372",
+    "3760109002746523945 15785387935091896947 5711023794367973718 2027734136765578615",
+    "4461874041591724861 1226031233783581446 5695691598473258650 10626811313802213219",
+]
+/// For code that is moved and must leave the world as it is: `biomes/sums.js` proves that for what is seen, this for what the
+/// game is told. If the world was changed on purpose, or a new biome moved all fields, the new numbers it prints go into [[PINNED]].
+test "the one world: every biome answers the game as it did before" {
+    if !border.OPEN { return }
+    let said = ""
+    for i in 0..border.ALL.len() {
+        let now = answers(border.ALL[i])
+        if i >= PINNED.len() || now != PINNED[i] { said.push("    \"$now\", // biome ${border.ALL[i]}\n") }
+    }
+    assert said == ""
+}
+
+test "every biome of the world has a complete row in the one list" {
+    let said = ""
+    for biome in 0..64u32 {
+        let row = land_of(biome)
+        let listed = false
+        for known in border.ALL { if known == biome { listed = true } }
+        if !listed {
+            if row.biome != 0 { said.push("biome $biome has a row in biomes.blood but is not in border.ALL; ") }
+            continue
+        }
+        if row.biome != biome { said.push("biome $biome is in border.ALL but has no row in biomes.blood; "); continue }
+        if habitat(biome).lives.len() == 0 { said.push("nobody lives in biome $biome; ") }
+        // Voltwood is asked itself, see the top of biomes.blood.
+        if biome == border.VOLTWOOD { continue }
+        if row.summit <= NOWHERE { said.push("biome $biome does not say how high it gets; ") }
+        for k in 0..9i64 {
+            let top = (row.spot)((k % 3 - 1).to_f64() * 2310.0, (k / 3 - 1).to_f64() * 1970.0).top()
+            if top <= NOWHERE { said.push("biome $biome has no ground; "); break }
+            if top >= row.summit { said.push("the ground of biome $biome is higher than it says; "); break }
+        }
+    }
+    assert said == ""
 }

@@ -22,6 +22,7 @@ Stop after each step, show it (skill `check-look`) and wait for the verdict.
 7. **Air:** wind, mist, sky, weather. One wind for everything.
 8. **Speed** on Korbi's phone, with room left for a creature of about 100,000 triangles.
 9. **Sounds**, each when its thing is right: skill `add-sound`.
+10. **Into the game:** the list "To add a biome" in `docs/worlds.md`.
 
 ## Adding or changing one thing
 
