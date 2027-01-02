@@ -102,8 +102,8 @@ pub fn Hold.choose(mut h: Hold, b: hoozap_moves.Bird, all: [Seen], strikes_at: u
     }
 }
 
-/// Locks on to the one closest to the middle of the picture, or, with nobody in it, to the closest one who goes for the
-/// player. Locked on already, it lets go.
+/// Locks on to the one closest to the middle of the picture, or, with nobody in it, to the closest one nearby, first
+/// of those who go for the player. Locked on already, it lets go.
 pub fn Hold.lock(mut h: Hold, c: hoozap_moves.Camera, aspect: f32, all: [Seen]) {
     if h.locked {
         h.free_him()
@@ -114,7 +114,7 @@ pub fn Hold.lock(mut h: Hold, c: hoozap_moves.Camera, aspect: f32, all: [Seen]) 
         if !o.ready || o.hid || o.friend { continue }
         // Whoever is close counts more than somebody far behind him.
         let seen = o.far < LOCKS && c.sees(o.bird.x, o.bird.y, o.bird.z, aspect)
-        let off = if seen { c.beside(o.bird.x, o.bird.y, o.bird.z) + o.far / LOCKS } else if o.foe == PLAYER && o.far < TAKES { 100.0 + o.far } else { continue }
+        let off = if seen { c.beside(o.bird.x, o.bird.y, o.bird.z) + o.far / LOCKS } else if o.far < TAKES { (if o.foe == PLAYER { 100.0f32 } else { 200.0 }) + o.far } else { continue }
         if off >= best { continue }
         best = off
         h.free_him()

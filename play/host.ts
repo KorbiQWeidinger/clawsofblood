@@ -49,7 +49,7 @@ interface Window {
   const room = <A>(m: BloodModule, bytes: number) => { const p = m.blood_alloc(bytes, 16) >>> 0; if (!p) throw Error('out of memory'); return p as At<A>; };
   const /** Whose eggs lie in the nests. The page is not ready without him, so that nobody waits for what hatches. */ NESTS = Plugs.nests, YOUNG = (NESTS?.family ?? 0) * 3, modules = Promise.all([load<PlayModule>('play.wasm'), ...(NESTS ? [load(`${NESTS.forms[0].from}.wasm`)] : [])]), blood = load<DropsModule>('drops.wasm');
 
-  // Nothing on the screen explains the controls. They stand in the menu.
+  // How a move is done stands in the menu. On the screen are only the sticks and buttons of a touch screen, see sticks.ts.
   let started = false, clock = 0;
   const controls = Controls(canvas); Menu.begin(controls);
 
@@ -273,7 +273,7 @@ interface Window {
     for (const seed of met.keys()) { const b = rival(seed); if (!b || far(b) > PART) met.delete(seed); }
     foe.left -= dt;
     // The one the player has as his target keeps it.
-    const held = aim = Menu.isOpen ? 0 : x.play_target(id) >>> 0; const mine = held ? rival(held) : undefined;
+    const held = aim = Menu.isOpen ? 0 : x.play_target(id) >>> 0; const mine = held ? rival(held) : undefined, locked = held !== 0 && x.play_locked(id) > 0; Sticks.lit(locked); for (const r of rivals) labels.get(r.id)?.lock(locked && r.who === held);
     // Whoever is on his way to the player shows from afar on which side he comes.
     const comer = held || Menu.isOpen || state[2] >= 0 ? undefined : wild.filter(b => b.aims && b.gone < 0 && far(b) < COMES).sort((a, b) => far(a) - far(b))[0];
     // Whoever just fell keeps it while he falls apart, so that one sees what the last hit took.
@@ -298,7 +298,7 @@ interface Window {
     second.e.classList.toggle('on', !!other); if (other) { second.set(other.points, other.health, undefined, other.seed); second.e.classList.toggle('strikes', other.charge > 0); second.e.style.transform = place(other.numbers, other.at, other.seed); }
     const b = foe.left > -FADES && state[2] < 0 ? rival(foe.seed) : undefined, on = !!b && (b === fallen || b.seed === held || b.seed === comer?.seed || inside(b));
     if (!on) foe.left = Math.min(foe.left, -FADES); else { tell(b.points, b.health, b, b.seed); if ('form' in b) Collection.meet(Forms.species(b.form)); }
-    ring.classList.toggle('on', on && foe.left > 0); if (!on) return; ring.classList.toggle('human', 'person' in b); ring.classList.toggle('locked', b.seed === held && x.play_locked(id) > 0); ring.classList.toggle('strikes', !('person' in b) && b.aims && b.charge > 0);
+    ring.classList.toggle('on', on && foe.left > 0); if (!on) return; ring.classList.toggle('human', 'person' in b); ring.classList.toggle('locked', locked && b.seed === held); ring.classList.toggle('strikes', !('person' in b) && b.aims && b.charge > 0);
     ring.style.transform = place(b.numbers, b.at, b.seed);
   };
   // A yellow light on a short piece of the picture's edge shows the way to the closest player, as on a compass: at the top he is
