@@ -1,0 +1,101 @@
+/// The journey: whoever beats somebody walks on in that body, through one land after the other, with the chicks on his back, and
+/// more and more others come along.
+namespace trailer
+
+/// A way through a land: it begins at `x`, `z` in the world at the height `y`, and `yaw` is where it leads.
+@derive(Copy)
+pub struct Way { pub x: f64, pub z: f64, pub yaw: f32, pub y: f32 }
+/// Coralmere, Cinderscar, Rimefall, the canyons of Echospire and the plain above them.
+pub const WAYS: [Way; 5] = [
+    Way { x: 1513.9, z: -374.9, yaw: 6.17, y: 0.0 }, Way { x: 260.0, z: 875.0, yaw: 4.7124, y: 6.44 },
+    Way { x: -353.0, z: -1429.0, yaw: 0.69, y: 0.28 }, Way { x: 1159.0, z: -1495.0, yaw: 0.538, y: 1.1 },
+    Way { x: 1445.0, z: -1250.0, yaw: 6.018, y: 41.2 },
+]
+/// A place on it in metres from [[HOME]]: so far to the right of it, so high above its beginning, and so far along.
+pub fn Way.at(w: Way, right: f32, up: f32, along: f32) -> math.Vec3 {
+    let (s, c) = std.f32.sin_cos(w.yaw)
+    math.Vec3.new((w.x - HOME[0]).to_f32() + s * along + c * right, w.y - HOME[1].to_f32() + up, (w.z - HOME[2]).to_f32() - c * along + s * right)
+}
+
+/// The same with the height above whatever ground is there, as a [[Cue]] on the ground has it.
+fn Way.over(w: Way, right: f32, up: f32, along: f32) -> math.Vec3 { let p = w.at(right, 0.0, along)
+    math.Vec3.new(p.x, up, p.z) }
+
+/// Who leads through each of them, counted among the travellers, and who comes along.
+const LEADS: u64 = 4
+const GREAT: u64 = 14
+/// Seed, size and form.
+fn traveller(i: u64) -> (u32, f32, u32) {
+    [
+        // Tsunagon, Infernaconda, Howlstice, Ramolith.
+        (0u32, 1.0f32, 5u32), (0, 1.0, 8), (0, 1.0, 20), (0, 1.0, 25),
+        (0, 1.0, 3), (2, 0.8, 3), (0, 1.0, 6), (3, 0.8, 6), (0, 1.0, 18), (4, 0.8, 18), (0, 1.0, 24), (2, 0.8, 24), (0, 1.0, 27), (1, 1.0, LYNX)
+        (0, GREATNESS, 28),
+    ][i]
+}
+const GREATNESS: f32 = 13.0
+/// How far behind the leader each of the others goes, how far to the right, and in which land it joins them.
+const BEHIND: [[f32; 3]; 10] = [
+    [4.6, 1.5, 0.0], [5.8, -1.3, 0.0], [5.6, 2.4, 1.0], [6.8, -2.3, 1.0], [5.0, -1.9, 2.0],
+    [7.4, 1.2, 2.0], [4.4, 2.3, 3.0], [6.4, 0.1, 3.0], [8.4, -3.0, 3.0], [8.9, 2.9, 3.0],
+]
+/// How far behind the leader's middle each chick sits on his back, how far to the right and how high, for each of the four bodies.
+const SEATS: [[[f32; 3]; 3]; 4] = [
+    [[-0.10, 0.0, 0.92], [0.32, 0.12, 0.85], [0.70, -0.08, 0.72]], [[1.3, 0.0, -0.30], [1.9, 0.05, -0.32], [2.5, 0.0, -0.34]],
+    [[0.10, 0.0, 0.62], [0.50, 0.08, 0.60], [0.85, -0.05, 0.58]], [[0.00, 0.0, 0.42], [0.45, 0.1, 0.40], [0.88, -0.05, 0.36]],
+]
+/// How fast they go, in metres a second.
+const PACES: [f32; 5] = [3.4, 4.2, 4.6, 3.0, 2.6]
+
+/// Which land it is after `t` seconds, since when, and who leads there.
+fn stage_of(t: f32) -> (u64, f32, u64) {
+    if t < FIRE { (0, WATER, 0) } else if t < ICE { (1, FIRE, 1) } else if t < STONE { (2, ICE, 2) } else if t < HERD { (3, STONE, 3) } else { (4, HERD, 3) }
+}
+/// In each of the first four lands he first meets whoever lives there, and beats him in the body he has. So many seconds later he goes on in the new one.
+pub const MEETS: f32 = 2.0
+/// How far along the way the leader is.
+pub fn walked(t: f32) -> f32 { let (land, since, _) = stage_of(t)
+    4.0 + PACES[land] * (t - since - if land < 4 { MEETS } else { 0.0 }) }
+
+/// One attack of the journey: who strikes whom with what, when it begins, how much of it has passed by then, and when it hits.
+@derive(Copy)
+pub struct Blow { pub at: f32, pub by: u64, pub to: u64, pub kind: u32, pub gone: f32 = 0.0, pub hits: f32 }
+/// Spark against water, water against fire, fire against ice, ice against stone. The last one is thrown at what stands in their way.
+pub const BLOWS: [Blow; 5] = [
+    Blow { at: WATER + 0.10, by: WORN, to: TRAVELLERS, kind: 50, hits: WATER + 0.66 }, Blow { at: FIRE + 0.02, by: TRAVELLERS, to: TRAVELLERS + 1, kind: 19, gone: 0.10, hits: FIRE + 0.85 },
+    Blow { at: ICE + 0.02, by: TRAVELLERS + 1, to: TRAVELLERS + 2, kind: 38, gone: 0.60, hits: ICE + 0.95 }, Blow { at: STONE + 0.02, by: TRAVELLERS + 2, to: TRAVELLERS + 3, kind: 99, hits: STONE + 0.75 },
+    Blow { at: GIANT + 2.6, by: TRAVELLERS + 3, to: TRAVELLERS + GREAT, kind: 132, hits: GIANT + 3.6 },
+]
+/// Where the two stand: he at the beginning of the way, the other one that far before him.
+const APART: [f32; 4] = [5.6, 7.4, 8.4, 6.0]
+
+fn travels(i: u64, t: f32) -> Cue {
+    if t < WATER || t > TITLE + 0.2 { return AWAY }
+    let (land, since, lead) = stage_of(t)
+    let w = WAYS[land]
+    if land < 4 && t < since + MEETS {
+        if i == BLOWS[land].by { return Cue { place: w.over(0.0, 0.0, 4.0), ground: true, turn: w.yaw, keeps: true } }
+        if i == BLOWS[land].to { return Cue { here: t < BLOWS[land].hits + 0.9, place: w.over(0.0, 0.0, 4.0 + APART[land] - 0.5 * (t - since)), ground: true, turn: w.yaw + 3.0, keeps: true } }
+        return AWAY
+    }
+    let on = walked(t)
+    if i == BRAVE || i == HUNGRY || i == SMALLEST {
+        // The smallest sits in front.
+        let s = SEATS[lead][SMALLEST - i]
+        return Cue { place: w.over(s[1], s[2], on - s[0]), on: .Some(TRAVELLERS + lead), turn: w.yaw }
+    }
+    if i < TRAVELLERS { return AWAY }
+    let k = i - TRAVELLERS
+    if k < LEADS { return Cue { here: k == lead, place: w.over(0.0, 0.0, on), ground: true, turn: w.yaw } }
+    if k == GREAT { return Cue { here: t >= GIANT, place: w.over(0.0, -11.0 * (1.0 - hoozap_moves.smooth(GIANT + 0.4, GIANT + 2.4, t)), walked(GIANT) + 36.0), ground: true, turn: w.yaw + 3.0, keeps: true } }
+    let b = BEHIND[k - LEADS]
+    let sway = 0.35 * std.f32.sin(t * 0.7 + 2.0 * i.to_f32())
+    Cue { here: land.to_f32() >= b[2], place: w.over(b[1] + sway, 0.0, on - b[0]), ground: true, turn: w.yaw }
+}
+
+test "the way of a land leads where it says" {
+    let w = WAYS[1]
+    let d = w.at(0.0, 0.0, 2.0).sub(w.at(0.0, 0.0, 0.0))
+    assert (d.length() - 2.0).abs() < 0.001 && (std.f32.atan2(d.x, -d.z) - std.f32.atan2(std.f32.sin(w.yaw), std.f32.cos(w.yaw))).abs() < 0.01
+    assert w.at(1.0, 0.0, 0.0).sub(w.at(0.0, 0.0, 0.0)).dot(d).abs() < 0.01
+}

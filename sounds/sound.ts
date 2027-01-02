@@ -14,12 +14,20 @@
 //       metres, pan as above
 //       null instead of { ... } when there is none near
 //
+//   Sound.film('trailer', 3.2)            the sound of a film: call it for every picture, with the second it shows, or null while
+//                                         there is none. Returns the second that is heard, or null while nothing is. The first
+//                                         call may bring what a narrator says over it, see `SoundSaid`.
+//
 //   Sound.mute(true)                      silence, as the button and the M key do it
 //
-// Which sound belongs to what is decided in one place, `Sound.events`, `Sound.lasting` and `Sound.scenes` below.
-// Browsers allow sound only after a tap, a click or a key. Until then nothing is calculated. All calculating happens in
+// Which sound belongs to what is decided in one place, `Sound.events`, `Sound.lasting`, `Sound.scenes` and `Sound.films` below.
+// Browsers allow sound only after a tap, a click or a key. Until then only a film's sound is calculated. All calculating happens in
 // workers, so a page only pays for starting a sound. The mute button and the M key belong to this script.
-type SoundOrder = { id: number; strength: number; metres: number; seed: number; rate: number };
+/** What a narrator says over a sound: the address of Spitblood's module (sounds/spitblood), how he sounds as `spit_style` takes it, and the lines with the second each begins at. */
+type SoundSaid = { voice: string; style: readonly number[]; lines: readonly (readonly [at: number, text: string])[] };
+/** The doors of Spitblood's module that are used here. */
+type SpitbloodModule = BloodModule & { spit_open(): number; spit_style(id: number, numbers: number, n: number): number; spit_push(id: number, text: number, n: number, last: number): number; spit_next(id: number): number; spit_samples(id: number, out: number, n: number): number };
+type SoundOrder = { id: number; strength: number; metres: number; seed: number; rate: number; said?: SoundSaid };
 type SoundMade = { left: Float32Array<ArrayBuffer>; right: Float32Array<ArrayBuffer>; ms: number };
 type SoundHow = { strength?: number; metres?: number; pan?: number; wait?: boolean };
 type SoundEvent = {
@@ -132,7 +140,10 @@ var Sound = (() => {
     'canyon.wind': { id: 64, when: 'Wind in the canyons, louder in a gust', level: .6, strength: 0, reach: 70 },
     'canyon.crystals': { id: 65, when: 'Near large crystals', level: .5, strength: 1, reach: 45 },
   };
+  /** One piece for a whole film, see `film`. */
+  const films: Record<string, { id: number; when: string; level: number; later?: boolean }> = { trailer: { id: 76, when: 'The trailer', level: 1 } };
   const scenes: Record<string, SoundScene> = {
+    film: {},
     forest: { id: 3, when: 'Exploring the forest', level: .6, often: { event: 'forest.owl', from: 35, to: 90, metres: [50, 160] } },
     fjord: { often: { event: 'fjord.ice', from: 12, to: 40, metres: [50, 260] } },
     hoozap: { often: { event: 'hoozap.idle', from: 18, to: 45 } },
@@ -146,19 +157,34 @@ var Sound = (() => {
     const x = (await WebAssembly.instantiate(Uint8Array.from(atob(text), c => c.charCodeAt(0)), {})).instance.exports as unknown as SoundsModule;
     if (x.__wasm_call_ctors) x.__wasm_call_ctors();
     let at = 0 as At<Float32Array>, held = 0;
-    return (o: SoundOrder): SoundMade => {
+    /** Each line, spoken by Spitblood, without the silence around it. */
+    const spoken = async ({ voice, style, lines }: SoundSaid) => {
+      const answer = await fetch(voice, { signal: AbortSignal.timeout(15000) }); if (!answer.ok) throw Error(`the narrator is gone: ${answer.status}`);
+      const s = (await WebAssembly.instantiate(await answer.arrayBuffer(), {})).instance.exports as unknown as SpitbloodModule; s.__wasm_call_ctors?.();
+      const put = (b: Uint8Array) => { const p = s.blood_alloc(b.length, 16) >>> 0; new Uint8Array(s.memory.buffer, p, b.length).set(b); return p; };
+      return lines.map(([second, text]) => {
+        const id = s.spit_open(), t = new TextEncoder().encode(text), all: number[] = []; s.spit_style(id, put(new Uint8Array(new Float32Array(style).buffer)), style.length); s.spit_push(id, put(t), t.length, 1);
+        for (let n; n = s.spit_next(id);) { const p = s.blood_alloc(n * 4, 16) >>> 0; s.spit_samples(id, p, n); for (const v of new Float32Array(s.memory.buffer, p, n)) all.push(v); }
+        const loud = (v: number) => Math.abs(v) > .01, last = all.findLastIndex(loud); return [second, new Float32Array(all.slice(Math.max(0, all.findIndex(loud) - 480), last + 2400))] as const;
+      });
+    };
+    return async (o: SoundOrder): Promise<SoundMade> => {
       const start = performance.now(), size = x.sounds_room(o.id, o.rate) * 2;
       if (size > held) { at = (x.blood_alloc(size * 4, 16) >>> 0) as At<Float32Array>; held = size; }
       if (!at) throw Error('out of memory');
       const n = x.sounds_render(o.id, o.strength, o.metres, o.seed, o.rate, at, size);
       if (!n) throw Error(`sound ${o.id} was refused`);
+      // Without the narrator the film still has its music.
+      if (o.said) try {
+        for (const [second, v] of await spoken(o.said)) { const p = (x.blood_alloc(v.length * 4, 16) >>> 0) as At<Float32Array>; if (!p) throw Error('out of memory'); new Float32Array(x.memory.buffer, p, v.length).set(v); x.sounds_speak(p, v.length, second, n, o.rate, at, size); }
+      } catch (e) { console.error('narrator', e); }
       const side = (k: number) => new Float32Array(x.memory.buffer as ArrayBuffer, at + k * n * 4, n).slice();
       return { left: side(0), right: side(1), ms: performance.now() - start };
     };
   };
   /** A worker of its own that calculates sounds one after the other. */
   const workshop = () => {
-    const code = `const ready=(${craft})(${JSON.stringify(WASM)});onmessage=async e=>{try{const r=(await ready)(e.data);postMessage(r,[r.left.buffer,r.right.buffer])}catch(e){postMessage({error:e.message})}}`;
+    const code = `const ready=(${craft})(${JSON.stringify(WASM)});onmessage=async e=>{try{const r=await(await ready)(e.data);postMessage(r,[r.left.buffer,r.right.buffer])}catch(e){postMessage({error:e.message})}}`;
     const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' })), w = new Worker(url);
     const waiting: { done: (m: SoundMade) => void; no: (e: Error) => void }[] = [];
     w.onmessage = e => { const f = waiting.shift()!; if (e.data.error) f.no(Error(e.data.error)); else f.done(e.data); };
@@ -186,8 +212,8 @@ var Sound = (() => {
     return { audio, out };
   };
   /** Hands over a finished sound in small portions, so that even minutes of music never hold up a frame. */
-  const buffer = async (m: SoundMade) => {
-    const { audio } = speakers(), n = m.left.length, PORTION = 1 << 18, b = audio.createBuffer(2, n, audio.sampleRate);
+  const buffer = async (m: SoundMade, rate = speakers().audio.sampleRate) => {
+    const { audio } = speakers(), n = m.left.length, PORTION = 1 << 18, b = audio.createBuffer(2, n, rate);
     for (let at = 0; at < n; at += PORTION) {
       b.copyToChannel(m.left.subarray(at, at + PORTION), 0, at); b.copyToChannel(m.right.subarray(at, at + PORTION), 1, at);
       if (at + PORTION < n) await new Promise(r => setTimeout(r, 20));
@@ -206,6 +232,8 @@ var Sound = (() => {
     begin();
     const it = events[name];
     if (!it) return complain(`there is no event "${name}"`);
+    // All that happens in a film is in its own sound.
+    if (place === 'film') return;
     if (!allowed()) { if (how.wait && !muted) postponed.set(name, how); return; }
     // Never more than a few at once: on a phone, sound must not get in the way of the picture.
     // One further away never holds back a closer one.
@@ -254,6 +282,7 @@ var Sound = (() => {
     const it = lasting[name];
     if (!it) return complain(`there is no lasting sound "${name}"`);
     if (it.later || !allowed()) return;
+    if (place === 'film') how = null;
     const k = kept[name], metres = how?.metres ?? 0, near = how ? Math.max(0, 1 - metres / it.reach) : 0, strength = Math.max(0, Math.min(1, how?.strength ?? 1));
     if (!k) {
       if (!near) return;
@@ -279,6 +308,34 @@ var Sound = (() => {
     source.buffer = b; source.loop = true; gain.gain.value = 0; dull.type = 'lowpass'; dull.frequency.value = 2000; dull.Q.value = -3;
     source.connect(dull).connect(gain).connect(side).connect(out); source.start();
     return { source, gain, dull, side, set: 0 };
+  };
+
+  // The sound of a film is calculated as soon as it is asked for, unless it is muted. Nobody waits for it: it joins in where the film is.
+  const FILM_RATE = 48000, rolls: Record<string, { whole?: AudioBuffer; source?: AudioBufferSourceNode; gain?: GainNode; from: number }> = {};
+  /** Lets it fade, so that an echo is not cut off. While nothing is heard it ends at once, or it would be heard later. */
+  const fade = (r: (typeof rolls)[string]) => {
+    const now = audio!.currentTime; if (allowed()) { r.gain?.gain.setTargetAtTime(0, now, .35); r.source?.stop(now + 2); } else { r.source?.stop(); r.gain?.disconnect(); }
+    r.source = r.gain = undefined;
+  };
+  const film = (name: string, at: number | null, said?: SoundSaid): number | null => {
+    begin();
+    const it = films[name]; if (!it) { complain(`there is no film "${name}"`); return null; }
+    let roll = rolls[name];
+    if (!roll) {
+      if (muted) return null;
+      const own = workshop(); roll = rolls[name] = { from: 0 };
+      // Nothing keeps the numbers themselves once the browser has them: they are large.
+      own.make({ id: it.id, strength: 1, metres: 0, seed: 1, rate: FILM_RATE, said }).finally(own.close).then(m => buffer(m, FILM_RATE)).then(b => { roll.whole = b; }, complain);
+    }
+    if (!allowed() || at === null) { if (roll.source) fade(roll); return null; }
+    if (!roll.whole) return null;
+    const { audio, out } = speakers(), heard = audio.currentTime - roll.from;
+    // The picture follows it, so only somebody who goes back, or far ahead, hears it from another place.
+    if (roll.source && heard > at - .3 && heard < at + 3) return heard;
+    if (roll.source) fade(roll);
+    const source = roll.source = audio.createBufferSource(), gain = roll.gain = audio.createGain();
+    source.buffer = roll.whole; gain.gain.value = it.level; source.connect(gain).connect(out); source.onended = () => gain.disconnect();
+    source.start(0, at); roll.from = audio.currentTime - at; return at;
   };
 
   // How much of the place is felt, 0 to 1: where another one takes over, less is heard now and then.
@@ -357,5 +414,5 @@ var Sound = (() => {
     document.addEventListener('visibilitychange', settle);
   };
 
-  return { events, lasting, scenes, play, prepare, keep, scene, felt, mute, workshop, speakers, buffer, get muted() { return muted; }, get music() { return !!music; } };
+  return { events, lasting, films, scenes, film, play, prepare, keep, scene, felt, mute, workshop, speakers, buffer, get muted() { return muted; }, get music() { return !!music; } };
 })();

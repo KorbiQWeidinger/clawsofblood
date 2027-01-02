@@ -1,0 +1,25 @@
+/// Fights that are staged, for the trailer: the same numbers that the plugged creatures ask the game for to draw their attacks (see
+/// `attacks` in plugs.ts), but for somebody who is in no game.
+namespace play
+
+/// Somebody in the middle of an attack.
+pub struct Stunt { pub seed: u32, pub bird: hoozap_moves.Bird, pub limbs: Limbs, pub attack: hoozap_moves.Attack }
+
+/// Writes what `family` draws of it from this camera, and whose it is. Returns how many attacks that are, 0 or 1.
+pub fn Stunt.shown(s: Stunt, family: u32, c: hoozap_moves.Camera, mut out: [f32], mut whose: [u32]) -> u32 {
+    let all: Vec<f32> = []
+    let looks: Vec<u32> = []
+    let (a, b) = (s.attack, s.bird)
+    match family {
+        LYNXES => jolting(a, b, c, s.seed, mut all, mut looks),
+        DRAGONS => pouring(a, b, c, s.seed, mut all, mut looks),
+        SNAKES => burning(a, s.limbs, c, s.seed, mut all, mut looks),
+        WOLVES => freezing(a, b, false, c, s.seed, mut all, mut looks),
+        RAMS => stoning(a, c, s.seed, mut all, mut looks),
+        _ => {},
+    }
+    if looks.len() == 0 || all.len() > out.len() || whose.len() == 0 { return 0 }
+    for i in 0..all.len() { out[i] = all[i] }
+    whose[0] = looks[0]
+    1
+}

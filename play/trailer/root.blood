@@ -1,0 +1,214 @@
+/// The doors of the trailer: a film that is played, not recorded. The page opens one, lets it go on and reads what to draw.
+/// cast.blood says who is where, camera.blood from where that is seen, stage.blood how the bodies follow.
+namespace trailer
+
+/// What [[see]] writes: first what holds for the whole picture, then the two attacks, then everybody who is in it.
+/// Mirrored in trailer.ts.
+const HEAD: u64 = 56
+const STRUCK: u64 = 28
+const EACH: u64 = 92
+/// Behind them those with a long body: which of the drawn it is, and how it lies there, see `Long` in play/kin.blood.
+const LONGS: u64 = 3
+const LONG: u64 = 116
+pub const VIEW: u64 = HEAD + 2 * STRUCK + ALL * EACH + LONGS * LONG
+
+@export("trailer_open")
+pub fn open() -> u64 {
+    match std.hot.try_box_new(Stage.new()) {
+        .Ok(id) => id,
+        .Err(_) => 0,
+    }
+}
+@export("trailer_end")
+pub fn end(id: u64) { let _ = std.hot.box_drop<Stage>(id) }
+/// Lets it go on and returns how many seconds it has been running.
+@export("trailer_go")
+pub fn go(id: u64, dt: f32) -> f32 { std.hot.try_with_box_mut<Stage, f32>(id) { mut s => { s.go(dt)
+    s.t } } ?? 0.0 }
+/// How far the story is at that second of the film, see clock.blood: the forest keeps its time.
+@export("trailer_story")
+pub fn clock_of(t: f32) -> f32 { story(t) }
+/// A shader of the game, by its number there, or one of the film's own, from 500 on.
+@export("trailer_shader")
+pub fn shader(id: u32, mut out: [u8]) -> u32 {
+    let text = std.bytes.of_str(if id >= OWN && id < play.PLUGGED { own_shader(id - OWN) } else if id >= play.PLUGGED { (play.kin((id - play.PLUGGED) / 16).shader)((id - play.PLUGGED) % 16) } else { play.shader(id) })
+    if text.len() > out.len() { return 0 }
+    for i in 0..text.len() { out[i] = text[i] }
+    text.len().to_u32()
+}
+
+/// What the plugged creatures of a family ask the game for to draw their attacks, see `attacks` in play/plugs.ts, for a picture `aspect` times as wide
+/// as it is high.
+@export("trailer_fight")
+pub fn fight(id: u64, family: u32, aspect: f32, mut out: [f32], mut whose: [u32]) -> u32 {
+    let .Some((t, all)) = std.hot.try_with_box<Stage, (f32, Vec<play.Stunt>)>(id) { s => (story(s.t), s.stunts()) } else { return 0 }
+    if t < WATER { return 0 }
+    for one in all { return one.shown(family, camera(t, aspect), mut out, mut whose) }
+    0
+}
+
+/// Writes one picture and the place of the camera in the world, and returns how many are in it.
+@export("trailer_see")
+pub fn see(id: u64, aspect: f32, high: f32, mut out: [f32], mut from: [f64]) -> u32 {
+    if out.len() < VIEW || from.len() < 3 { return 0 }
+    let .Some((n, all, at)) = std.hot.try_with_box<Stage, (u32, Vec<f32>, [f64; 3])>(id) { s => s.show(aspect, high) } else { return 0 }
+    for i in 0..VIEW { out[i] = all[i] }
+    for i in 0..3 { from[i] = at[i] }
+    n
+}
+
+/// The same numbers of the camera alone, for shot `n`: so the page can have every place ready before it begins. Returns how many shots there are.
+@export("trailer_scout")
+pub fn scout(n: u32, aspect: f32, high: f32, mut out: [f32], mut from: [f64]) -> u32 {
+    let all = shots()
+    if out.len() < 28 || from.len() < 3 { return 0 }
+    let c = camera(all[n.to_u64() % all.len()].from, aspect)
+    eye(c, aspect, high, mut out)
+    from[0] = c.x
+    from[1] = c.y
+    from[2] = c.z
+    all.len().to_u32()
+}
+
+/// Writes the lens and how the camera stands, as the forest takes them.
+priv fn eye(c: hoozap_moves.Camera, aspect: f32, high: f32, mut out: [f32]) {
+    let lens = c.lens(aspect, voltwood.NEAR, voltwood.FAR)
+    let cols = [lens.x_axis, lens.y_axis, lens.z_axis, lens.w_axis]
+    for i in 0..4 { row(mut out, i * 4, math.Vec3.new(cols[i].x, cols[i].y, cols[i].z), cols[i].w) }
+    row(mut out, 16, c.right, c.wide * aspect)
+    row(mut out, 20, c.up, c.wide)
+    row(mut out, 24, c.back, high / (2.0 * c.wide))
+}
+
+priv fn row(mut out: [f32], o: u64, v: math.Vec3, w: f32) {
+    out[o] = v.x
+    out[o + 1] = v.y
+    out[o + 2] = v.z
+    out[o + 3] = w
+}
+
+/// How dark the picture is: before he taps, when the hunter reaches the nest, and behind the name of the game.
+fn dark(t: f32) -> f32 {
+    if t >= 17.75 && t < STRIKES || t >= TITLE { return 1.0 }
+    1.0 - hoozap_moves.smooth(1.9, 3.0, t)
+}
+/// The water has run out of the spring: how much less comes over the edge, and how long ago the last of it did.
+const STOPS: f32 = 11.3
+/// When the hunter is hit and comes apart, and when all of him has gone over.
+const BREAKS: f32 = 19.62
+const TAKEN: f32 = 21.3
+const OWN: u32 = 500
+
+/// A place in the world, seen from the camera.
+priv fn seen(c: hoozap_moves.Camera, x: f64, y: f64, z: f64) -> math.Vec3 { math.Vec3.new((x - c.x).to_f32(), (y - c.y).to_f32(), (z - c.z).to_f32()) }
+
+fn Stage.show(s: Stage, aspect: f32, high: f32) -> (u32, Vec<f32>, [f64; 3]) {
+    let t = story(s.t)
+    let c = camera(t, aspect)
+    let out: Vec<f32> = Vec.filled(VIEW, 0.0)
+    let lens = c.lens(aspect, voltwood.NEAR, voltwood.FAR)
+    eye(c, aspect, high, mut out)
+    row(mut out, 28, math.Vec3.new(dark(t), hoozap_moves.smooth(DRY + 0.2, STOPS, t), std.f32.max(t - STOPS, 0.0)), 1.7 * hump(t, FORMED - 0.5, FORMED - 0.1, FORMED, LANDS + 0.3))
+    // The edge of the great shadow in metres from the tree, and how dark it is.
+    row(mut out, 32, math.Vec3.new(-16.0 + 20.0 * (t - SHADOW), 0.58 * hump(t, SHADOW - 0.1, SHADOW + 0.1, 9.9, DRY), 0.0), 0.0)
+    let (me, foe, worn) = (s.cast[PARENT].bird, s.cast[HUNTER].bird, s.cast[WORN].bird)
+    // What is left of the hunter goes over to him, and what he was becomes the other one.
+    row(mut out, 36, seen(c, foe.x, foe.y + 0.1, foe.z), if t >= BREAKS && t < TAKEN + 0.4 { t - BREAKS } else { -1.0 })
+    row(mut out, 40, seen(c, me.x, me.y, me.z), 0.0)
+    // While he changes: where that is, how far the red has gathered in him, how wildly it goes round him, and how long ago it burst.
+    // On the journey every new body comes in the same way, at once.
+    let passed = if t >= WATER && t < HERD { t - stage_of(t).1 - MEETS } else { 9.0 }
+    let fighting = passed < 0.0
+    let since = if fighting { 9.0 } else { passed }
+    if fighting {
+        let w = BLOWS[stage_of(t).0]
+        let (l, b) = (s.cast[w.to].bird, s.cast[w.by].bird)
+        row(mut out, 36, seen(c, l.x, l.y + 0.2, l.z), if t >= w.hits { t - w.hits } else { -1.0 })
+        row(mut out, 40, seen(c, b.x, b.y, b.z), 0.0)
+    }
+    let it = if since < 1.4 { s.cast[TRAVELLERS + stage_of(t).2].bird } else if t < FORMED { me } else { worn }
+    let changes = t >= CHANGE && t < PAWS
+    row(mut out, 44, seen(c, it.x, it.y, it.z), if changes { hoozap_moves.sat((t - CHANGE - 0.2) / 2.8) } else if since < 1.4 { 1.0 } else { -1.0 })
+    row(mut out, 52, math.Vec3.new(if changes { hump(t, 34.6, 36.6, 38.5, LANDS) } else { 1.0 - hoozap_moves.smooth(0.1, 0.9, since) }, if changes && t >= FORMED - 0.1 { t - FORMED + 0.1 } else if since < 1.4 { since } else { -1.0 }, if changes { hump(t, 34.5, MELTS, FORMED, 40.3) } else { 0.0 }), if changes || since < 1.4 { play.under(it.x, HOME[1] + 3.0, it.z) + 0.05 - it.y.to_f32() } else { 0.0 })
+    out[48] = t
+    let many: u64 = 0
+    for a in [s.jump, s.bolt] {
+        for i in 0..STRUCK { out[HEAD + many * STRUCK + i] = 0.0 }
+        if a.kind == 0 || a.time > 3.0 || t > WINS { continue }
+        let o = HEAD + many * STRUCK
+        a.show(me, mut out, o)
+        let here = seen(c, me.x, me.y, me.z)
+        for k in [0u64, 3, 24] {
+            out[o + k] += here.x
+            out[o + k + 1] += here.y
+            out[o + k + 2] += here.z
+        }
+        many += 1
+    }
+    out[49] = many.to_f32()
+    let n: u64 = 0
+    let longs: u64 = 0
+    for i in 0..ALL {
+        let a = s.cast[i]
+        if !a.here { continue }
+        let o = HEAD + 2 * STRUCK + n * EACH
+        let pose = a.pose
+        if play.walks(a.bird) { pose.heave *= a.size }
+        play.drawn(a.bird, pose, c, lens, aspect, high, a.size, mut out, o)
+        let whole = if i == HUNTER { 1.0 - hoozap_moves.smooth(BREAKS, 20.9, t) } else if fighting && i == BLOWS[stage_of(t).0].to { 1.0 - hoozap_moves.smooth(0.0, 0.85, t - BLOWS[stage_of(t).0].hits) } else if i >= TRAVELLERS && i < TRAVELLERS + LEADS && !fighting { hoozap_moves.smooth(-0.1, 0.7, since) } else { 1.0 }
+        // How much of him is there while he becomes somebody else, how far he is light, and whether he is the old one.
+        let (old, new) = (i == PARENT && t >= CHANGE, i == WORN && t < PAWS)
+        let over = hoozap_moves.smooth(MELTS, FORMED - 0.1, t)
+        row(mut out, o + 88, if old { math.Vec3.new(1.0 - over, hoozap_moves.smooth(35.2, MELTS, t), 1.0) } else if new { math.Vec3.new(over, 1.0 - hoozap_moves.smooth(FORMED, 40.9, t), 0.0) } else { math.Vec3.new(-1.0, 0.0, 0.0) }, 0.0)
+        if play.long_of(a.bird.form) is .Some(l) { if longs < LONGS {
+            let at_ = HEAD + 2 * STRUCK + ALL * EACH + longs * LONG
+            out[at_] = n.to_f32()
+            let lies = (l.numbers)(a.limbs, 0.0)
+            for k in 0..lies.len() { out[at_ + 1 + k] = lies[k] }
+            longs += 1
+        } }
+        let charge = if i == HUNTER { hump(t, 16.4, 17.0, 17.6, 17.8) + hump(t, 19.48, 19.52, 19.7, 19.9) } else if i == PARENT { hump(t, CALLS - 0.05, CALLS + 0.35, 19.5, 19.8) + hump(t, 20.4, 20.9, 21.5, 22.3) } else if i == WORN { 1.0 - hoozap_moves.smooth(40.0, 42.0, t) } else { 0.0 }
+        row(mut out, o + 72, math.Vec3.new(a.seed.to_f32(), a.bird.form.to_f32(), whole), charge)
+        let burst = if i == PARENT { s.jump.burst() } else { 0.0 }
+        row(mut out, o + 76, math.Vec3.new(0.0, 0.0, 0.0), 0.0)
+        if burst > 0.0 {
+            let w = a.pose.inside(s.jump.way)
+            out[o + 76] = burst
+            out[o + 77] = w.x
+            out[o + 78] = w.y
+            out[o + 79] = w.z
+        }
+        // The shade below him, as in the game.
+        let above = std.f32.max(a.bird.y.to_f32() - a.floor[0] - a.stand(), 0.0)
+        let open = hoozap_moves.smooth(0.05, 0.8, above)
+        row(mut out, o + 80, seen(c, a.bird.x, a.floor[0].to_f64(), a.bird.z), a.size * a.bird.body().large * hoozap_moves.mix(0.46, 0.95, open) + 0.05 * above)
+        // Across the edge of an island it has nothing to lie on.
+        let lies = if a.floor[1].abs() + a.floor[2].abs() > 1.2 || cue(i, t).on is .Some(_) { 0.0 } else { whole * (1.0 - burst) }
+        row(mut out, o + 84, math.Vec3.new(a.floor[1], a.floor[2], hoozap_moves.mix(0.86, 0.66, open) * hoozap_moves.smooth(9.0, 1.0, above) * lies), i.to_f32())
+        n += 1
+    }
+    out[50] = longs.to_f32()
+    (n.to_u32(), out, [c.x, c.y, c.z])
+}
+
+test "a picture has everybody who is there, in numbers that can be drawn" {
+    let id = open()
+    let out: Vec<f32> = Vec.filled(VIEW, 0.0)
+    let from: [f64; 3] = [0.0; 3]
+    assert go(id, 5.0 + LATE) > 4.9
+    assert see(id, 1.6, 720.0, mut out, mut from) == 4
+    let _ = go(id, 7.0)
+    assert see(id, 1.6, 720.0, mut out, mut from) > 10
+    let _ = go(id, 17.0)
+    assert see(id, 0.5, 1280.0, mut out, mut from) > 4 && out[49] == 2.0
+    // One of the two becomes the other.
+    let _ = go(id, 9.2)
+    assert see(id, 1.6, 720.0, mut out, mut from) == 2
+    for v in out { assert v == v && v.abs() < 1.0e6 }
+    // And in every land he strikes somebody.
+    let water: [f32; 1000] = [0.0; 1000]
+    let whose: [u32; 1] = [0]
+    let _ = go(id, FIRE + 0.7 - 38.2)
+    assert fight(id, play.DRAGONS, 1.6, mut water, mut whose) == 1 && fight(id, play.SNAKES, 1.6, mut water, mut whose) == 0
+    end(id)
+}

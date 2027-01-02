@@ -1,0 +1,52 @@
+/// How somebody gets from place to place at given times, and the other curves the trailer is cut with.
+///
+/// Places are metres from the foot of the nest tree: x to the right of whoever looks at the nest from behind it, y up, z out of
+/// the nest, toward the waterfall.
+namespace trailer
+
+/// The foot of the nest tree closest to where the game begins, see `hand_placed` in biomes/voltwood/place.blood.
+pub const HOME: [f64; 3] = [21.0, 9.0, -72.0]
+
+/// Somebody is at `x`, `y`, `z` when `t` seconds of the trailer are over.
+@derive(Copy)
+pub struct Key { pub t: f32, pub x: f32, pub y: f32, pub z: f32 }
+pub fn at(t: f32, x: f32, y: f32, z: f32) -> Key { Key { t, x, y, z } }
+fn Key.place(k: Key) -> math.Vec3 { math.Vec3.new(k.x, k.y, k.z) }
+
+/// How fast he passes key `i`: as from the one before to the one after, and not at all where he rests before or after it.
+priv fn pass(keys: [Key], i: u64) -> math.Vec3 {
+    let still = math.Vec3.new(0.0, 0.0, 0.0)
+    if i == 0 || i + 1 >= keys.len() { return still }
+    let (a, b, c) = (keys[i - 1], keys[i], keys[i + 1])
+    if b.place().sub(a.place()).length() < 0.001 || c.place().sub(b.place()).length() < 0.001 { return still }
+    c.place().sub(a.place()).scale(1.0 / (c.t - a.t))
+}
+
+/// Where he is after `t` seconds: on one smooth curve through all keys. Before the first and after the last he rests there.
+pub fn along(keys: [Key], t: f32) -> math.Vec3 {
+    let n = keys.len()
+    if t <= keys[0].t { return keys[0].place() }
+    for i in 0..n - 1 {
+        let (a, b) = (keys[i], keys[i + 1])
+        if t >= b.t { continue }
+        let d = b.t - a.t
+        let s = (t - a.t) / d
+        let (s2, s3) = (s * s, s * s * s)
+        return a.place().scale(2.0 * s3 - 3.0 * s2 + 1.0).add(pass(keys, i).scale((s3 - 2.0 * s2 + s) * d)).add(b.place().scale(3.0 * s2 - 2.0 * s3)).add(pass(keys, i + 1).scale((s3 - s2) * d))
+    }
+    keys[n - 1].place()
+}
+
+/// Rises from 0 to 1 between `a` and `b`, and falls again between `c` and `d`.
+pub fn hump(t: f32, a: f32, b: f32, c: f32, d: f32) -> f32 { hoozap_moves.smooth(a, b, t) * (1.0 - hoozap_moves.smooth(c, d, t)) }
+
+test "a way passes its keys, rests where it says so and never runs past a rest" {
+    let keys = [at(1.0, 0.0, 0.0, 0.0), at(2.0, 4.0, 1.0, 0.0), at(3.0, 4.0, 1.0, 0.0), at(4.0, 9.0, 0.0, 2.0)]
+    for k in keys { assert along(keys, k.t).sub(k.place()).length() < 0.001 }
+    for i in 0..40 {
+        let p = along(keys, 2.0 + i.to_f32() / 40.0)
+        assert p.sub(keys[1].place()).length() < 0.001
+        assert along(keys, 1.0 + i.to_f32() / 40.0).x < 4.001
+    }
+    assert along(keys, 0.0).x == 0.0 && along(keys, 9.0).x == 9.0
+}

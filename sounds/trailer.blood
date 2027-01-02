@@ -1,0 +1,349 @@
+/// The sound of the trailer in one piece, 120 beats a minute in D minor, like the music of the forest. It follows the seconds of the
+/// film in play/trailer/clock.blood: what is seen there at a second is heard here at the same one. Everything is written in the seconds that count after
+/// what it shows first, so [[LATE]] seconds are added to all of them.
+///
+/// Two taps of a claw on wood are its theme. At first three small voices answer them, later they answer somebody they do not know, and
+/// at the end nobody does. What the narrator says is laid over it afterwards, see [[speak]].
+namespace sounds
+
+/// Longer than the film, which ends at 90: the last part of every sound fades, see `Desk.finish`, and the last taps may not.
+pub const FILM: f32 = 95.0
+priv const LATE: f32 = 4.0
+
+/// Adds a finished sound that begins at `at`.
+priv fn lay(mut d: Desk, other: Desk, at: f32, gain: f32, pan: f32) {
+    let first = d.count(at)
+    for i in 0..other.n {
+        if first + i >= d.n { return }
+        d.left[first + i] = d.left[first + i] + other.left[i] * gain * (1.0 - 0.7 * std.f32.max(pan, 0.0))
+        d.right[first + i] = d.right[first + i] + other.right[i] * gain * (1.0 + 0.7 * std.f32.min(pan, 0.0))
+    }
+}
+
+/// One tap of a claw on the rim of the nest.
+priv fn tap(mut d: Desk, at: f32, gain: f32) {
+    d.drum(at, 620.0, 290.0, 0.16, 0.62 * gain, 1.3, 0.0, 0.5)
+    d.drum(at, 250.0, 130.0, 0.22, 0.45 * gain, 0.0, 0.0, 0.35)
+    d.spark(at, 2300.0, 0.012, 0.8 * gain, 0.0, 0.4, (at * 100.0).to_u32())
+}
+
+/// One small call: it slides up to `semitones` and falls off again.
+priv fn peep(mut d: Desk, at: f32, semitones: f32, long: f32, gain: f32, pan: f32) {
+    for k in 0..3 {
+        // Three short notes that run into each other are the slide.
+        let u = k.to_f32()
+        let t = Tone.new(at + long * 0.16 * u, if k == 2 { long * 0.68 } else { long * 0.2 }, note(semitones + 7.0 + [-2.0f32, -0.7, 0.0][k]), gain * (0.6 + 0.2 * u))
+        d.play(Tone { attack: 0.018, release: 0.07, slope: 2.1, cutoff: 7500.0, throat: 0.5, vibrato: 0.012, pan: pan, hall: 0.35, seed: 60 + k.to_u32(), ..t })
+    }
+}
+
+/// Air that rushes by: its colour goes from `low` to `high` and back, and it is loudest at `peak` of its time.
+priv fn rush(mut d: Desk, at: f32, long: f32, low: f32, high: f32, peak: f32, gain: f32, from: f32, to: f32) {
+    let first = d.count(at)
+    let n = d.count(long)
+    let dice = Dice.new((at * 313.0).to_u32())
+    let f = Filter.new()
+    for i in 0..n {
+        let u = i.to_f32() / n.to_f32()
+        let swell = ramp(0.0, peak, u) * ramp(1.0, peak, u)
+        d.add(first + i, f.around(dice.white(), mix(low, high, swell), 0.6, d.rate) * swell * gain, mix(from, to, u), 0.3)
+    }
+}
+
+/// Low strings that play the same note fast.
+priv fn strings(mut d: Desk, at: f32, semitones: f32, gain: f32, cutoff: f32, seed: u32) {
+    let s = Tone.new(at, 0.085, note(semitones), gain)
+    d.play(Tone { attack: 0.008, release: 0.06, slope: 0.8, cutoff, players: 3, hall: 0.22, seed, ..s })
+}
+
+priv fn horn(mut d: Desk, at: f32, hold: f32, semitones: f32, gain: f32) {
+    let t = Tone.new(at, hold, note(semitones), gain)
+    d.play(Tone { attack: 0.05, release: 0.25, slope: 0.9, cutoff: 1900.0, vibrato: 0.002, players: 3, hall: 0.5, seed: 41, ..t })
+}
+
+/// Nothing is heard from `from` to `until`, not even an echo.
+priv fn silence(mut d: Desk, from: f32, until: f32) {
+    for i in d.count(from)..d.count(until) {
+        let k = 1.0 - ramp(0.0, 0.03, i.to_f32() / d.rate - from)
+        d.left[i] = d.left[i] * k
+        d.right[i] = d.right[i] * k
+        d.hall_left[i] = d.hall_left[i] * k
+        d.hall_right[i] = d.hall_right[i] * k
+    }
+}
+
+/// A bass under everything.
+priv fn bass(mut d: Desk, at: f32, hold: f32, semitones: f32, gain: f32) {
+    let t = Tone.new(at, hold, note(semitones), gain)
+    d.play(Tone { attack: 0.02, release: 0.3, slope: 1.1, cutoff: 800.0, players: 3, hall: 0.15, seed: 9, ..t })
+}
+
+/// Something deep that stays and swells.
+priv fn drone(mut d: Desk, at: f32, hold: f32, semitones: f32, gain: f32, attack: f32) {
+    let t = Tone.new(at, hold, note(semitones), gain)
+    d.play(Tone { attack, release: 1.0, slope: 1.1, cutoff: 900.0, players: 3, hall: 0.3, seed: 70 + (semitones + 24.0).to_u32(), ..t })
+}
+
+/// A great blow: deep, with a crack, and the hall answers.
+priv fn boom(mut d: Desk, at: f32, gain: f32) {
+    d.drum(at, 125.0, 34.0, 2.2, gain, 0.4, 0.0, 0.55)
+    d.drum(at + 0.012, 190.0, 70.0, 0.5, 0.5 * gain, 0.9, 0.0, 0.5)
+}
+
+pub fn film(rate: f32) -> Desk {
+    let d = Desk.new(FILM - LATE, rate, false)
+    nest(mut d)
+    leaves_them(mut d, rate)
+    fight(mut d, rate)
+    change(mut d)
+    knows(mut d)
+    journey(mut d, rate)
+    waits(mut d, rate)
+    let all = Desk.new(FILM, rate, false)
+    first(mut all, rate)
+    let from = all.count(LATE)
+    for i in 0..d.n {
+        if from + i >= all.n { break }
+        all.left[from + i] = all.left[from + i] + d.left[i]
+        all.right[from + i] = all.right[from + i] + d.right[i]
+        all.hall_left[from + i] = all.hall_left[from + i] + d.hall_left[i]
+        all.hall_right[from + i] = all.hall_right[from + i] + d.hall_right[i]
+    }
+    all.hall(2.6, 1.3, 3400.0)
+    all
+}
+
+/// Before all that, in the seconds of the film: jaws, lightning, a body that becomes another one, and then nothing.
+priv fn first(mut d: Desk, rate: f32) {
+    drone(mut d, 0.0, 1.3, -12.0, 0.22, 0.02)
+    drone(mut d, 0.0, 1.3, -11.0, 0.12, 0.02)
+    boom(mut d, 0.02, 0.5)
+    lay(mut d, lynx_attack(1, 1.0, 2.0, 7, rate), 0.55, 0.6, 0.0)
+    rush(mut d, 0.3, 1.2, 200.0, 2600.0, 0.96, 0.6, -0.3, 0.1)
+    boom(mut d, 1.5, 1.0)
+    lay(mut d, attack(6, 1.0, 4.0, 5, rate), 1.66, 0.6, 0.2)
+    for (at, n) in [(1.5f32, 0.0f32), (2.0, 3.0), (2.5, -4.0)] { bass(mut d, at, 0.45, n, 0.26)
+        horn(mut d, at, 0.42, n + 24.0, 0.18)
+        horn(mut d, at, 0.42, n + 12.0, 0.14) }
+    rush(mut d, 2.3, 1.1, 200.0, 3600.0, 0.97, 0.7, 0.4, 0.0)
+    boom(mut d, 3.42, 1.0)
+    for v in 0..4 { d.bell(3.42 + 0.02 * v.to_f32(), note([24.0f32, 36.0, 43.0, 46.0][v]), 0.12, (v.to_f32() - 1.5) * 0.4, 1.0, 2.0) }
+}
+
+/// 0 to 10. Two taps, three answers, each in a voice of its own, and a cradle song under the wing.
+priv fn nest(mut d: Desk) {
+    for at in [0.5f32, 1.0] { tap(mut d, at, 1.0) }
+    answers(mut d, 1.72, 1.0)
+    for v in 0..3 { pad(mut d, 2.0, 7.6, [12.0f32, 19.0, 27.0][v], 0.07, 0.6, (v.to_f32() - 1.0) * 0.6) }
+    rush(mut d, 3.1, 1.6, 300.0, 900.0, 0.5, 0.22, -0.3, 0.3)
+    let song: [f32; 14] = [24.0, 31.0, 27.0, 31.0, 24.0, 32.0, 29.0, 31.0, 24.0, 31.0, 27.0, 34.0, 32.0, 31.0]
+    for q in 0..14 { pluck(mut d, 3.0 + q.to_f32() * 0.5, song[q], 0.14, (q.to_f32() % 8.0 - 3.5) * 0.14) }
+    // The hungriest begs.
+    for (at, n) in [(6.6f32, 30.0f32), (7.15, 30.0), (7.75, 32.0)] { peep(mut d, at, n, 0.26, 0.15, 0.2) }
+}
+
+/// The three of them answer, the bravest first.
+priv fn answers(mut d: Desk, at: f32, gain: f32) {
+    peep(mut d, at, 36.0, 0.20, 0.30 * gain, 0.45)
+    peep(mut d, at + 0.26, 39.0, 0.24, 0.30 * gain, 0.45)
+    peep(mut d, at + 0.70, 29.0, 0.42, 0.32 * gain, 0.1)
+    peep(mut d, at + 1.38, 43.0, 0.17, 0.17 * gain, -0.3)
+}
+
+/// 10 to 25. Something enormous flies over, everybody leaves, the water stops, the animals flee, and one of them stays.
+priv fn leaves_them(mut d: Desk, rate: f32) {
+    d.drum(10.0, 90.0, 33.0, 2.8, 0.75, 0.1, 0.0, 0.5)
+    rush(mut d, 9.9, 4.4, 80.0, 300.0, 0.35, 1.0, -0.7, 0.8)
+    for k in 0..4 { d.drum(10.2 + 1.1 * k.to_f32(), 62.0, 36.0, 1.0, 0.55, 0.0, -0.4 + 0.35 * k.to_f32(), 0.3) }
+    for v in 0..3 { drone(mut d, 10.0, 4.6, [0.0f32, 1.0, -12.0][v], [0.13f32, 0.08, 0.11][v], 0.8) }
+    let dice = Dice.new(716)
+    for i in 0..56 {
+        // The wings of the flock, closer together at first.
+        let u = i.to_f32() / 55.0
+        rush(mut d, 10.35 + 3.8 * u + 0.1 * dice.white(), 0.15, 300.0, 1500.0, 0.35, dice.between(0.22, 0.45) * (1.0 - 0.6 * u), dice.white() * 0.8, dice.white() * 0.8)
+    }
+    for i in 0..5 { peep(mut d, 10.6 + 0.75 * i.to_f32() + 0.1 * dice.white(), 20.0 + [0.0f32, 3.0, 1.0, 5.0, 3.0][i], 0.28, 0.07, dice.white() * 0.8) }
+
+    // The waterfall thins out. After its last water there is nothing but single drops.
+    let water = waterfall(0.8, rate)
+    let first = d.count(14.4)
+    for i in 0..d.count(3.2) {
+        let t = i.to_f32() / rate
+        let much = 0.5 * ramp(0.0, 0.25, t) * mix(1.0, 0.35, ramp(0.3, 1.6, t)) * ramp(3.1, 1.5, t)
+        d.left[first + i] = d.left[first + i] + water.left[i] * much
+        d.right[first + i] = d.right[first + i] + water.right[i] * much
+    }
+    for k in 0..3 { d.bell([16.75f32, 17.2, 17.5][k], note([48.0f32, 43.0, 50.0][k]), [0.10f32, 0.07, 0.04][k], [-0.2f32, 0.3, 0.0][k], 0.9, 1.6) }
+
+    // Flight, faster and faster, until one of them stands still.
+    for q in 0..20 {
+        let at = 18.0 + q.to_f32() * 0.125
+        strings(mut d, at, [0.0f32, 0.0, 7.0, 0.0, 3.0, 0.0, 0.0, 5.0][q % 8], (if q % 4 == 0 { 0.30 } else { 0.21 }) * (0.7 + 0.3 * q.to_f32() / 19.0), 2600.0, q.to_u32())
+        // Paws on the forest's ground.
+        if q % 2 == 0 || q % 8 > 4 { d.drum(at, 140.0, 70.0, 0.20, 0.40 + 0.14 * (q % 3).to_f32(), 0.5, 0.6 * dice.white(), 0.2) }
+    }
+    d.drum(20.5, 105.0, 41.0, 1.6, 0.6, 0.3, 0.0, 0.5)
+    drone(mut d, 20.5, 3.4, -12.0, 0.13, 1.0)
+    for at in [21.0f32, 22.0, 22.8, 23.4] { heart(mut d, at, 0.5) }
+    for q in 0..20 { strings(mut d, 22.4 + q.to_f32() * 0.078, 12.0 + q.to_f32() * 0.07, 0.01 + 0.010 * q.to_f32(), 2200.0, 90 + q.to_u32()) }
+    rush(mut d, 22.1, 1.85, 160.0, 420.0, 0.9, 0.55, -0.3, 0.2)
+    // The leap, cut off by the black.
+    lay(mut d, lynx_attack(1, 1.0, 4.0, 7, rate), 23.82, 0.5, 0.1)
+    silence(mut d, 24.47, 24.99)
+}
+
+/// 25 to 33. Slow: every blow has room.
+priv fn fight(mut d: Desk, rate: f32) {
+    boom(mut d, 25.0, 0.95)
+    lay(mut d, thunder_jump(1.0, 4.0, 5, rate), 25.2, 0.55, -0.1)
+    for v in 0..3 { drone(mut d, 25.0, 3.6, [0.0f32, 7.0, -12.0][v], [0.16f32, 0.09, 0.12][v], 0.05) }
+    // The world holds its breath, and he calls the lightning down.
+    for at in [26.5f32, 27.25, 28.0] { heart(mut d, at, 0.6) }
+    rush(mut d, 26.9, 1.9, 200.0, 3800.0, 0.97, 0.55, 0.5, 0.0)
+    for q in 0..16 { strings(mut d, 27.0 + q.to_f32() * 0.11, 12.0 + 0.5 * q.to_f32(), 0.02 + 0.011 * q.to_f32(), 3200.0, 30 + q.to_u32()) }
+    lay(mut d, attack(6, 1.0, 5.0, 5, rate), 28.36, 0.72, 0.2)
+    boom(mut d, 28.82, 1.0)
+    let run: [f32; 16] = [12.0, 12.0, 19.0, 12.0, 15.0, 12.0, 12.0, 17.0, 12.0, 12.0, 20.0, 12.0, 19.0, 12.0, 15.0, 14.0]
+    for q in 0..32 {
+        let at = 29.0 + q.to_f32() * 0.125
+        let less = 1.0 - ramp(16.0, 34.0, q.to_f32())
+        strings(mut d, at, (if q < 16 { 0.0 } else { -4.0 }) + run[q % 16], (if q % 4 == 0 { 0.20 } else { 0.13 }) * less, 4500.0, q.to_u32())
+        if q % 4 == 0 { d.drum(at, 165.0, 62.0, 0.5, 0.45 * less, 0.55, if q % 8 == 0 { -0.3 } else { 0.3 }, 0.35) }
+    }
+    for (at, hold, n) in [(29.0f32, 0.9f32, 24.0f32), (30.0, 0.9, 27.0), (31.0, 1.8, 20.0)] { horn(mut d, at, hold, n, 0.20)
+        horn(mut d, at, hold, n - 12.0, 0.14) }
+    bass(mut d, 29.0, 1.9, 0.0, 0.22)
+    bass(mut d, 31.0, 1.9, -4.0, 0.20)
+    // What was the lynx flows over to him.
+    for i in 0..26 { d.bell(29.9 + 0.11 * i.to_f32(), note(36.0 + [0.0f32, 3.0, 7.0, 10.0, 12.0, 15.0][i % 6] + 12.0 * (i / 13).to_f32()), 0.045, 0.6 - 0.05 * i.to_f32(), 0.7, 1.3) }
+}
+
+/// 33 to 42. It gathers, he rises, he melts, and somebody else drops on his paws.
+priv fn change(mut d: Desk) {
+    for (at, gain) in [(33.2f32, 0.5f32), (34.2, 0.55), (35.1, 0.6), (35.9, 0.65), (36.6, 0.7), (37.2, 0.75), (37.7, 0.8), (38.15, 0.85), (38.5, 0.9)] { heart(mut d, at, gain) }
+    for v in 0..3 { drone(mut d, 33.0, 5.7, [-12.0f32, 0.0, 1.0][v], [0.15f32, 0.12, 0.05][v], 2.0) }
+    // A choir that climbs with him, half a step at a time.
+    for k in 0..7 {
+        let n = [12.0f32, 13.0, 15.0, 17.0, 18.0, 20.0, 23.0][k]
+        let at = [34.0f32, 35.0, 36.0, 36.8, 37.5, 38.0, 38.4][k]
+        for v in 0..3 { pad(mut d, at, 1.3, n + [0.0f32, 7.0, 12.0][v], 0.05 + 0.012 * k.to_f32(), 0.9, (v.to_f32() - 1.0) * 0.6) }
+    }
+    rush(mut d, 35.0, 3.9, 120.0, 2600.0, 0.98, 0.75, -0.6, 0.6)
+    for i in 0..30 { let u = i.to_f32() / 29.0
+        d.bell(34.6 + 4.2 * std.f32.sqrt(u), note(24.0 + 28.0 * u + [0.0f32, 3.0, 7.0][i % 3]), 0.05, if i % 2 == 0 { -0.6 } else { 0.6 }, 0.8, 1.1) }
+    // It bursts, and for a moment there is only the hall.
+    boom(mut d, 38.9, 1.0)
+    for v in 0..5 { d.bell(38.9 + 0.02 * v.to_f32(), note([24.0f32, 36.0, 43.0, 46.0, 50.0][v]), 0.13, (v.to_f32() - 2.0) * 0.35, 1.0, 4.0) }
+    for at in [39.4f32, 39.46] { d.drum(at, 120.0, 50.0, 0.4, 0.7, 0.7, 0.0, 0.25) }
+    for v in 0..3 { pad(mut d, 39.4, 2.6, [0.0f32, 12.0, 19.0][v], 0.10, 0.6, (v.to_f32() - 1.0) * 0.6) }
+}
+
+/// 42 to 50. The same two taps in another body.
+priv fn knows(mut d: Desk) {
+    for v in 0..2 { pad(mut d, 42.0, 3.4, [12.0f32, 20.0][v], 0.06, 0.5, v.to_f32() - 0.5) }
+    for at in [42.3f32, 42.62, 42.95] { d.drum(at, 105.0, 50.0, 0.25, 0.30, 0.5, 0.3, 0.2) }
+    for at in [45.0f32, 45.5] { tap(mut d, at, 1.0) }
+    answers(mut d, 47.45, 1.0)
+    let song: [f32; 7] = [24.0, 31.0, 27.0, 31.0, 32.0, 34.0, 36.0]
+    for q in 0..7 { pluck(mut d, 46.5 + q.to_f32() * 0.5, song[q], 0.16, (q.to_f32() - 3.0) * 0.14) }
+    for v in 0..3 { pad(mut d, 46.5, 3.4, [12.0f32, 19.0, 27.0][v], 0.08, 0.6, (v.to_f32() - 1.0) * 0.6) }
+    rush(mut d, 48.4, 1.62, 200.0, 2400.0, 0.97, 0.5, 0.0, 0.0)
+    for q in 0..8 { d.drum(49.0 + q.to_f32() * 0.125, 150.0, 60.0, 0.3, 0.12 + 0.07 * q.to_f32(), 0.5, 0.0, 0.3) }
+}
+
+/// 50 to 70.5. One chord for each land, each shorter than the one before, and a tune that goes on over all of them. Each begins with a fight, and
+/// two seconds later somebody new walks on.
+priv fn journey(mut d: Desk, rate: f32) {
+    // D minor, B flat, F, C, and D minor again.
+    let root: [f32; 5] = [0.0, -4.0, 3.0, -2.0, 0.0]
+    let third: [f32; 5] = [3.0, 4.0, 4.0, 4.0, 3.0]
+    let fifth: f32 = 7.0
+    // Two bars of four beats: where somebody steps, and where the sticks are.
+    let steps: [f32; 16] = [1.0, 0.0, 0.0, 0.55, 0.0, 0.0, 0.75, 0.0, 0.9, 0.0, 0.45, 0.0, 0.0, 0.6, 0.7, 0.5]
+    let tune: [[(f32, f32, f32); 5]; 5] = [
+        [(0.0, 0.95, 24.0), (1.0, 0.95, 31.0), (2.0, 0.7, 27.0), (2.75, 0.2, 26.0), (3.0, 0.95, 24.0)], [(0.0, 0.95, 26.0), (1.0, 0.95, 29.0), (2.0, 1.4, 32.0), (3.5, 0.2, 31.0), (3.75, 0.2, 29.0)],
+        [(0.0, 0.95, 31.0), (1.0, 0.95, 27.0), (2.0, 0.7, 34.0), (2.75, 0.2, 32.0), (3.0, 0.95, 31.0)], [(0.0, 0.95, 29.0), (1.0, 0.95, 34.0), (2.0, 1.4, 38.0), (3.5, 0.2, 36.0), (3.75, 0.2, 34.0)],
+        [(0.0, 0.95, 36.0), (1.0, 0.95, 31.0), (2.0, 0.7, 39.0), (2.75, 0.2, 38.0), (3.0, 0.9, 36.0)],
+    ]
+    for k in 0..5 {
+        let at = [50.0f32, 55.0, 59.5, 63.5, 67.0][k]
+        let long = [5.0f32, 4.5, 4.0, 3.5, 3.5][k]
+        let more = 1.05 + 0.08 * k.to_f32()
+        boom(mut d, at, 0.62 + 0.06 * k.to_f32())
+        bass(mut d, at, 1.95, root[k], 0.28)
+        bass(mut d, at + 2.0, long - 2.05, root[k], 0.26)
+        for v in 0..3 { pad(mut d, at, long - 0.2, root[k] + 12.0 + [0.0f32, third[k], fifth][v], 0.07 * more, 0.7, (v.to_f32() - 1.0) * 0.7) }
+        for q in 0..(long * 8.0).to_u64() {
+            let t = at + q.to_f32() * 0.125
+            let n = root[k] + 12.0 + [0.0f32, 0.0, fifth, 0.0, third[k], 0.0, fifth, 12.0][q % 8]
+            strings(mut d, t, n, (if q % 4 == 0 { 0.17 } else { 0.11 }) * more, 4200.0, q.to_u32())
+            let s = steps[q % 16]
+            if s > 0.0 { d.drum(t, 160.0, 58.0, 0.5, 0.50 * s * more, 0.55, if q % 3 == 0 { -0.3 } else { 0.3 }, 0.35) }
+            if q % 2 == 0 { d.spark(t, 5200.0, 0.012, (if q % 4 == 2 { 0.34 } else { 0.18 }) * more, 0.5, 0.2, 300 + q.to_u32()) }
+        }
+        for (from, hold, n) in tune[k] {
+            if from >= long - 0.1 { continue }
+            horn(mut d, at + from, hold, n, 0.19 * more)
+            horn(mut d, at + from, hold, n - 12.0, 0.15 * more)
+            if k > 1 { peal(mut d, at + from, hold, n + 12.0, 0.06 * more) } }
+    }
+    // What they strike each other with, by BLOWS in play/trailer/journey.blood, who is beaten each time, and who comes of it.
+    lay(mut d, lynx_attack(3, 1.0, 4.0, 5, rate), 50.10, 0.55, -0.2)
+    lay(mut d, tide(3, 1.0, 4.0, 5, rate), 54.92, 0.50, 0.2)
+    lay(mut d, snake_fire(2, 1.0, 4.0, 5, rate), 58.92, 0.50, -0.1)
+    lay(mut d, wolf_attack(3, 1.0, 4.0, 5, rate), 63.52, 0.55, 0.1)
+    for hit in [50.66f32, 55.85, 60.45, 64.25] { boom(mut d, hit, 0.8)
+        rush(mut d, hit + 0.1, 1.05, 300.0, 3000.0, 0.95, 0.4, 0.4, 0.0) }
+    for new in [52.0f32, 57.0, 61.5, 65.5] { for v in 0..3 { d.bell(new + 0.02 * v.to_f32(), note([24.0f32, 36.0, 43.0][v]), 0.10, (v.to_f32() - 1.0) * 0.4, 0.9, 2.0) } }
+    silence(mut d, 70.47, 70.5)
+}
+/// High strings over the horns.
+priv fn peal(mut d: Desk, at: f32, hold: f32, semitones: f32, gain: f32) {
+    let t = Tone.new(at, hold, note(semitones), gain)
+    d.play(Tone { attack: 0.06, release: 0.3, slope: 1.1, cutoff: 5200.0, vibrato: 0.004, players: 4, hall: 0.6, seed: 52, ..t })
+}
+
+/// 70.5 to the end. Something stands in their way, and the hardest blow there is does nothing to it. Then the name, and two taps that nobody has
+/// answered yet.
+priv fn waits(mut d: Desk, rate: f32) {
+    boom(mut d, 70.5, 0.9)
+    for v in 0..4 { drone(mut d, 70.5, 6.1, [-12.0f32, 0.0, 1.0, 6.0][v], [0.20f32, 0.14, 0.09, 0.05][v], 1.2) }
+    for (at, gain) in [(71.4f32, 0.8f32), (72.5, 1.0), (75.5, 1.0)] { d.drum(at, 80.0, 29.0, 2.2, gain, 0.25, 0.0, 0.6) }
+    lay(mut d, ram_attack(4, 1.0, 5.0, 5, rate), 73.1, 0.6, 0.0)
+    boom(mut d, 74.1, 0.9)
+    rush(mut d, 73.5, 3.35, 60.0, 900.0, 0.96, 0.9, 0.3, -0.1)
+    for q in 0..28 { strings(mut d, 74.8 + q.to_f32() * 0.075, 12.0 + q.to_f32() * 0.14, 0.02 + 0.009 * q.to_f32(), 2600.0, 120 + q.to_u32()) }
+    silence(mut d, 76.95, 77.98)
+    // Two strokes of a claw.
+    for (at, pan) in [(78.0f32, -0.3f32), (78.5, 0.3)] { rush(mut d, at - 0.03, 0.34, 900.0, 5200.0, 0.25, 0.9, pan, -pan)
+        boom(mut d, at, 0.95) }
+    for v in 0..4 { pad(mut d, 78.5, 5.2, [0.0f32, 12.0, 19.0, 27.0][v], 0.09, 0.8, (v.to_f32() - 1.5) * 0.45) }
+    for (at, hold, n) in [(78.5f32, 1.4f32, 24.0f32), (80.0, 0.9, 31.0), (81.0, 2.0, 27.0)] { horn(mut d, at, hold, n, 0.16)
+        horn(mut d, at, hold, n - 12.0, 0.12) }
+    for at in [84.5f32, 85.0] { tap(mut d, at, 1.0) }
+}
+
+/// Lays what somebody says over a finished piece of `n` samples a side at `rate`, from second `at` on: the piece makes room, and he
+/// speaks in a small hall. `voice` has 24000 samples a second.
+pub fn speak(voice: [f32], at: f32, n: u64, rate: f32, mut out: [f32]) {
+    let long = voice.len().to_f32() / 24000.0
+    let d = Desk.new(long + 1.5, rate, false)
+    for i in 0..d.count(long) {
+        let x = i.to_f32() * 24000.0 / rate
+        let k = x.to_u64()
+        if k + 1 < voice.len() { d.add(i, mix(voice[k], voice[k + 1], x - k.to_f32()), 0.0, 0.16) }
+    }
+    d.hall(1.5, 0.8, 3000.0)
+    let first = (at * rate).to_u64()
+    let before = (0.25 * rate).to_u64()
+    for i in 0..d.n + before {
+        if first + i < before || first + i - before >= n { continue }
+        let to = first + i - before
+        let t = i.to_f32() / rate - 0.25
+        let room = 1.0 - 0.52 * ramp(-0.25, 0.0, t) * ramp(long + 0.45, long + 0.05, t)
+        for side in 0..2u64 {
+            let said = if i < before { 0.0 } else if side == 0 { d.left[i - before] } else { d.right[i - before] }
+            out[side * n + to] = soften(out[side * n + to] * room + said * 1.6)
+        }
+    }
+}

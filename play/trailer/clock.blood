@@ -1,0 +1,58 @@
+/// When what happens. Cuts fall on the beat of the music, two beats a second, see sounds/trailer.blood.
+///
+/// The film has two clocks. Seconds of the film are those somebody watches, everything here is in those of the story. Up to the end of the fight
+/// the film lets it run faster or slower, so that a blow can be seen: whoever moves, and the forest around him, slow down together.
+/// From [[CHANGE]] on both go equally fast, and the film is [[LATE]] seconds ahead.
+namespace trailer
+
+// In the story.
+pub const SHADOW: f32 = 7.0
+pub const DRY: f32 = 10.0
+pub const FLIGHT: f32 = 13.0
+pub const LOOKS_UP: f32 = 15.0
+pub const LEAPS: f32 = 17.0
+pub const STRIKES: f32 = 18.0
+/// The fight is over.
+pub const WINS: f32 = 21.5
+
+// From here on a second of the one is a second of the other.
+pub const CHANGE: f32 = 33.0
+pub const PAWS: f32 = 42.0
+pub const WATER: f32 = 50.0
+pub const FIRE: f32 = 55.0
+pub const ICE: f32 = 59.5
+pub const STONE: f32 = 63.5
+pub const HERD: f32 = 67.0
+pub const GIANT: f32 = 70.5
+pub const TITLE: f32 = 77.0
+pub const ENDS: f32 = 86.0
+
+/// So many seconds the film is ahead of the story from [[CHANGE]] on: before the story it shows at once what it is about.
+pub const LATE: f32 = 4.0
+/// How long the film is.
+pub const FILM: f32 = ENDS + LATE
+/// What it shows there: from one second of the film to another, what happens from one second of the story to another. Eyes, jaws, lightning,
+/// what he becomes, and black.
+const FIRST: [[f32; 4]; 5] = [[0.0, 0.8, 16.5, 16.98], [0.8, 1.45, 17.36, 17.74], [1.45, 2.75, 19.04, 19.95], [2.75, 3.95, 38.3, 39.35], [3.95, LATE, 1.0, 1.05]]
+
+/// At so many seconds of the film, without those, the story has come so far. In between it runs evenly.
+const PACE: [[f32; 2]; 14] = [
+    [0.0, 0.0], [3.0, 3.0], [10.0, SHADOW], [14.5, DRY], [18.0, FLIGHT], [20.5, LOOKS_UP], [23.5, LEAPS], [24.5, 17.76], [25.0, STRIKES],
+    // Lightning takes him out of the jaws, he calls it down, and it hits.
+    [26.6, 18.90], [27.6, 19.10], [29.0, 19.58], [30.2, 19.85], [CHANGE, WINS],
+]
+/// How far the story is after `film` seconds of the film.
+pub fn story(film: f32) -> f32 {
+    for f in FIRST { if film < f[1] { return f[2] + (film - f[0]) / (f[1] - f[0]) * (f[3] - f[2]) } }
+    let t = film - LATE
+    if t >= CHANGE { return t }
+    for i in 1..PACE.len() {
+        let (a, b) = (PACE[i - 1], PACE[i])
+        if t < b[0] { return a[1] + (t - a[0]) / (b[0] - a[0]) * (b[1] - a[1]) }
+    }
+    WINS
+}
+
+test "after its first seconds the story never goes back, and stands still nowhere" {
+    for i in (LATE * 20.0).to_u64()..(FILM * 20.0).to_u64() { assert story((i + 1).to_f32() / 20.0) > story(i.to_f32() / 20.0) + 0.005 }
+}

@@ -179,7 +179,7 @@
     };
     // A page with somebody who flies, such as play/, brings the camera that follows them and draws them into this picture. forest.d.ts says what it has.
     const flyer = window.Flyer;
-    const uniAt = alloc<Float32Array>(96 * 4), uni = () => floats(uniAt, 48), use = (p: Program) => { gl.useProgram(p.p); gl.uniform4fv(p.u('U'), uni()); if (lands) { const b = p.u('B'); if (b) gl.uniform4fv(b, lands.look); } const w = p.u('PUSH'); if (w) gl.uniform4fv(w, pushes); if (flyer) { const a = p.u('SEEN'); if (a) gl.uniform4fv(a, flyer.seen); const q = flyer.arrival && p.u('ARRIVAL'); if (q) gl.uniform4fv(q, flyer.arrival!); } };
+    const uniAt = alloc<Float32Array>(96 * 4), uni = () => floats(uniAt, 48), use = (p: Program) => { gl.useProgram(p.p); gl.uniform4fv(p.u('U'), uni()); if (lands) { const b = p.u('B'); if (b) gl.uniform4fv(b, lands.look); } const w = p.u('PUSH'); if (w) gl.uniform4fv(w, pushes); if (flyer) { const a = p.u('SEEN'); if (a) gl.uniform4fv(a, flyer.seen); const q = flyer.arrival && p.u('ARRIVAL'); if (q) gl.uniform4fv(q, flyer.arrival!); const d = flyer.dry && p.u('DRY'); if (d) gl.uniform2fv(d, flyer.dry!); } };
     // Anything that beats the air calls push: a place in the world and how hard. It fades within a second or so.
     const pushes = new Float32Array(16), gusts: { x: number; y: number; z: number; power: number }[] = [];
     const push: Forest.Push = (x, y, z, power) => { gusts.unshift({ x, y, z, power }); gusts.length = Math.min(gusts.length, 4); };
@@ -447,10 +447,13 @@
     const look = (w: number, h: number) => { x.voltwood_view(uniAt, 96, cam.x, cam.y, cam.z, cam.yaw, cam.pitch, w, h, clock); flyer?.view(uni(), w, h); lands?.see(cam, uni(), clock, Q.detail, instant || snap); };
     // What the forest's own programs read from. The guests in the picture bind their own.
     const own = () => { bind(2, grain, gl.TEXTURE_3D); bind(3, heaven.t); bind(5, null); bind(6, pages); bind(7, places); bind(8, strokes); };
-    let copy: Target | null = null;
+    let copy: Target | null = null, grows = 0;
     const draw = (w: number, h: number) => {
       drawn.triangles = drawn.particles = drawn.calls = 0;
-      size(w, h); look(w, h);
+      size(w, h);
+      // Where the camera will be later, the other biomes grow already, without painting anything.
+      if (lands && flyer?.ahead?.(grows)) { look(w, h); gl.bindFramebuffer(gl.FRAMEBUFFER, T.ms); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, 0, 0); lands.solid(w, h); gl.disable(gl.SCISSOR_TEST); grows = lands.growing; }
+      look(w, h);
       frustum(uni()); plan();
       lands?.prepare(w, h); own();
       gl.bindFramebuffer(gl.FRAMEBUFFER, T.ms); gl.viewport(0, 0, w, h);
