@@ -4,10 +4,27 @@ namespace border
 @export("border_within")
 pub fn within_at(biome: u32, x: f64, z: f64) -> f32 { if OPEN { measured(biome, x, z) } else { 1.0e6 } }
 
-/// Writes what the shaders need for a camera at a place, all seen from there; see `FIELDS`, `WAVE` and `SIDE` in shaders.blood.
+/// Writes how many metres a place is inside each biome, in the order of `ALL`, and returns how many biomes there are.
+@export("border_inside")
+pub fn inside_at(mut out: [f32], x: f64, z: f64) -> u32 {
+    for k in 0..std.num.min(ALL.len(), out.len()) { out[k] = measured(ALL[k], x, z) }
+    ALL.len().to_u32()
+}
+
+/// Writes four numbers for each biome: the way to where its sun or moon stands, and how much it counts when those of two biomes are
+/// mixed, see [[LOOKS]].
+@export("border_suns")
+pub fn suns(mut out: [f64]) -> u32 {
+    for k in 0..std.num.min(LOOKS.len(), out.len() / 4) {
+        for q in 0..3u64 { out[k * 4 + q] = std.num.parse_f64(LOOKS[k].from[q]) ?? 0.0 }
+        out[k * 4 + 3] = LOOKS[k].bright
+    }
+    LOOKS.len().to_u32()
+}
+
+/// Writes what the shaders need for a camera at a place, all seen from there; see `world` in shaders.blood.
 /// First 12 fields of four numbers: x, z, biome, and 0. Then the 3 waves: metres, two wave numbers, and 0. Then for them two
-/// beginnings each, padded to four. Then for biomes 1 to 5 the way in which it lies, and how many metres inside it the camera is.
-/// Last the place of the camera, repeated every 1024 metres.
+/// beginnings each, padded to four. Then 20 numbers that nobody reads. Last the place of the camera, repeated every 1024 metres.
 @export("border_look")
 pub fn look(mut out: [f32], x: f64, z: f64) -> u32 {
     if out.len() < 96 { return 0 }
@@ -41,28 +58,7 @@ pub fn look(mut out: [f32], x: f64, z: f64) -> u32 {
         out[62 + k * 4] = 0.0
         out[63 + k * 4] = 0.0
     }
-    for b in 0..5u64 {
-        let id = b.to_u32() + 1
-        let there = false
-        for a in ALL { if a == id { there = true } }
-        let at = 72 + b * 4
-        if !there {
-            out[at] = 0.0
-            out[at + 1] = 0.0
-            out[at + 2] = -1.0e6
-            out[at + 3] = 0.0
-            continue
-        }
-        // Measured over a wide stretch, so that the way does not shiver with the wobble.
-        let e: f64 = 60.0
-        let gx = (measured(id, x + e, z) - measured(id, x - e, z)) / 120.0
-        let gz = (measured(id, x, z + e) - measured(id, x, z - e)) / 120.0
-        let long = std.f32.max(1.0, std.f32.sqrt(gx * gx + gz * gz))
-        out[at] = gx / long
-        out[at + 1] = gz / long
-        out[at + 2] = measured(id, x, z)
-        out[at + 3] = 1.0
-    }
+    for k in 72..92u64 { out[k] = 0.0 }
     out[92] = std.f64.rem_euclid(x, 1024.0).to_f32()
     out[93] = std.f64.rem_euclid(z, 1024.0).to_f32()
     out[94] = 0.0

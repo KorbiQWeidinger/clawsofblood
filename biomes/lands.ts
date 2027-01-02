@@ -8,7 +8,7 @@ declare namespace Lands {
     gl: WebGL2RenderingContext;
     /** Gets a module, or throws. */
     load(url: string): Promise<WebAssembly.Module>;
-    /** For the shaders, see WORLD in biomes/border/shaders.blood. */
+    /** For the shaders, see `world` in biomes/border/shaders.blood. */
     look: Float32Array;
     /** The camera's numbers as Voltwood has them, after whoever is followed has changed them. */
     lens(): Float32Array;
@@ -49,22 +49,44 @@ declare namespace Lands {
     over(scene: WebGLTexture, depth: WebGLTexture): void; glow(depth: WebGLTexture): void; hear(biome: number): { metres: number; pan: number } | null;
     readonly growing: number;
   }
-  /** Where the files of the biomes are. */
-  interface Files { border: string; coralmere: string; cinderscar: string; rimefall: string; echospire: string; mark: string; /** A file is not there any more. */ gone(): void }
+  /** Where the files of all biomes are, in one folder. */
+  interface Files { base: string; mark: string; /** A file is not there any more. */ gone(): void }
+  /** A biome that can be a guest. */
+  interface Land {
+    /** Its number in biomes/border/border.blood, and the name of its folder. */
+    biome: number; name: string;
+    /** Has it drawn by its own host.ts or draw.ts, with its files from `base`. */
+    bring(canvas: HTMLCanvasElement, base: string, mark: string, host: Host): Promise<{ guest?: Guest & { stop(): void } }>;
+    /** It has a sea to dive in: under water only its sky is seen. */
+    sea?: true;
+    /** What is heard everywhere in it, as much as it is felt, and what comes from the place its `hear` tells, see `lasting` in sounds/sound.ts. */
+    sound?: string; near?: string;
+  }
 }
 interface Window { Lands?: Lands.Files }
 
-const VOLTWOOD = 1, CORALMERE = 2, CINDERSCAR = 3, RIMEFALL = 4, ECHOSPIRE = 5, BIOMES = 5;
+/** The one that owns the picture. */
+const VOLTWOOD = 1;
+/** The one list of all others. A new biome adds its line; check.sh fails when one of biomes/border/border.blood is missing. */
+const LANDS: Lands.Land[] = [
+  { biome: 2, name: 'coralmere', sea: true, sound: 'reef.surf', bring: async (canvas, base, mark, host) => Coralmere(canvas, base, mark, false, host) },
+  { biome: 3, name: 'cinderscar', sound: 'cinder.lava', bring: async (canvas, base, mark, host) => window.Cinderscar({ canvas, base, mark, host }) },
+  { biome: 4, name: 'rimefall', sound: 'fjord.wind', bring: async (canvas, base, mark, host) => Rimefall(canvas, base, mark, false, host) },
+  { biome: 5, name: 'echospire', sound: 'canyon.wind', near: 'canyon.crystals', bring: async (canvas, base, mark, host) => window.Echospire({ canvas, base, mark, host }) },
+];
 
 const Lands = async (gl: WebGL2RenderingContext, files: Lands.Files): Promise<Lands.World> => {
   const load: Lands.Host['load'] = async url => { const r = await fetch(url); if (!r.ok) { if (r.status === 404) files.gone(); throw Error(`${url}: ${r.status}`); } return WebAssembly.compile(await r.arrayBuffer()); };
-  const x = (await WebAssembly.instantiate(await load(files.border), {})).exports as unknown as BorderModule;
+  const x = (await WebAssembly.instantiate(await load(`${files.base}border.wasm`), {})).exports as unknown as BorderModule;
   x.__wasm_call_ctors?.();
   const at = x.blood_alloc(96 * 4, 16) as At<Float32Array>, look = new Float32Array(112);
+  // How many metres the camera is inside each biome, and how many biomes there are.
+  const insideAt = x.blood_alloc(16 * 4, 16) as At<Float32Array>, BIOMES = x.border_inside(insideAt, 16, 0, 0);
   // A guest is sent for when its border comes this near, seen from here on, and sent home when it is far away again.
   const SOON = 700, SEEN = 560, GONE = 780, MIXED = 150;
-  // Where the sun or moon of each biome stands, and how bright it is; the same as in biomes/border/shaders.blood.
-  const WAYS = [[.1896, .4190, -.8880, 1], [.6188, .3593, -.6986, .9], [-.4402, .1501, -.8853, .5], [.4120, .2256, -.8828, .6], [-.6017, .6217, .5014, 1]];
+  // Where the sun or moon of each biome stands, and how bright it is, see LOOKS in biomes/border/looks.blood.
+  const sunsAt = x.blood_alloc(BIOMES * 32, 16) as At<Float64Array>; x.border_suns(sunsAt, BIOMES * 4);
+  const suns = [...new Float64Array(x.memory.buffer, sunsAt, BIOMES * 4)], WAYS = Array.from({ length: BIOMES }, (_, b) => suns.slice(b * 4, b * 4 + 4));
   const inside = Array<number>(BIOMES).fill(0), shares = Array<number>(BIOMES).fill(0);
   let lens: Float32Array = new Float32Array(48), wet = false;
   const sides = new Map<string, number>();
@@ -79,13 +101,8 @@ const Lands = async (gl: WebGL2RenderingContext, files: Lands.Files): Promise<La
   };
   const reach = (biome: number) => SEEN + (1000 - SEEN) * shares[biome - 1];
   const host: Lands.Host = { gl, load, look, lens: () => lens, side, reach };
-  type Place = { biome: number; guest?: Lands.Guest & { stop(): void }; coming: boolean; /** When to try again, after it could not be had. */ again?: number; bring(): Promise<Lands.Guest & { stop(): void }> };
-  const places: Place[] = [
-    { biome: CORALMERE, coming: false, bring: async () => (await Coralmere(gl.canvas as HTMLCanvasElement, files.coralmere, files.mark, false, host)).guest! },
-    { biome: CINDERSCAR, coming: false, bring: async () => (await window.Cinderscar({ canvas: gl.canvas as HTMLCanvasElement, base: files.cinderscar, mark: files.mark, host })).guest! },
-    { biome: RIMEFALL, coming: false, bring: async () => (await Rimefall(gl.canvas as HTMLCanvasElement, files.rimefall, files.mark, false, host)).guest! },
-    { biome: ECHOSPIRE, coming: false, bring: async () => (await window.Echospire({ canvas: gl.canvas as HTMLCanvasElement, base: files.echospire, mark: files.mark, host })).guest! },
-  ];
+  type Place = Lands.Land & { guest?: Lands.Guest & { stop(): void }; coming: boolean; /** When to try again, after it could not be had. */ again?: number };
+  const places: Place[] = LANDS.map(l => ({ ...l, coming: false }));
   const here = (p: Place) => p.guest && inside[p.biome - 1] > -SEEN ? p.guest : undefined;
   const all = (f: (g: Lands.Guest, share: number) => void) => { for (const p of places) { const g = here(p); if (g) f(g, shares[p.biome - 1]); } };
   return {
@@ -93,17 +110,17 @@ const Lands = async (gl: WebGL2RenderingContext, files: Lands.Files): Promise<La
     get wet() { return wet; }, get flows() { return places.some(p => here(p)?.over); },
     get growing() { return places.reduce((n, p) => n + (p.coming ? 1 : here(p)?.growing ?? 0), 0); },
     see(cam, U, clock, detail, instant) {
-      lens = U; x.border_look(at, 96, cam.x, cam.z); look.set(new Float32Array(x.memory.buffer, at, 96));
-      let sum = 0;
-      for (let b = 0; b < BIOMES; b++) { inside[b] = look[74 + b * 4]; const t = Math.min(1, Math.max(0, (inside[b] + MIXED) / (2 * MIXED))); sum += shares[b] = t * t * (3 - 2 * t); }
+      lens = U; x.border_look(at, 96, cam.x, cam.z); look.set(new Float32Array(x.memory.buffer, at, 96)); x.border_inside(insideAt, 16, cam.x, cam.z);
+      const metres = new Float32Array(x.memory.buffer, insideAt, BIOMES); let sum = 0;
+      for (let b = 0; b < BIOMES; b++) { inside[b] = metres[b]; const t = Math.min(1, Math.max(0, (inside[b] + MIXED) / (2 * MIXED))); sum += shares[b] = t * t * (3 - 2 * t); }
       for (let b = 0; b < BIOMES; b++) look[96 + b] = shares[b] /= sum;
-      wet = cam.y < 0 && inside[1] > 0; look[103] = wet ? 1 : 0;
+      wet = cam.y < 0 && places.some(p => p.sea && inside[p.biome - 1] > 0); look[103] = wet ? 1 : 0;
       look.set(U.subarray(16, 19), 104); look[107] = U[19] * shares[0];
       const way = [0, 1, 2].map(k => WAYS.reduce((n, w, b) => n + w[k] * w[3] * shares[b], 0)), long = Math.hypot(...way);
       look.set(way.map(v => v / long), 108); look[111] = Math.max(...inside.slice(1)) > -SEEN && inside[0] < 1000 ? 1 : 0;
       for (const p of places) {
         const far = -inside[p.biome - 1];
-        if (!p.guest && !p.coming && far < SOON && performance.now() > (p.again ?? 0)) { p.coming = true; p.bring().then(g => { p.guest = g; p.coming = false; }, e => { console.error(e); p.coming = false; p.again = performance.now() + 5000; }); }
+        if (!p.guest && !p.coming && far < SOON && performance.now() > (p.again ?? 0)) { p.coming = true; p.bring(gl.canvas as HTMLCanvasElement, files.base, files.mark, host).then(w => { p.guest = w.guest!; p.coming = false; }, e => { console.error(e); p.coming = false; p.again = performance.now() + 5000; }); }
         if (p.guest && far > GONE) { p.guest.stop(); p.guest = undefined; }
         if (p.guest) { Object.assign(p.guest.cam, { x: cam.x, y: cam.y, z: cam.z, yaw: cam.yaw, pitch: cam.pitch }); p.guest.clock = clock; p.guest.instant = instant; p.guest.Q.detail = detail; }
       }
@@ -111,7 +128,7 @@ const Lands = async (gl: WebGL2RenderingContext, files: Lands.Files): Promise<La
     prepare(w, h) { all(g => g.prepare?.(w, h)); },
     solid(w, h) { let n = 0; all(g => { n += g.solid(w, h); }); return n; },
     sky() {
-      for (const p of places) if (wet ? p.biome === CORALMERE : shares[p.biome - 1] > 0) p.guest?.sky();
+      for (const p of places) if (wet ? p.sea && inside[p.biome - 1] > 0 : shares[p.biome - 1] > 0) p.guest?.sky();
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); all(g => { if (g.clear) { g.clear(); gl.enable(gl.BLEND); } });
     },
     smoke(w, h, small, depth) { all(g => { if (!wet) g.smoke?.(w, h, small, depth); }); },

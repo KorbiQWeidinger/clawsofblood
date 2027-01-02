@@ -90,14 +90,33 @@ In the game the biomes lie beside each other, and one flies from one to the next
 - **`OPEN` is false in the repository.** `biomes/world.sh` copies the code to `build/world/` with `OPEN` true; `play/build.sh` builds the game from there. So the pages of single biomes stay as they are.
 - **The common ground is low country of its own** (`border.ground`): knolls of up to seven metres, a few hundred metres apart, with flat ground between. No hill in it is narrower than 80 m, because far squares are coarse and both sides must draw the same hill. The line between two biomes has bays about every 240 m (`WAVES`). Around the start `border.within` only answers "far"; whoever needs the true distance there asks `border.measured`.
 - **Toward a border every biome goes over to the common ground by itself.** `border.own` is 1 from 150 m inside and 0 for the last 12 m: heights go over to `border.ground`, and water, lava and chasms end. `border.stands` thins out what stands there. Each biome has one place in its code for each of both.
-- **The ground is cut at the line for each pixel**, and near it both sides paint the same moss, sand, ash, black sand, snow or red stone. The shaders for that are in `border/shaders.blood`: `mixed` for what is painted, `apart` for skies and grading. In a biome's own shaders everything for the one world stands inside `#ifdef OPEN`.
+- **The ground is cut at the line for each pixel**, and near it both sides paint the same moss, sand, ash, black sand, snow or red stone. What each biome brings into all this is one row in `border/looks.blood`. The shaders are in `border/shaders.blood`: `mixed` for what is painted, `apart` for skies and grading. In a biome's own shaders everything for the one world stands inside `#ifdef OPEN`.
 - **Light, sky and haze follow the camera, not the ground**: they go over within 150 m on either side, in the brightness of Voltwood. So do the sounds.
 - **At the horizon everything sinks into one haze** (`bEnd` in `border/shaders.blood`): land and water of every biome fade into it, and every sky goes over to it (`bEnds`). If a sky ends in a colour of its own there, it seems to hang over the land in a band. The mountains and table lands painted on a sky rise out of the same haze.
 - **`biomes/lands.ts` draws.** Voltwood's `host.ts` owns the picture. The other biomes are guests: their `host.ts` or `draw.ts` gets a `host` and gives back `prepare` (pictures of its own: the sun's shadows, the northern lights), `solid`, `sky`, `clear` (what one sees through without a copy of the picture), `smoke`, `over`, `glow`, `hear` and `stop`. A guest is loaded 700 m before its border and sent away beyond 780 m; if it cannot be had, it is tried again after 5 s. It comes out of the haze: within the last part of the 560 m up to which it is drawn it fades into the haze of the biome one is in (`bAir`).
-- **The game asks each biome** for `spot(x, z)` (the ground and its kind: firm, water, lava, snow or ice, see `engine/rules/form.blood`; creatures move by that kind and the heat alone, so a biome never needs rules of its own for them), `HEAT` (cold, mild or hot), `SUMMIT`, `rising` and `pillars_in` (what nobody flies through). `play/land.blood` picks the biome. Everybody can go into water and lava, and how he fares there follows from his element, see `docs/creatures.md`. Bridges and floating rocks hang over other ground, so they are not in `spot`: `play/land.blood` keeps those of Echospire near him in `Wood.above`, one square of 32 m per step, and one lands and walks on them.
+- **The game asks each biome** for `spot(x, z)` (the ground and its kind: firm, water, lava, snow or ice, see `engine/rules/form.blood`; creatures move by that kind and the heat alone, so a biome never needs rules of its own for them), `HEAT` (cold, mild or hot), `SUMMIT`, `rising` and `pillars_in` (what nobody flies through). `play/biomes.blood` has one row for each biome with these answers, and `play/land.blood` asks it. Everybody can go into water and lava, and how he fares there follows from his element, see `docs/creatures.md`. Bridges and floating rocks hang over other ground, so they are not in `spot`: `play/land.blood` keeps those of Echospire near him in `Wood.above`, one square of 32 m per step, and one lands and walks on them.
 - **Its tests** are in `play/world_tests.blood`; `check.sh` runs them in the copy.
 
-To add a biome: a number in `border.blood` (at the end of `ALL`), its hooks, its light in `border/shaders.blood` and `lands.ts`, a line in `biomes/world.sh`'s callers (`play/build.sh`), and its answers in `play/land.blood`. A new entry in `ALL` changes which biome lies where, so raise `VERSION` in `net/words.blood`.
+### To add a biome
+
+Besides its own folder `biomes/<name>/`, these are ALL the places, and each is one row or one line:
+
+1. `workspace.blood`: its folder in `members`.
+2. `biomes/border/border.blood`: its number, the next one, and its name at the end of `ALL`. The name is that of the folder in capitals: the build of the game and `check.sh` read this list.
+3. `biomes/border/looks.blood`: its row in `LOOKS`, with how bright it paints, its light, its sky, its air, its horizon and its soil along a border. The top of the file says how the functions in it are named. The shaders are put together from these rows.
+4. `play/package.blood`: its package in `deps`.
+5. `play/biomes.blood`: its row in `land_of` with what the game asks it (ground, `SUMMIT`, `HEAT`, pillars, rising air; what hangs over the ground, columns of air and a place on the title only if it has them), and a function that says who lives there.
+6. `biomes/lands.ts`: its line in `LANDS`, with how its `host.ts` or `draw.ts` is called, and what is heard there. A new sound of its own goes into `lasting` in `sounds/sound.ts`.
+7. `biomes/sums.js`: its line in `BIOMES`.
+8. `site/pages.txt`: its three lines, see "Folders".
+
+Whoever forgets one is told: the compiler misses 1 and 4, the tests "every biome has its look" and "every biome of the world has a complete row in the one list" miss 3 and 5, and `lands` in `check.sh` misses 6, 7 and 8.
+
+A new entry in `ALL` also changes **which biome lies where**, for everybody. So two numbers have to follow: `VERSION` in `net/words.blood`, which nothing checks, and `PINNED` in `play/world_tests.blood`, whose test prints the new ones. About ten tests of the one world look at places that were picked on today's map (a bridge at -1100, 0) and need new places then.
+
+`biomes/sixth.sh` proves the list: it copies the code, adds a copy of Coralmere with exactly these lines, and builds and tests the game with six biomes, in about two minutes. The shaders have room for seven; an eighth needs more of `B`, see `world` in `border/shaders.blood`.
+
+Voltwood is the exception. Its islands hang over each other, so `play/land.blood` and whatever moves on the ground ask it themselves, and its `host.ts` owns the picture. The top of `play/biomes.blood` says so. What hangs over the ground has the type `echospire.Above`, because only Echospire has such things: a second biome with bridges has to make that type a common one first.
 
 ## Shapes
 
@@ -117,7 +136,7 @@ The same number always gives the same thing, so "fern 4821" stays that fern when
 
 It prints a checksum for every shader, for every asset of the index at its listed numbers and twenty more at every distance, for Voltwood's islands square by square, for where things stand around some places, and for squares of land near and far at every level of detail. Each biome is asked alone and in the one world, there also in the middle of one of its fields. That gives about 16,000 lines in seven minutes, or one biome when it is named. They are the bytes the graphics card gets. The order in which a shape asks for random numbers and adds its floats must stay as it was, or the sums differ. Nothing runs it by itself, because a look that is changed on purpose changes the sums.
 
-It does not look at what the game asks a biome (floor, rock, air, homes), at the numbers a picture is drawn with, at the grain, or at mist, spray and other particles. Their rules are tests. Whoever moves such code adds its door here first.
+It does not look at what the game asks a biome (floor, rock, air, homes), at the numbers a picture is drawn with, at the grain, or at mist, spray and other particles. Their rules are tests, and "the one world: every biome answers the game as it did before" in `play/world_tests.blood` pins what the game is told of ground, rock, air, pillars and homes at some hundred places. Whoever moves such code adds its door here first.
 
 ## Look
 
