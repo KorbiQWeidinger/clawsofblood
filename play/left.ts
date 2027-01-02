@@ -34,6 +34,8 @@ const Left = (() => {
     },
     /** He has gone on with his account on another device or in another window. */
     replace() { leaving = true; try { sessionStorage.removeItem(GAME); sessionStorage.setItem(GONE, '1'); } catch { /* As above. */ } location.reload(); },
+    /** Another player goes on here, from the home screen. */
+    become() { leaving = true; fight(1, null); try { sessionStorage.clear(); } catch { /* As above. */ } location.reload(); },
     get replaced() { return replaced; },
     /** He has chosen to play here again. */
     here() { replaced = false; try { sessionStorage.removeItem(GONE); } catch { /* As above. */ } },
