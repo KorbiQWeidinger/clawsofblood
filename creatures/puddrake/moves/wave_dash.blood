@@ -50,21 +50,6 @@ pub fn Attack.ride(a: Attack, mut d: Dragon, dt: f32) -> f32 {
     a.time - done
 }
 
-pub fn Attack.wave_dash(a: Attack, l: Life) -> (u32, bool, math.Vec3, f32) {
-    let from = a.flown(a.before) * a.far
-    let to = a.flown(a.time) * a.far
-    if to <= from { return (0, false, math.Vec3.ZERO, 0.0) }
-    // The nearest it comes on its whole way, and whether that is in this step: so it hits once.
-    let q = a.to(l)
-    let at = std.f32.clamp(q.dot(a.way), 0.001, a.far)
-    if at <= from || at > to { return (0, false, math.Vec3.ZERO, 0.0) }
-    let near = q.sub(a.way.scale(at)).length()
-    if near > WAVE_WIDE + 0.5 + l.wide { return (0, false, math.Vec3.ZERO, 0.0) }
-    if dice(a.mark, l.who, 0) >= chance(WAVE_DASH, l, a.way, at) { return (0, true, math.Vec3.ZERO, 0.0) }
-    let (push, stun) = a.push(l)
-    (1, false, push, stun)
-}
-
 /// How steeply its way leads up there.
 pub fn Attack.steep(a: Attack) -> f32 {
     let flat = std.f32.sqrt(a.way.x * a.way.x + a.way.z * a.way.z)

@@ -6,33 +6,8 @@ const BALL_FAST: f32 = 27.0
 const BALL_EACH: f32 = 0.13
 const DROP_SHOT_FACTS: rules.Facts = rules.Facts { number: DROP_SHOT, key: "drop-shot", name: "Drop Shot", place: rules.SHOT, element: rules.WATER, cost: 0.15, hurt: 18, parts: 3, reach: 30.0, windup: 0.16, busy: 0.46, lasts: 2.2, fast: BALL_FAST, gap: BALL_EACH }
 
-/// When ball `i` leaves the mouth, and when it arrives.
+/// When ball `i` leaves the mouth.
 pub fn ball_leaves(i: u32) -> f32 { DROP_SHOT_FACTS.windup + BALL_EACH * i.to_f32() }
-pub fn Attack.ball_lands(a: Attack, i: u32) -> f32 { ball_leaves(i) + a.far / BALL_FAST }
-
-/// Where ball `i` is `t` seconds after it left, from the mouth. One that misses goes past. Mirrored in `ballAt` in water.blood.
-pub fn Attack.ball_at(a: Attack, i: u32, t: f32) -> math.Vec3 {
-    let go = t * BALL_FAST
-    let k = go / std.f32.max(a.far, 0.1)
-    let s = i.to_f32() - 1.0
-    let flat = std.f32.max(std.f32.sqrt(a.way.x * a.way.x + a.way.z * a.way.z), 0.001)
-    let side = v3(a.way.z / flat, 0.0, -a.way.x / flat)
-    let up = v3(0.0, 1.0, 0.0)
-    let bow = std.f32.sin(std.f32.PI * std.f32.min(k, 1.0))
-    let q = a.way.scale(go).add(side.scale(s * 0.55 * bow)).add(up.scale(0.35 * bow * (1.0 - s.abs() * 0.5)))
-    if a.finds >> i & 1 == 1 { q } else { q.add(side.scale(if s == 0.0 { 2.2 } else { s * 2.2 }).add(up.scale(0.5)).scale(k * k)) }
-}
-
-pub fn Attack.drop_shot(a: Attack, l: Life) -> (u32, bool, math.Vec3, f32) {
-    if l.who != a.aimed { return (0, false, math.Vec3.ZERO, 0.0) }
-    let hits: u32 = 0
-    let missed = false
-    for i in 0..BALLS {
-        if !a.now(a.ball_lands(i)) { continue }
-        if a.finds >> i & 1 == 1 { hits += 1 } else { missed = true }
-    }
-    (hits, missed, a.way.scale(1.5), 0.0)
-}
 
 /// The head snaps forward for every ball.
 pub fn drop_shot_pose(mut j: [f32], t: f32) {

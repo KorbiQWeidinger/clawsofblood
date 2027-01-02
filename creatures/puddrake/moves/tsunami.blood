@@ -11,24 +11,6 @@ const TSUNAMI_FACTS: rules.Facts = rules.Facts { number: TSUNAMI, key: "tsunami"
 /// How far ahead of where it began the wall is after `t` seconds.
 pub fn wall(t: f32) -> f32 { -WALL_BEHIND + WALL_FAST * std.f32.max(0.0, t - TSUNAMI_FACTS.windup) }
 
-/// How high the wall is `aside` metres from its middle: lower at its ends, and lower where it runs out. As it is drawn in water.blood.
-pub fn Attack.wall_high(a: Attack, aside: f32) -> f32 {
-    let e = std.f32.min(aside.abs() / (WALL_WIDE * 0.5), 1.0)
-    WALL_HIGH * (1.0 - 0.55 * e * e * e) * (1.0 - smooth(a.far - 3.0, a.far + 3.5, wall(a.time)))
-}
-
-pub fn Attack.tsunami(a: Attack, l: Life) -> (u32, bool, math.Vec3, f32) {
-    let to = a.to(l)
-    let ahead = to.dot(a.way)
-    let aside = (to.x * a.way.z - to.z * a.way.x).abs()
-    if ahead <= wall(a.before) || ahead > wall(a.time) || ahead > a.far || aside > WALL_WIDE * 0.5 + l.wide { return (0, false, math.Vec3.ZERO, 0.0) }
-    // Whoever is above it is safe.
-    if (l.y - a.ground).to_f32() - l.wide > WALL_HIGH { return (0, false, math.Vec3.ZERO, 0.0) }
-    if dice(a.mark, l.who, 0) >= chance(TSUNAMI, l, a.way, std.f32.max(ahead, 0.0)) { return (0, true, math.Vec3.ZERO, 0.0) }
-    let (push, stun) = a.push(l)
-    (1, false, push, stun)
-}
-
 /// Where there is nothing to raise a wall from it pulls all the same. Nothing comes, it looks left and right for the wave, and lets
 /// its ears hang.
 pub fn tsunami_fails_pose(mut j: [f32], t: f32, foot: f32) {

@@ -8,20 +8,6 @@ const POOL_PARTS: u32 = 4
 const POOL_PULL: f32 = 5.0
 const WHIRLPOOL_FACTS: rules.Facts = rules.Facts { number: WHIRLPOOL, key: "whirlpool", name: "Whirlpool", place: rules.BURST, element: rules.WATER, level: 15, cost: 0.32, hurt: 44, parts: 4, reach: 16.0, windup: 0.42, busy: 0.90, lasts: 3.4, thrown: true, wide: POOL_WIDE, tall: 2.4, gap: 0.5, push: -POOL_PULL }
 
-pub fn Attack.whirlpool(a: Attack, l: Life) -> (u32, bool, math.Vec3, f32) {
-    let mid = a.way.scale(a.far)
-    let to = mid.sub(a.to(l))
-    let flat = v3(to.x, 0.0, to.z)
-    if flat.length() > POOL_WIDE + l.wide { return (0, false, math.Vec3.ZERO, 0.0) }
-    let hits: u32 = 0
-    let missed = false
-    for i in 0..POOL_PARTS {
-        if !a.now(WHIRLPOOL_FACTS.windup + 0.35 + (POOL_TURNS - 0.35) * i.to_f32() / POOL_PARTS.to_f32()) { continue }
-        if dice(a.mark, l.who, i) < chance(WHIRLPOOL, l, a.way, a.far) { hits += 1 } else { missed = true }
-    }
-    (hits, missed, flat.scale(POOL_PULL / std.f32.max(flat.length(), 1.0)), 0.0)
-}
-
 /// The head draws a circle, and the tail follows it.
 pub fn whirlpool_pose(mut j: [f32], t: f32, foot: f32) {
     let w = WHIRLPOOL_FACTS.windup

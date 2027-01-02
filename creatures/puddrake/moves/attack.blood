@@ -1,52 +1,18 @@
 /// The rules all attacks of the water dragon share. An attack finds whom it is aimed at, takes its stamina and then runs by its own
-/// clock. Like the moves it knows nothing of the world; the caller asks whom it hits.
+/// clock. Like the moves it knows nothing of the world; whom it hits says
+/// engine/fight by the numbers of its type.
 ///
 /// Every device has to come to the same result, however many frames it draws. So places follow from the time since the attack
-/// began, what is hit is found along the whole way and not at single places, and damage is in whole numbers.
-///
-/// Whether it hits is a matter of chance, which falls with the distance, with how fast the other one moves across, and with
-/// how well it evades. The dice are rolled from the number of the attack and the number of its target.
+/// began, what is hit is found along the whole way and not at single places.
 namespace puddrake_moves
-
-/// The chance to hit something close that stands still, what is always left of it, and what is lost at the end of the reach and to
-/// one who crosses at `QUICK` metres a second. The same as Hoozap's.
-const SURE: f32 = 0.95
-const LUCKY: f32 = 0.10
-const LOST_FAR: f32 = 0.15
-const LOST_QUICK: f32 = 0.35
-const QUICK: f32 = 14.0
-/// How far to the side it finds a target, as the cosine of the angle.
-const SIGHT: f32 = 0.70
-
-/// Somebody or something that can be hit.
-@derive(Copy)
-pub struct Life {
-    pub x: f64 = 0.0
-    pub y: f64 = 0.0
-    pub z: f64 = 0.0
-    /// How far it reaches around that place.
-    pub wide: f32 = 0.5
-    /// How it moves, in metres a second.
-    pub go: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }
-    /// How well it evades, from 0 to 1. At 1 nothing can hit it.
-    pub evade: f32 = 0.0
-    /// Its number, different for everyone in a fight and never 0.
-    pub who: u32 = 0
-    pub health: i32 = 100
-}
-
-/// What an attack did to somebody in the last step.
-@derive(Copy)
-pub enum Hit { Nothing, Missed, Took { hurt: i32, push: math.Vec3, stun: f32 } }
 
 /// Who begins an attack, for creatures of every kind: where its mouth is, how high its soles are or the water it is in, which way it
 /// looks and how large it is.
 @derive(Copy)
 pub struct Caster { pub from: [f64; 3], pub ground: f64, pub ahead: math.Vec3, pub unit: f32 }
-/// How an attack finds its way: whether it is aimed at somebody, runs its whole reach instead of ending at the target, rolls the dice for
-/// each of its parts, and runs level instead of up or down.
+/// How an attack finds its way: whether it is aimed at somebody, runs its whole reach instead of ending at the target, and runs level instead of up or down.
 @derive(Copy)
-pub struct Aim { pub seeks: bool = true, pub whole: bool = false, pub each: bool = false, pub level: bool = false }
+pub struct Aim { pub seeks: bool = true, pub whole: bool = false, pub level: bool = false }
 
 /// The numbers of its facts that an attack takes along on its way.
 @derive(Copy)
@@ -67,35 +33,14 @@ pub struct Attack {
     pub ground: f64 = 0.0
     pub way: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: -1.0 }
     pub far: f32 = 0.0
-    pub aimed: u32 = 0
     /// Which of its parts find their target, one bit each.
     pub finds: u32 = 0
-    /// How large the attacker is, in metres to a unit of its mesh, and how much its attacks take, in parts of `hurt`.
+    /// How large the attacker is, in metres to a unit of its mesh.
     pub unit: f32 = 0.30
-    pub might: f32 = 1.0
     /// How high it goes, for attacks that need to know: a dash the height of its arc for each metre of its way.
     pub high: f32 = 0.0
     /// It can't work here: it is tried, nothing comes of it, and nobody is hit.
     pub fails: bool = false
-}
-
-/// A number from 0 to 1 for part `i` of attack `mark` on target `who`. Whole numbers only, so that no device rounds differently.
-pub fn dice(mark: u64, who: u32, i: u32) -> f32 {
-    let h = mix_up(mix_up(mix_up(mark) ^ who.to_u64()) ^ (i + 1).to_u64())
-    (h >> 40).to_f32() / 16777216.0
-}
-@overflow(wrap)
-priv fn mix_up(n: u64) -> u64 {
-    let h = n + 0x9e3779b97f4a7c15
-    let h = (h ^ (h >> 30)) * 0xbf58476d1ce4e5b9
-    let h = (h ^ (h >> 27)) * 0x94d049bb133111eb
-    h ^ (h >> 31)
-}
-pub fn chance(kind: u32, l: Life, way: math.Vec3, far: f32) -> f32 { odds(facts(kind).reach, l, way, far) }
-pub fn odds(reach: f32, l: Life, way: math.Vec3, far: f32) -> f32 {
-    if l.evade >= 1.0 { return 0.0 }
-    let across = l.go.sub(way.scale(l.go.dot(way))).length()
-    std.f32.max(LUCKY, (SURE - LOST_FAR * sat(far / reach) - LOST_QUICK * sat(across / QUICK)) * (1.0 - sat(l.evade)))
 }
 
 /// Where its mouth is, in metres.
@@ -106,60 +51,55 @@ pub fn Dragon.mouth(d: Dragon) -> [f64; 3] {
     [d.x + (sy * ahead * f.unit).to_f64(), d.y + (up * f.unit).to_f64(), d.z - (cy * ahead * f.unit).to_f64()]
 }
 
-/// The middle of its body, which is what a dash throws.
-priv fn Dragon.middle(d: Dragon) -> [f64; 3] {
+/// The middle of its body, which is what a dash throws and what gets hit.
+pub fn Dragon.middle(d: Dragon) -> [f64; 3] {
     let f = form(d.form)
     [d.x, d.y + (f.unit * f.soles).to_f64(), d.z]
 }
 
-/// Begins attack `kind` if it knows the time is right and has the stamina. Aims at the closest one in front of it. `near` decides
+/// Begins attack `kind` if it knows the time is right and has the stamina. Aims at the place `at`, if that is in its reach. `near` decides
 /// whether it can work here.
-pub fn Attack.start(mut a: Attack, kind: u32, mut d: Dragon, lives: [Life], near: Around) -> bool {
+pub fn Attack.start(mut a: Attack, kind: u32, mut d: Dragon, at: Option<[f64; 3]>, near: Around) -> bool {
     let k = facts(kind)
     let fails = rules.judge(k.rules, k.shared, rules.Scene { site: rules.site_of(d.y.to_f32() - near.below(), draft(form(d.form)), false) }) == rules.FAILS
     let cost = k.cost * (if fails { rules.TRIED } else { 1.0 })
     if a.kind != 0 && a.time < a.facts.busy || d.stamina < cost || d.worn { return false }
     d.stamina -= cost
-    a.cast(kind, if fails { rules.Facts { busy: k.windup + 0.45, lasts: k.windup + 2.1, ..k } } else { k }, Caster { from: if kind == WAVE_DASH { d.middle() } else { d.mouth() }, ground: if kind == TSUNAMI && !fails { near.below().to_f64() } else { d.y }, ahead: d.way(), unit: form(d.form).unit }, aim(kind, d.on != .Air), lives)
+    a.cast(kind, if fails { rules.Facts { busy: k.windup + 0.45, lasts: k.windup + 2.1, ..k } } else { k }, Caster { from: if kind == WAVE_DASH { d.middle() } else { d.mouth() }, ground: if kind == TSUNAMI && !fails { near.below().to_f64() } else { d.y }, ahead: d.way(), unit: form(d.form).unit }, aim(kind, d.on != .Air), at)
     a.fails = fails
     if kind == WAVE_DASH { a.high = WAVE_HIGH }
     true
 }
 /// How attack `kind` of this book aims. A wave runs along the ground or the water, and so does whoever rides one, unless it flies.
 pub fn aim(kind: u32, low: bool) -> Aim {
-    Aim { seeks: kind != RING_WAVE, whole: kind == WAVE_DASH || kind == TSUNAMI, each: kind == DROP_SHOT, level: kind == TSUNAMI || kind == WHIRLPOOL || kind == WAVE_DASH && low }
+    Aim { seeks: kind != RING_WAVE, whole: kind == WAVE_DASH || kind == TSUNAMI, level: kind == TSUNAMI || kind == WHIRLPOOL || kind == WAVE_DASH && low }
 }
 
 /// Begins an attack for whoever has already paid for it, a dragon or not.
-pub fn Attack.cast(mut a: Attack, kind: u32, k: rules.Facts, by: Caster, aim: Aim, lives: [Life]) {
+pub fn Attack.cast(mut a: Attack, kind: u32, k: rules.Facts, by: Caster, aim: Aim, at: Option<[f64; 3]>) {
     let from = by.from
-    let next = Attack { kind, facts: Course { hurt: k.hurt, parts: k.parts, reach: k.reach, windup: k.windup, busy: k.busy, lasts: k.lasts }, mark: a.mark + 1, time: 0.0, before: 0.0, from, ground: by.ground, way: by.ahead, far: k.reach, unit: by.unit, might: a.might }
+    let next = Attack { kind, facts: Course { hurt: k.hurt, parts: k.parts, reach: k.reach, windup: k.windup, busy: k.busy, lasts: k.lasts }, mark: a.mark + 1, time: 0.0, before: 0.0, from, ground: by.ground, way: by.ahead, far: k.reach, unit: by.unit }
+    let to = at ?? from
     if !aim.seeks {
         a = next
         return
     }
-    let close = k.reach
-    for l in lives {
-        if l.health <= 0 { continue }
-        let to = v3((l.x - from[0]).to_f32(), (l.y - from[1]).to_f32(), (l.z - from[2]).to_f32())
-        let far = to.length()
-        if far < 0.3 || far > close || to.dot(by.ahead) < far * SIGHT { continue }
-        close = far
-        next.aimed = l.who
-        next.way = to.scale(1.0 / far)
+    let on = v3((to[0] - from[0]).to_f32(), (to[1] - from[1]).to_f32(), (to[2] - from[2]).to_f32())
+    let far = on.length()
+    let found = at is .Some(_) && far > 0.3 && far <= k.reach
+    if found {
+        next.way = on.scale(1.0 / far)
         // What has to get there goes as far as the target is; the dash and the wave run their whole way.
         next.far = if aim.whole { k.reach } else { far }
-        next.finds = 0
-        let sure = odds(k.reach, l, next.way, far)
-        for i in 0..k.parts { if dice(next.mark, l.who, if aim.each { i } else { 0 }) < sure { next.finds |= 1u32 << i } }
+        next.finds = (1u32 << k.parts) - 1
     }
     if aim.level {
         let flat = std.f32.max(std.f32.sqrt(next.way.x * next.way.x + next.way.z * next.way.z), 0.001)
         next.way = v3(next.way.x / flat, 0.0, next.way.z / flat)
         // Level it is as far as it would be on a map.
-        if !aim.whole && next.aimed != 0 { next.far *= flat }
+        if !aim.whole && found { next.far *= flat }
     }
-    if kind == WHIRLPOOL && next.aimed == 0 { next.far = 8.0 }
+    if kind == WHIRLPOOL && !found { next.far = 8.0 }
     a = next
 }
 
@@ -178,48 +118,13 @@ pub fn Attack.charge(a: Attack) -> f32 {
     if a.time < w { sat(a.time / w) } else { sat(1.0 - (a.time - w) / 0.45) }
 }
 
-/// Whether part `i` arrives in this step, if it arrives at `at`.
-pub fn Attack.now(a: Attack, at: f32) -> bool { a.before < at && a.time >= at }
-/// Where the target is, seen from where the attack began.
-pub fn Attack.to(a: Attack, l: Life) -> math.Vec3 { v3((l.x - a.from[0]).to_f32(), (l.y - a.from[1]).to_f32(), (l.z - a.from[2]).to_f32()) }
 
-/// What it did to `l` in the last step, and takes that from its health. Ask once after each step for everybody else.
-pub fn Attack.strike(a: Attack, mut l: Life) -> Hit {
-    if a.kind == 0 || a.fails || l.health <= 0 || a.before > a.facts.lasts { return .Nothing }
-    let (parts, missed, push, stun) = a.touch(l)
-    a.take(parts, missed, push, stun, mut l)
-}
-/// How many of its parts reach `l` in the last step, whether any goes past, and how it pushes and paralyzes.
-pub fn Attack.touch(a: Attack, l: Life) -> (u32, bool, math.Vec3, f32) {
-    match a.kind {
-        DROP_SHOT => a.drop_shot(l),
-        WAVE_DASH => a.wave_dash(l),
-        RING_WAVE => a.ring_wave(l),
-        TIDE_JET => a.tide_jet(l),
-        WHIRLPOOL => a.whirlpool(l),
-        _ => a.tsunami(l),
-    }
-}
-/// How the wave dash, the ring wave and the tsunami push whom they reach, and for how many seconds they paralyze him.
-pub fn Attack.push(a: Attack, l: Life) -> (math.Vec3, f32) {
-    match a.kind {
-        WAVE_DASH => (a.way.scale(WAVE_PUSH), WAVE_STUN),
-        RING_WAVE => {
-            let to = a.to(l)
-            let far = std.f32.max(to.length(), 0.01)
-            (v3(to.x / far, 0.25, to.z / far).scale(12.0), 0.8)
-        },
-        _ => (a.way.add(v3(0.0, 0.3, 0.0)).scale(15.0), 1.0),
-    }
-}
-/// Turns what a rule said into a hit: how many parts of the attack arrived, whether any missed, and what comes with it.
-pub fn Attack.take(a: Attack, parts: u32, missed: bool, push: math.Vec3, stun: f32, mut l: Life) -> Hit {
-    if parts == 0 { return if missed { .Missed } else { .Nothing } }
-    let k = a.facts
-    let hurt = std.f32.round((k.hurt * parts.to_i32()).to_f32() / k.parts.to_f32() * a.might).to_i32()
-    l.health -= hurt
-    if l.health < 0 { l.health = 0 }
-    .Took { hurt, push, stun }
+/// Whom it hits on its page and in its tests, by the rules of the game. Ask it when the attack has begun.
+pub fn Attack.hits(a: Attack, d: Dragon, mut all: [fight.Dummy]) -> fight.Strike {
+    let made = fight.begin_at(facts(a.kind), d.middle(), form(d.form).stand(), a.from, std.f32.atan2(a.way.x, a.way.z), mut all)
+    made.high = (d.y - a.ground).to_f32()
+    if a.fails { made.of.hurt = 0 }
+    made
 }
 
 /// What the page and the game draw from: 16 numbers.

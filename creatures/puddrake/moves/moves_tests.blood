@@ -113,81 +113,78 @@ test "moves come to nearly the same place at any frame rate" {
 }
 
 /// Attack `kind` on somebody ahead: what it took, how often it hit, and where the attacker ends.
-priv fn fought(kind: u32, far: f32, mark: u64, fps: f32) -> (i32, u32, f64) {
+priv fn fought(kind: u32, far: f32, fps: f32) -> (i32, u32, f64) {
     let d = Dragon { form: TSUNAGON }
     let m = d.mouth()
-    let l = Life { x: m[0], y: 1.0, z: m[2] - far.to_f64(), wide: 0.6, who: 7, health: 1000 }
-    let a = Attack { mark }
-    if !a.start(kind, mut d, [l], LAND) { return (0, 0, 0.0) }
+    let all = [fight.Dummy { who: 7, at: [m[0], 1.0, m[2] - far.to_f64()], high: 0.0, wide: 0.6 }]
+    let a = Attack {}
+    if !a.start(kind, mut d, .Some(all[0].at), LAND) { return (0, 0, 0.0) }
+    let k = a.hits(d, mut all)
     let hits: u32 = 0
     for _ in 0..(5.0 * fps).to_u64() {
+        let was = d.middle()
         let _ = a.step(mut d, 1.0 / fps)
-        match a.strike(mut l) {
-            .Took { hurt: _, push: _, stun: _ } => { hits += 1 }
-            _ => {}
-        }
+        if k.pass(1.0 / fps, was, d.middle(), mut all) > 0 { hits += 1 }
     }
-    (1000 - l.health, hits, d.z)
+    (all[0].took, hits, d.z)
 }
 
-test "every attack takes the same at 20, 30, 60 and 144 frames a second, and all of it when each part hits" {
+test "every attack takes the same at 20, 30, 60 and 144 frames a second, and all of it" {
     for kind in FIRST..LAST + 1 {
-        let most: i32 = 0
-        for mark in 0..24u64 {
-            let (one, _, at) = fought(kind, 5.0, mark, 60.0)
-            for fps in [20.0f32, 30.0, 144.0] {
-                let (other, _, there) = fought(kind, 5.0, mark, fps)
-                assert one == other && (at - there).abs() < 0.01
-            }
-            most = std.num.max(most, one)
+        let (one, _, at) = fought(kind, 5.0, 60.0)
+        assert one == facts(kind).hurt
+        for fps in [20.0f32, 30.0, 144.0] {
+            let (other, _, there) = fought(kind, 5.0, fps)
+            assert one == other && (at - there).abs() < 0.01
         }
-        assert most == facts(kind).hurt
     }
 }
 
 test "nobody out of reach is hit, and an attack costs its stamina" {
     for kind in FIRST..LAST + 1 {
-        for mark in 0..12u64 { assert fought(kind, facts(kind).reach + 6.0, mark, 60.0).0 == 0 }
+        assert fought(kind, facts(kind).reach + 6.0, 60.0).0 == 0
         let d = Dragon { form: TSUNAGON }
         let a = Attack {}
-        assert a.start(kind, mut d, [], LAND) && (d.stamina - (1.0 - facts(kind).cost)).abs() < 0.001
-        assert !a.start(kind, mut d, [], LAND)
+        assert a.start(kind, mut d, .None, LAND) && (d.stamina - (1.0 - facts(kind).cost)).abs() < 0.001
+        assert !a.start(kind, mut d, .None, LAND)
         d.stamina = 0.05
         a.time = 100.0
-        assert !a.start(kind, mut d, [], LAND)
+        assert !a.start(kind, mut d, .None, LAND)
     }
     // Whoever flies above the wall is safe.
     let d = Dragon { form: TSUNAGON }
-    let l = Life { y: 9.0, z: -10.0, who: 3 }
+    let all = [fight.Dummy { who: 3, at: [0.0, 9.0, -10.0] }]
     let a = Attack {}
-    assert a.start(TSUNAMI, mut d, [l], LAND)
-    for _ in 0..240 { let _ = a.step(mut d, 1.0 / 60.0) }
-    assert l.health == 100
+    assert a.start(TSUNAMI, mut d, .Some(all[0].middle()), LAND)
+    let k = a.hits(d, mut all)
+    for _ in 0..240 { k.pass(1.0 / 60.0, d.middle(), d.middle(), mut all) }
+    assert all[0].took == 0
 }
 
 test "under water and high in the air a Tsunami is tried, costs little and hits nobody, and everything else works" {
     for (d, near) in [(Dragon { form: TSUNAGON, y: -8.0, on: .Water }, SEA), (Dragon { form: TSUNAGON, y: 20.0, on: .Air, speed: 12.0 }, LAND)] {
         for kind in FIRST..LAST + 1 {
             let e = d
-            let l = Life { x: 0.0, y: d.y + 1.0, z: -9.0, wide: 0.7, who: 3, health: 1000 }
-            let a = Attack { mark: 5 }
-            assert a.start(kind, mut e, [l], near) && a.fails == (kind == TSUNAMI)
+            let all = [fight.Dummy { who: 3, at: [0.0, d.y + 1.0, -9.0], high: 0.0, wide: 0.7 }]
+            let a = Attack {}
+            assert a.start(kind, mut e, .Some(all[0].at), near) && a.fails == (kind == TSUNAMI)
             if !a.fails { continue }
             assert (d.stamina - e.stamina - facts(TSUNAMI).cost * rules.TRIED).abs() < 0.001 && a.facts.busy < facts(TSUNAMI).busy
             let poor = Dragon { stamina: facts(TSUNAMI).cost * 0.5, ..d }
             let other = Attack {}
-            assert other.start(TSUNAMI, mut poor, [], near)
-            for _ in 0..300 { let _ = a.step(mut e, 1.0 / 60.0); let _ = a.strike(mut l) }
-            assert l.health == 1000 && a.over()
+            assert other.start(TSUNAMI, mut poor, .None, near)
+            let k = a.hits(e, mut all)
+            for _ in 0..300 { let _ = a.step(mut e, 1.0 / 60.0); k.pass(1.0 / 60.0, e.middle(), e.middle(), mut all) }
+            assert all[0].took == 0 && a.over()
             // The next one is an ordinary attack again.
-            assert a.start(DROP_SHOT, mut e, [l], near) && !a.fails
+            assert a.start(DROP_SHOT, mut e, .Some(all[0].at), near) && !a.fails
         }
     }
     // Afloat, and low over the ground or the sea, it works.
     for (d, near) in [(Dragon { form: TSUNAGON, y: -draft(form(TSUNAGON)).to_f64(), on: .Water }, SEA), (Dragon { form: TSUNAGON, y: 3.0, on: .Air, speed: 12.0 }, SEA), (Dragon { form: TSUNAGON }, LAND)] {
         let e = d
         let a = Attack {}
-        assert a.start(TSUNAMI, mut e, [], near) && !a.fails
+        assert a.start(TSUNAMI, mut e, .None, near) && !a.fails
         // The wall rises from what is below, however high he flies.
         assert a.ground == near.below().to_f64()
     }
@@ -196,7 +193,7 @@ test "under water and high in the air a Tsunami is tried, costs little and hits 
     for (y, fails) in [(-deep + 0.05, false), (-deep - 0.05, true), (rules.HIGH - 0.05, false), (rules.HIGH + 0.05, true)] {
         let e = Dragon { form: TSUNAGON, y: y.to_f64(), on: if y < 0.0 { .Water } else { .Air }, speed: 12.0 }
         let a = Attack {}
-        assert a.start(TSUNAMI, mut e, [], SEA) && a.fails == fails
+        assert a.start(TSUNAMI, mut e, .None, SEA) && a.fails == fails
     }
 }
 
@@ -232,6 +229,6 @@ test "the three forms and their attacks fit the shared records" {
     let forms: Vec<rules.Form> = []
     for which in 0..FORMS { forms.push(form(which)) }
     let own: Vec<rules.Facts> = []
-    for kind in FIRST..LAST + 1 { own.push(facts(kind)) }
+    for kind in FIRST..LAST + 1 { own.push(facts(kind)); assert rules.unfit(facts(kind)) == "" }
     assert rules.wrong(forms, own) == ""
 }

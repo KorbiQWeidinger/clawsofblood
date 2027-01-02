@@ -8,7 +8,7 @@ namespace coralray_moves
 ///     9, 10 where it is   11 which way the picture looks   12 the height of the ground   13 that of the water
 ///     14 the attack that begins right now, 0 if none does
 /// From 16 on the pose, from 52 on the attack, from 68 on the crystal.
-const SEEN: u64 = 80
+const SEEN: u64 = 75
 const POSED: u64 = 16
 const THROWN: u64 = 52
 const GEM: u64 = 68
@@ -31,9 +31,9 @@ pub struct Show {
     pub ray: Ray = Ray {}
     pub pose: Pose = Pose {}
     pub attack: puddrake_moves.Attack = puddrake_moves.Attack {}
-    gem: puddrake_moves.Life = puddrake_moves.Life {}
-    hit: f32 = 100.0
-    missed: f32 = 100.0
+    /// The crystal to practise on, and the attack as it goes at it.
+    gem: [fight.Dummy; 1] = [fight.Dummy {}; 1]
+    strike: fight.Strike = fight.Strike {}
     grown: f32 = 100.0
     /// Seconds into the round of an attack, which way the picture looks and how high it is.
     round: f32 = 0.0
@@ -103,46 +103,28 @@ priv fn Show.fight(mut s: Show, near: Around, dt: f32) -> f32 {
     let begins: f32 = 0.9
     let before = s.round
     s.round += dt
-    s.hit += dt
-    s.missed += dt
+    s.gem[0].since += dt
     s.grown += dt
-    if s.round > begins + k.lasts + 0.6 || s.gem.who == 0 {
+    if s.round > begins + k.lasts + 0.6 || s.gem[0].who == 0 {
         s.round = 0.0
         before = 0.0
         let far: f32 = match s.which { BREACH => 7.5, RING_WAVE => 4.0, UNDERTOW => 8.0, WHIRLPOOL => 7.0, SKIP_DISC => 10.5, _ => 9.0 }
         let (sy, cy) = std.f32.sin_cos(s.ray.yaw)
         let m = s.ray.mouth()
-        s.gem = puddrake_moves.Life { x: m[0] + (sy * far).to_f64(), y: 0.55, z: m[2] - (cy * far).to_f64(), wide: 0.6, who: 1 }
+        s.gem = [fight.Dummy { who: 1, at: [m[0] + (sy * far).to_f64(), 0.55, m[2] - (cy * far).to_f64()], high: 0.0, wide: 0.6 }]
         s.grown = 0.0
-        s.hit = 100.0
-        s.missed = 100.0
     }
     if before < begins && s.round >= begins {
-        // The page shows how it looks when it hits.
-        while true {
-            if !begin(mut s.attack, s.which, mut s.ray, [s.gem]) { break }
-            if s.which == RING_WAVE || s.which == BREACH || s.attack.finds == (1u32 << k.parts) - 1 { break }
-            s.attack.time = 1000.0
-            s.ray.stamina = 1.0
-        }
+        begin(mut s.attack, s.which, mut s.ray, .Some(s.gem[0].middle()))
+        s.strike = hits(s.attack, s.ray, mut s.gem)
         s.cry = s.which
     }
+    let was = s.ray.middle()
     let left = go_on(mut s.attack, mut s.ray, near, dt)
-    match struck(s.attack, mut s.gem) {
-        .Took { hurt: _, push, stun: _ } => {
-            s.hit = 0.0
-            if s.which != UNDERTOW {
-                s.gem.x += (push.x * 0.03).to_f64()
-                s.gem.z += (push.z * 0.03).to_f64()
-            }
-        }
-        .Missed => { s.missed = 0.0 }
-        .Nothing => {}
-    }
-    if s.attack.kind == UNDERTOW && s.attack.time < pulls(PULLS) {
-        let by = draws(s.attack.far, s.attack.time) - draws(s.attack.far, s.attack.before)
-        s.gem.x += (s.attack.way.x * by).to_f64()
-        s.gem.z += (s.attack.way.z * by).to_f64()
+    s.strike.pass(dt, was, s.ray.middle(), mut s.gem)
+    if s.gem[0].since == 0.0 {
+        s.gem[0].at[0] += (s.gem[0].pushed.x * 0.03).to_f64()
+        s.gem[0].at[2] += (s.gem[0].pushed.z * 0.03).to_f64()
     }
     left
 }
@@ -161,9 +143,9 @@ pub fn Show.write(s: Show, mut out: [f32]) {
     for i in 0..16 { out[i] = sees[i] }
     for i in 0..JOINTS { out[POSED + i] = s.pose.joints[i] }
     s.attack.show(r.x, h, r.z, mut out, THROWN)
-    let g = s.gem
-    let gem: [f32; 9] = [(g.x - r.x).to_f32(), (g.y - h).to_f32(), (g.z - r.z).to_f32(), if g.who > 0 { g.wide } else { 0.0 }, g.health.to_f32() / 100.0, s.hit, s.missed, s.grown, 0.0]
-    for i in 0..9 { out[GEM + i] = gem[i] }
+    let g = s.gem[0]
+    let gem: [f32; 7] = [(g.at[0] - r.x).to_f32(), (g.at[1] - h).to_f32(), (g.at[2] - r.z).to_f32(), if g.who > 0 { g.wide } else { 0.0 }, 1.0 - g.took.to_f32() / 100.0, g.since, s.grown]
+    for i in 0..7 { out[GEM + i] = gem[i] }
     // Turned into the picture.
     let (sy, cy) = std.f32.sin_cos(s.view)
     for at in [THROWN + 2, THROWN + 7, GEM] {

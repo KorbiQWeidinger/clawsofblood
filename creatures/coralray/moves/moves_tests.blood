@@ -102,60 +102,55 @@ test "moves come to nearly the same place at any frame rate" {
 }
 
 /// Attack `kind` on somebody `far` ahead at the height `y`: what it took and where the attacker ends.
-priv fn fought(kind: u32, by: Ray, far: f32, y: f64, mark: u64, fps: f32) -> (i32, Ray) {
+priv fn fought(kind: u32, by: Ray, far: f32, y: f64, fps: f32) -> (i32, Ray) {
     let r = by
     r.step(rules.Wish {}, SEA, 0.001)
     let m = r.mouth()
-    let l = puddrake_moves.Life { x: m[0], y, z: m[2] - far.to_f64(), wide: 0.6, who: 7, health: 1000 }
-    let a = puddrake_moves.Attack { mark }
-    if !begin(mut a, kind, mut r, [l]) { return (0, r) }
+    let all = [fight.Dummy { who: 7, at: [m[0], y, m[2] - far.to_f64()], high: 0.0, wide: 0.6 }]
+    let a = puddrake_moves.Attack {}
+    if !begin(mut a, kind, mut r, .Some(all[0].at)) { return (0, r) }
+    let k = hits(a, r, mut all)
     for _ in 0..(5.0 * fps).to_u64() {
+        let was = r.middle()
         let left = go_on(mut a, mut r, SEA, 1.0 / fps)
         r.step(rules.Wish {}, SEA, left)
-        let _ = struck(a, mut l)
+        k.pass(1.0 / fps, was, r.middle(), mut all)
     }
-    (1000 - l.health, r)
+    (all[0].took, r)
 }
 
-test "every attack takes the same at 20, 30, 60 and 144 frames a second, and all of it when each part hits" {
+test "every attack takes the same at 20, 30, 60 and 144 frames a second, and all of it" {
     for kind in form(0).knows[0..6] {
-        let most: i32 = 0
-        for mark in 0..24u64 {
-            let (one, at) = fought(kind, afloat(), 5.0, 0.4, mark, 60.0)
-            for fps in [20.0f32, 30.0, 144.0] {
-                let (other, there) = fought(kind, afloat(), 5.0, 0.4, mark, fps)
-                assert one == other && (at.z - there.z).abs() < 0.2
-            }
-            most = std.num.max(most, one)
+        let (one, at) = fought(kind, afloat(), 5.0, 0.4, 60.0)
+        assert one == facts(kind).hurt && rules.unfit(facts(kind)) == ""
+        for fps in [20.0f32, 30.0, 144.0] {
+            let (other, there) = fought(kind, afloat(), 5.0, 0.4, fps)
+            assert one == other && (at.z - there.z).abs() < 0.2
         }
-        assert most == facts(kind).hurt
     }
 }
 
 test "nobody out of reach is hit, and an attack costs its stamina" {
     for kind in form(0).knows[0..6] {
-        for mark in 0..12u64 { assert fought(kind, afloat(), facts(kind).reach + 6.0, 0.4, mark, 60.0).0 == 0 }
+        assert fought(kind, afloat(), facts(kind).reach + 6.0, 0.4, 60.0).0 == 0
         let r = afloat()
         let a = puddrake_moves.Attack {}
-        assert begin(mut a, kind, mut r, []) && (r.stamina - (1.0 - facts(kind).cost)).abs() < 0.001
-        assert !begin(mut a, kind, mut r, [])
+        assert begin(mut a, kind, mut r, .None) && (r.stamina - (1.0 - facts(kind).cost)).abs() < 0.001
+        assert !begin(mut a, kind, mut r, .None)
         r.stamina = 0.05
         a.time = 100.0
-        assert !begin(mut a, kind, mut r, [])
+        assert !begin(mut a, kind, mut r, .None)
     }
 }
 
 test "Breach reaches the surface from below, never ends in the air, and flies high in between" {
-    let hits: u32 = 0
-    for mark in 0..12u64 { if fought(BREACH, Ray { y: -5.0 }, 6.0, 0.3, mark, 60.0).0 > 0 { hits += 1 } }
-    assert hits > 6
+    assert fought(BREACH, Ray { y: -5.0 }, 6.0, 0.3, 60.0).0 == BREACH_FACTS.hurt
     for (from, target) in [(afloat(), 6.0f64), (Ray { y: -5.0 }, 6.0), (Ray { y: -5.0 }, -5.0), (Ray { on: .Land }, 0.5)] {
         let near = if from.on == .Land { LAND } else { SEA }
         let r = from
         r.step(rules.Wish {}, near, 0.001)
         let a = puddrake_moves.Attack {}
-        let l = puddrake_moves.Life { y: target, z: -7.0, who: 2 }
-        assert begin(mut a, BREACH, mut r, [l])
+        assert begin(mut a, BREACH, mut r, .Some([0.0, target, -7.0]))
         let top = r.y
         while holds(a) {
             let left = go_on(mut a, mut r, near, 1.0 / 60.0)
@@ -172,7 +167,7 @@ test "a Breach never jumps: not over land that rises, nor over a cliff, and it c
     for land in [3.0f32, 0.5, -10.0] {
         let r = Ray { y: if land < -5.0 { 0.0 } else { -draft(form(0)).to_f64() }, on: if land < -5.0 { .Land } else { .Water } }
         let a = puddrake_moves.Attack {}
-        assert begin(mut a, BREACH, mut r, [])
+        assert begin(mut a, BREACH, mut r, .None)
         for _ in 0..240 {
             // Land that slopes up from 2 m ahead, or falls away there.
             let slope = sat((-r.z.to_f32() - 2.0) / 4.0)
@@ -186,38 +181,7 @@ test "a Breach never jumps: not over land that rises, nor over a cliff, and it c
     }
     let r = Ray { y: 4.0, on: .Air, speed: 6.0 }
     let a = puddrake_moves.Attack {}
-    assert !begin(mut a, BREACH, mut r, []) && r.stamina == 1.0
-}
-
-test "Undertow pulls toward the ray and leaves alone who is close already" {
-    for far in [9.0f32, 1.0] {
-        let r = afloat()
-        let m = r.mouth()
-        let l = puddrake_moves.Life { x: m[0], y: m[1], z: m[2] - far.to_f64(), who: 7, health: 1000 }
-        let a = puddrake_moves.Attack {}
-        while a.finds == 0 {
-            a.time = 100.0
-            r.stamina = 1.0
-            assert begin(mut a, UNDERTOW, mut r, [l])
-        }
-        let hits: u32 = 0
-        for _ in 0..180 {
-            let _ = go_on(mut a, mut r, SEA, 1.0 / 60.0)
-            if struck(a, mut l) is .Took { hurt: _, push, stun: _ } {
-                hits += 1
-                assert if far > CLOSE { push.z > 1.0 } else { push.length() == 0.0 }
-            }
-        }
-        assert hits == PULLS && l.health == 1000 - UNDERTOW_FACTS.hurt
-    }
-}
-
-test "Skip Disc stays low: it passes below whoever flies high" {
-    for mark in 0..12u64 { assert fought(SKIP_DISC, afloat(), 10.0, 5.0, mark, 60.0).0 == 0 }
-    // From a little below the surface it still runs along it.
-    let hits: u32 = 0
-    for mark in 0..12u64 { if fought(SKIP_DISC, Ray { y: -3.0 }, 8.0, 0.3, mark, 60.0).0 > 0 { hits += 1 } }
-    assert hits > 6
+    assert !begin(mut a, BREACH, mut r, .None) && r.stamina == 1.0
 }
 
 test "the shared attacks have the numbers of the water dragon" {

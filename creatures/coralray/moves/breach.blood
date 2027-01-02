@@ -1,23 +1,22 @@
-/// Breach: it dips, shoots out of the water in a high arc and crashes down on its target. The splash hits everybody around that place.
+/// Breach: it dips, shoots out of the water in a high arc and crashes down on its target. It hits everybody it comes by.
 namespace coralray_moves
 
-/// How long it is in the air, how high it gets, and how wide the splash hits, in metres.
+/// How long it is in the air, and how high it gets, in metres.
 const ARC: f32 = 0.72
 const ARC_HIGH: f32 = 2.7
 /// How far it gets at most on land.
 const DRY_FAR: f32 = 4.0
-pub const SPLASH: f32 = 2.6
-const BREACH_FACTS: rules.Facts = rules.Facts { number: BREACH, key: "breach", name: "Breach", place: rules.DASH, element: rules.WATER, cost: 0.28, hurt: 28, reach: 12.0, windup: 0.24, busy: 1.15, lasts: 2.0 }
+const BREACH_FACTS: rules.Facts = rules.Facts { number: BREACH, key: "breach", name: "Breach", place: rules.DASH, element: rules.WATER, cost: 0.28, hurt: 28, reach: 12.0, windup: 0.24, busy: 1.15, lasts: 2.0, fast: 12.0 / ARC, wide: 1.5, push: 8.0, stun: 0.5 }
 
 /// `way` leads along the ground here, one metre of it to a metre of `far`, and `way.y` says how much it rises on each. It comes down where
 /// the target is, but never ends in the air: in the water at its surface or below, on land not far from the height it began at. Without water to push against it
 /// only gets a short and low hop out of it.
-priv fn breach_begins(mut a: puddrake_moves.Attack, r: Ray) {
+priv fn breach_begins(mut a: puddrake_moves.Attack, r: Ray, aimed: bool) {
     let flat = std.f32.sqrt(a.way.x * a.way.x + a.way.z * a.way.z)
     let deep = if r.on == .Land { 0.0 } else { std.f32.max(r.depth, 0.0) }
     let dry = r.on == .Land
-    let rise = if a.aimed == 0 { deep } else { std.f32.clamp(a.way.y * a.far, -6.0, if r.on == .Land { 2.0 } else { deep }) }
-    a.far = std.f32.min(if a.aimed == 0 { 7.0 } else { std.f32.max(a.far * flat, 1.0) }, if dry { DRY_FAR } else { BREACH_FACTS.reach })
+    let rise = if !aimed { deep } else { std.f32.clamp(a.way.y * a.far, -6.0, if r.on == .Land { 2.0 } else { deep }) }
+    a.far = std.f32.min(if !aimed { 7.0 } else { std.f32.max(a.far * flat, 1.0) }, if dry { DRY_FAR } else { BREACH_FACTS.reach })
     a.way = if flat > 0.05 { v3(a.way.x / flat, rise / a.far, a.way.z / flat) } else { v3(std.f32.sin(r.yaw), rise / a.far, -std.f32.cos(r.yaw)) }
     // As high above the water wherever it begins and ends.
     a.high = (if dry { 0.5 * ARC_HIGH } else { ARC_HIGH }) + std.f32.max(deep - 0.5 * rise, 0.0)
@@ -62,17 +61,6 @@ priv fn breach_flies(a: puddrake_moves.Attack, mut r: Ray, near: Around, dt: f32
         r.fell = -r.rise
     }
     a.time - done
-}
-
-priv fn breach(a: puddrake_moves.Attack, l: puddrake_moves.Life) -> (u32, bool, math.Vec3, f32) {
-    if !a.now(BREACH_FACTS.windup + ARC) { return (0, false, math.Vec3.ZERO, 0.0) }
-    let to = a.to(l).sub(a.way.scale(a.far))
-    let flat = v3(to.x, 0.0, to.z)
-    let far = flat.length()
-    if far > SPLASH + l.wide || to.y.abs() > 2.5 + l.wide { return (0, false, math.Vec3.ZERO, 0.0) }
-    if puddrake_moves.dice(a.mark, l.who, 0) >= puddrake_moves.odds(a.facts.reach, l, a.way.scale(1.0 / a.way.length()), a.far) { return (0, true, math.Vec3.ZERO, 0.0) }
-    let out = if far > 0.2 { flat.scale(1.0 / far) } else { a.way }
-    (1, false, v3(out.x, 0.35, out.z).scale(8.0), 0.5)
 }
 
 /// It draws its wings in, shoots up with them swept back, spreads them at the top and slams down flat.

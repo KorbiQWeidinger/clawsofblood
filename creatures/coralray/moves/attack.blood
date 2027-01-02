@@ -1,5 +1,5 @@
 /// Coralray's side of the rules of attacks. They are those of the water dragon, `Attack` in creatures/puddrake/moves; this file says who
-/// begins one, and what its own three attacks do. Like the moves it knows nothing of the world; the caller asks whom an attack hits.
+/// begins one, and what its own three attacks do. Like the moves it knows nothing of the world. Whom an attack hits says engine/fight.
 namespace coralray_moves
 
 /// Where its mouth is, in metres.
@@ -11,9 +11,9 @@ pub fn Ray.mouth(r: Ray) -> [f64; 3] {
     [r.x + (w.x * far).to_f64(), r.y + (w.y * far + up).to_f64(), r.z + (w.z * far).to_f64()]
 }
 
-/// Begins attack `kind` if the time is right and it has the stamina. Aims at the closest one in front of it. In the air
+/// Begins attack `kind` if the time is right and it has the stamina. Aims at the place `at`, if that is in its reach. In the air
 /// there is nothing to push against for a Breach.
-pub fn begin(mut a: puddrake_moves.Attack, kind: u32, mut r: Ray, lives: [puddrake_moves.Life]) -> bool {
+pub fn begin(mut a: puddrake_moves.Attack, kind: u32, mut r: Ray, at: Option<[f64; 3]>) -> bool {
     let k = facts(kind)
     let f = form(r.form)
     if a.kind != 0 && a.time < a.facts.busy || r.stamina < k.cost || r.worn || kind == BREACH && r.on == .Air { return false }
@@ -27,9 +27,9 @@ pub fn begin(mut a: puddrake_moves.Attack, kind: u32, mut r: Ray, lives: [puddra
         _ => puddrake_moves.aim(kind, true),
     }
     // Where nobody is, it still goes straight ahead and not into the ground.
-    a.cast(kind, k, puddrake_moves.Caster { from: r.mouth(), ground, ahead: r.way(), unit: f.unit }, aim, lives)
-    if kind == BREACH { breach_begins(mut a, r) }
-    if kind == UNDERTOW && a.aimed == 0 { a.far = 8.0 }
+    a.cast(kind, k, puddrake_moves.Caster { from: r.mouth(), ground, ahead: r.way(), unit: f.unit }, aim, at)
+    if kind == BREACH { breach_begins(mut a, r, a.finds != 0) }
+    if kind == UNDERTOW && a.finds == 0 { a.far = 8.0 }
     true
 }
 
@@ -43,14 +43,9 @@ pub fn go_on(mut a: puddrake_moves.Attack, mut r: Ray, near: Around, dt: f32) ->
 /// Whether an attack moves the ray right now.
 pub fn holds(a: puddrake_moves.Attack) -> bool { a.kind == BREACH && a.time < BREACH_FACTS.windup + ARC }
 
-/// What it did to `l` in the last step, and takes that from its health. Ask once after each step for everybody else.
-pub fn struck(a: puddrake_moves.Attack, mut l: puddrake_moves.Life) -> puddrake_moves.Hit {
-    if a.kind < BREACH { return a.strike(mut l) }
-    if l.health <= 0 || a.before > a.facts.lasts { return .Nothing }
-    let (parts, missed, push, stun) = match a.kind {
-        BREACH => breach(a, l),
-        UNDERTOW => undertow(a, l),
-        _ => skip_disc(a, l),
-    }
-    a.take(parts, missed, push, stun, mut l)
+/// The middle of its body, as the game takes it.
+pub fn Ray.middle(r: Ray) -> [f64; 3] { [r.x, r.y + form(r.form).stand().to_f64(), r.z] }
+/// Whom it hits on its page and in its tests, by the rules of the game. Ask it when the attack has begun.
+pub fn hits(a: puddrake_moves.Attack, r: Ray, mut all: [fight.Dummy]) -> fight.Strike {
+    fight.begin_at(facts(a.kind), r.middle(), form(r.form).stand(), a.from, std.f32.atan2(a.way.x, a.way.z), mut all)
 }

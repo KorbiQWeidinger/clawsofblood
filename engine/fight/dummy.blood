@@ -26,7 +26,7 @@ pub fn Dummy.target(d: Dummy) -> Target { Target { who: d.who, at: d.middle(), w
 /// How hard it is seen to be hit, from 0 to 1.
 pub fn Dummy.shaken(d: Dummy) -> f32 { std.f32.min(1.0, 0.35 + d.part) }
 
-/// An attack at `all`, which is aimed at the first of them and may go on to the next ones in its reach, see `begin`.
+/// An attack at `all`, which is aimed at the first of them if that is in its reach, and may go on to the next ones in its reach, see `begin`.
 pub fn begin_at(f: rules.Facts, from: [f64; 3], stand: f32, leaves: [f64; 3], yaw: f32, mut all: [Dummy]) -> Strike {
     let next: u32 = 0
     for i in 0..all.len() {
@@ -38,13 +38,15 @@ pub fn begin_at(f: rules.Facts, from: [f64; 3], stand: f32, leaves: [f64; 3], ya
         }
     }
     let (sn, cs) = std.f32.sin_cos(yaw)
-    begin(f, from, stand, leaves, math.Vec3.new(sn, 0.0, cs), if all.len() > 0 && all[0].who != 0 { .Some(all[0].target()) } else { .None })
+    begin(f, from, stand, leaves, math.Vec3.new(sn, 0.0, cs), if all.len() > 0 && all[0].who != 0 && to(from, all[0].middle()).length() - all[0].wide <= f.reach { .Some(all[0].target()) } else { .None })
 }
 
 /// Lets `dt` seconds pass in which its owner came from `was` to `now`, and hits whom it reaches of `all`. Returns what it took from
 /// them together.
 pub fn Strike.pass(mut s: Strike, dt: f32, was: [f64; 3], now: [f64; 3], mut all: [Dummy]) -> i32 {
     s.step(dt)
+    // What follows its owner goes along with him.
+    if s.of.follows { s.from = now }
     // A dash goes over the ground, and hits from when it sets off until its owner can do something else.
     s.low = true
     if s.of.place == rules.DASH && s.time > s.of.windup && s.before < s.of.busy { s.went = .Some((was, now)) }

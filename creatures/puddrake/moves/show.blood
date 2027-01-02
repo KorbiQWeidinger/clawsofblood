@@ -8,7 +8,7 @@ namespace puddrake_moves
 ///     9, 10 where it is   11 which way the picture looks   12 the height of the ground   13 that of the water   14 free   15 free
 /// From 16 on the pose, from 52 on the attack, from 68 on the crystal. Heights are seen from the middle of the picture's ground,
 /// places from below the dragon, turned so that the picture looks along +z.
-const SEEN: u64 = 80
+const SEEN: u64 = 75
 const POSED: u64 = 16
 const THROWN: u64 = 52
 const GEM: u64 = 68
@@ -44,9 +44,9 @@ pub struct Show {
     pub dragon: Dragon = Dragon {}
     pub pose: Pose = Pose {}
     pub attack: Attack = Attack {}
-    gem: Life = Life {}
-    hit: f32 = 100.0
-    missed: f32 = 100.0
+    /// The crystal to practise on, and the attack as it goes at it.
+    gem: [fight.Dummy; 1] = [fight.Dummy {}; 1]
+    strike: fight.Strike = fight.Strike {}
     grown: f32 = 100.0
     /// Seconds into the round of an attack, which way the picture looks and how high it is.
     round: f32 = 0.0
@@ -163,38 +163,27 @@ priv fn Show.fight(mut s: Show, dt: f32) -> f32 {
     let begins: f32 = 0.9
     let before = s.round
     s.round += dt
-    s.hit += dt
-    s.missed += dt
+    s.gem[0].since += dt
     s.grown += dt
-    if s.round > begins + k.lasts + 0.4 || s.gem.who == 0 {
+    if s.round > begins + k.lasts + 0.4 || s.gem[0].who == 0 {
         s.round = 0.0
         before = 0.0
         let far: f32 = match s.which { DROP_SHOT => 12.0, WAVE_DASH => 8.0, RING_WAVE => 4.5, TIDE_JET => 10.0, WHIRLPOOL => 9.0, _ => 13.0 }
         let (sy, cy) = std.f32.sin_cos(s.dragon.yaw)
         let m = s.dragon.mouth()
-        s.gem = Life { x: m[0] + (sy * far).to_f64(), y: s.dragon.y + 0.95, z: m[2] - (cy * far).to_f64(), wide: if kind == s.which { 0.7 } else { 0.0 }, who: 1 }
+        s.gem = [fight.Dummy { who: 1, at: [m[0] + (sy * far).to_f64(), s.dragon.y + 0.95, m[2] - (cy * far).to_f64()], high: 0.0, wide: if kind == s.which { 0.7 } else { 0.0 } }]
         s.grown = 0.0
-        s.hit = 100.0
-        s.missed = 100.0
     }
     if before < begins && s.round >= begins {
-        // The page shows how it looks when it hits.
-        while true {
-            if !s.attack.start(kind, mut s.dragon, [s.gem], near) { break }
-            if s.which == RING_WAVE || s.which == WAVE_DASH || kind == TSUNAMI || s.which == WHIRLPOOL || s.attack.finds == (1u32 << k.parts) - 1 { break }
-            s.attack.time = 1000.0
-            s.dragon.stamina = 1.0
-        }
+        s.attack.start(kind, mut s.dragon, .Some(s.gem[0].middle()), near)
+        s.strike = s.attack.hits(s.dragon, mut s.gem)
     }
+    let was = s.dragon.middle()
     let left = s.attack.step(mut s.dragon, dt)
-    match s.attack.strike(mut s.gem) {
-        .Took { hurt: _, push, stun: _ } => {
-            s.hit = 0.0
-            s.gem.x += (push.x * 0.03).to_f64()
-            s.gem.z += (push.z * 0.03).to_f64()
-        }
-        .Missed => { s.missed = 0.0 }
-        .Nothing => {}
+    s.strike.pass(dt, was, s.dragon.middle(), mut s.gem)
+    if s.gem[0].since == 0.0 {
+        s.gem[0].at[0] += (s.gem[0].pushed.x * 0.03).to_f64()
+        s.gem[0].at[2] += (s.gem[0].pushed.z * 0.03).to_f64()
     }
     left
 }
@@ -214,9 +203,9 @@ pub fn Show.write(s: Show, mut out: [f32]) {
     for i in 0..JOINTS { out[POSED + i] = s.pose.joints[i] }
     let h = s.high.to_f64()
     s.attack.show(d.x, h, d.z, mut out, THROWN)
-    let g = s.gem
-    let gem: [f32; 9] = [(g.x - d.x).to_f32(), (g.y - h).to_f32(), (g.z - d.z).to_f32(), if g.who > 0 { g.wide } else { 0.0 }, g.health.to_f32() / 100.0, s.hit, s.missed, s.grown, 0.0]
-    for i in 0..9 { out[GEM + i] = gem[i] }
+    let g = s.gem[0]
+    let gem: [f32; 7] = [(g.at[0] - d.x).to_f32(), (g.at[1] - h).to_f32(), (g.at[2] - d.z).to_f32(), if g.who > 0 { g.wide } else { 0.0 }, 1.0 - g.took.to_f32() / 100.0, g.since, s.grown]
+    for i in 0..7 { out[GEM + i] = gem[i] }
     // Turned into the picture.
     let (sy, cy) = std.f32.sin_cos(s.view)
     for at in [THROWN + 2, THROWN + 7, GEM] {
