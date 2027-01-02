@@ -13,7 +13,8 @@ declare const SHOW: string;
 
 declare namespace Forest {
   /** Where the picture is taken from. `step` moves it on by `dt` seconds. */
-  interface Camera { x: number; y: number; z: number; yaw: number; pitch: number; step(dt: number, now: number): unknown }
+  /** While it is `still` the world stands still: its time does not go on. */
+  interface Camera { x: number; y: number; z: number; yaw: number; pitch: number; still?: boolean; step(dt: number, now: number): unknown }
 
   /** Something standing somewhere; `c` and `s` are the cosine and sine of its turn. */
   interface Standing { shape: number; x: number; y: number; z: number; c: number; s: number; size: number; beat: number }

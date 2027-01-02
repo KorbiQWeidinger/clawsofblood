@@ -59,7 +59,11 @@ interface Window {
   const LEAVE: Asked = { turn: 0, climb: .7, flap: 1, dive: 0, lookX: 0, lookY: 0, zoom: 1, attack: 0 };
   const REST: Asked = { turn: 0, climb: 0, flap: 0, dive: 0, lookX: 0, lookY: 0, zoom: 1, attack: 0 };
   const HOME = [0, 17, 34, 0] as const, VIEW = 188, DRAWN = 72, REACH = 44, WILDS = 17, SHOWN = DRAWN + 49, EGGS = 24, SPARKS = 34, BURST = 150, GATHER = 46, STATIC = 336, LIMBS = 114;
-  const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { Rings.step(dt, cam.yaw); if (Title.step(dt)) { suit(dt); if (Title.home) Title.lay(); Drop.step(dt, Title.home); return; } clock = now; suit(dt); const front = Menu.front(dt); Drop.step(dt, Menu.isOpen, true); if (evolves(dt, now)) return; Menu.step(); move(!started ? null : Menu.isOpen ? REST : controls.asked(dt), dt, now, front); } };
+  // In the campaign the world stands still from the press that opens the menu until the camera is behind him again. `stood` is how long
+  // it has in all, in seconds: the nests there wait too. In multiplayer nothing ever stops, because the others go on.
+  let stood = 0, stopped = 0;
+  const stills = (on: boolean) => { if (on === cam.still) return; cam.still = on; if (on) stopped = Date.now(); else stood += (Date.now() - stopped) / 1000; };
+  const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, still: false, step: (dt: number, now: number) => { Rings.step(dt, cam.yaw); if (Title.step(cam.still ? 0 : dt)) { stills(false); suit(dt); if (Title.home) Title.lay(); Drop.step(dt, Title.home); return; } clock = now; suit(dt); const front = Menu.front(dt); stills(started && !Collection.side && !!front); Drop.step(dt, Menu.isOpen, true); if (evolves(dt, now)) return; Menu.step(); if (cam.still) { const { zoom } = controls.asked(dt); if (zoom !== 1) near(far * zoom); } move(!started ? null : Menu.isOpen || cam.still ? REST : controls.asked(dt), dt, now, front); } };
   let x: PlayModule, id = 0n, start: (a: number, b: number, c: number, yaw: number) => void = () => {}, forest: Forest.Ground;
   const seen = new Float32Array(4);
   let v = new Float32Array(VIEW), beating = false, jump = 0, fails = 0, spent = -9, sputter = 0, wood = [1e9, 1e9];
@@ -171,7 +175,7 @@ interface Window {
     if (Math.abs(bx - wood[0]) <= 12 && Math.abs(bz - wood[1]) <= 12 && forest.sprung() === sprung) return;
     wood = [bx, bz]; sprung = forest.sprung(); x.play_wood(id, woodAt, woods(bx, bz));
   };
-  const hour = (now: number) => (HELD ? 1.8e9 + now : Date.now() / 1000) + ahead;
+  const hour = (now: number) => (HELD ? 1.8e9 + now : Date.now() / 1000 - (Collection.side ? 0 : stood)) + ahead;
   // Where nests are is found out square by square, the nearest first, because looking at a new piece of land takes a while.
   const PLOT = 64; let plots: [number, number][] = [];
   const survey = (a: number, b: number) => {
@@ -319,20 +323,20 @@ interface Window {
     eggs = [...new Uint32Array(x.memory.buffer, seedAt, m)].map((seed, i) => ({ seed, at: laid.subarray(i * 6, i * 6 + 4), turn: laid[i * 6 + 4], age: laid[i * 6 + 5] }));
   };
   const move = (w: Asked | null, dt: number, now: number, front: ReturnType<typeof Menu.front> = null) => {
-    x.play_where(id, camAt, 5); const [bx, by, bz] = new Float64Array(x.memory.buffer, camAt, 5);
+    const d = cam.still ? 0 : dt; x.play_where(id, camAt, 5); const [bx, by, bz] = new Float64Array(x.memory.buffer, camAt, 5);
     around(bx, bz);
     if (w?.attack) x.play_attack(id, w.attack);
-    // While the menu is open the camera is at his front, and the computer flies him.
-    x.play_front(id, front?.k ?? 0, front?.x ?? 0, front?.y ?? 0, front?.wide ?? 2, front?.high ?? 2); x.play_alone(id, flock, others, document.hidden ? 1 : front?.k ?? 0);
+    // While the menu is open the camera is at his front, and in multiplayer the computer flies him.
+    x.play_front(id, front?.k ?? 0, front?.x ?? 0, front?.y ?? 0, front?.wide ?? 2, front?.high ?? 2, cam.still ? dt : 0); x.play_alone(id, flock, others, cam.still ? 0 : document.hidden ? 1 : front?.k ?? 0);
     if (w && w.zoom !== 1) near(far * w.zoom);
-    if (w) x.play_fly(id, w.turn, w.climb, w.flap, w.dive, w.lookX, w.lookY, dt, now, aspect());
-    if (caught && (caught.since += dt) > 1.4) caught = null;
-    if (w && WILD) hunt(dt, now);
-    see(canvas.height); meet(dt, canvas.height); if (w && WILD) { fight(dt); greet(dt); point(); } controls.afoot = v[140] > 1.5;
+    if (w) x.play_fly(id, w.turn, w.climb, w.flap, w.dive, w.lookX, w.lookY, d, now, aspect());
+    if (caught && (caught.since += d) > 1.4) caught = null;
+    if (w && WILD && !cam.still) hunt(d, now);
+    see(canvas.height); meet(d, canvas.height); if (w && WILD) { fight(d); greet(dt); point(); } controls.afoot = v[140] > 1.5;
     // The number of the attack counts up with each one.
     if (v[116] !== jump) { jump = v[116]; if (v[113] < .3) Plugs.cry(v[120]); }
     // Each wing beat is a gust for whatever hangs around him.
-    if (v[103] > .5 && !beating) forest.push(bx, by - 1, bz, 1.6); beating = v[103] > .5 && v[100] < .9;
+    if (v[103] > .5 && !beating && !cam.still) forest.push(bx, by - 1, bz, 1.6); beating = v[103] > .5 && v[100] < .9;
     const most = Collection.strength().values[1]; Rings.set('stamina', { part: v[95], of: [v[95] * most, most], worn: v[96] > .5 });
     // He was too tired for a move; for an attack he begins to come apart and falls back together. Behind the menu the computer flies him.
     if (v[151] !== fails) { const more = v[151] > fails; fails = v[151]; if (more && w && !Menu.isOpen) { spent = fails % 1 ? now : -9; Rings.deny('stamina'); window.Sound?.play('hoozap.tired'); } }
@@ -598,7 +602,7 @@ interface Window {
     },
     async picture(w, h, a) {
       Title.skip();
-      canvas.width = w; canvas.height = h; const f = a ? null : Menu.front(9); x.play_front(id, f?.k ?? 0, f?.x ?? 0, f?.y ?? 0, f?.wide ?? 2, f?.high ?? 2);
+      canvas.width = w; canvas.height = h; const f = a ? null : Menu.front(9); x.play_front(id, f?.k ?? 0, f?.x ?? 0, f?.y ?? 0, f?.wide ?? 2, f?.high ?? 2, 0);
       x.play_fly(id, 0, 0, 0, 0, 0, 0, 0, held, w / h); if (a) x.play_turn_camera(id, a.yaw, a.up, a.far, a.wide ?? .35);
       see(h);
       const forest = window.voltwood!; await forest.settle(w, h); forest.draw(w, h); await birds.settled(); return forest.shot(w, h);
